@@ -131,6 +131,9 @@
       "items": {
         "type": "string"
       }
+    },
+    "plan_hash": {
+      "type": "string"
     }
   },
   "additionalProperties": false,

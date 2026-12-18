@@ -1,0 +1,61 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/thumbnails.schema.json",
+  "title": "work/<proyek>/thumbnails.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "format": {
+      "type": "string"
+    },
+    "plan_hash": {
+      "type": "string"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "minLength": 1
+          },
+          "clip_id": {
+            "type": "string"
+          },
+          "time_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string"
+          },
+          "layout": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "text"
+        ]
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "generated_by": {
+      "$ref": "common.schema.json#/definitions/generated_by"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "items"
+  ]
+}

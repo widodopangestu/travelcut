@@ -14,6 +14,7 @@ void localize(CLI::App& app) {
     formatter->label("REQUIRED", "WAJIB");
     formatter->label("TEXT", "TEKS");
     formatter->label("INT", "ANGKA");
+    formatter->label("FLOAT", "ANGKA");
     formatter->label("Env", "Variabel lingkungan");
     formatter->label("Excludes", "Tidak bisa bersama");
     formatter->label("Needs", "Membutuhkan");

@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/llm/thumbnail_text.schema.json",
+  "title": "Jawaban LLM untuk prompts/thumbnail_text.md",
+  "type": "object",
+  "properties": {
+    "texts": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {"type": "string", "minLength": 2, "maxLength": 32, "pattern": "^\\S+( \\S+){0,3}$"}
+    }
+  },
+  "additionalProperties": false,
+  "required": ["texts"]
+}

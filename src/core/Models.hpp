@@ -465,6 +465,7 @@ struct RenderInfo {
     int height{0};
     double fps{0.0};
     std::string encoder;
+    std::string plan_hash;  // edit plan this render was made from
     std::string input_hash;
     std::string rendered_at;
     std::vector<RenderedSection> sections;
@@ -473,7 +474,7 @@ struct RenderInfo {
     std::vector<std::string> warnings;
 };
 TC_DEFINE_JSON(RenderInfo, schema_version, format, preview, output, subtitles, subtitles_burned, duration_s, width,
-               height, fps, encoder, input_hash, rendered_at, sections, segments, loudness, warnings)
+               height, fps, encoder, plan_hash, input_hash, rendered_at, sections, segments, loudness, warnings)
 
 // ---------------------------------------------------------------- youtube.json
 
@@ -485,14 +486,39 @@ TC_DEFINE_JSON(Chapter, time_s, title)
 
 struct YoutubeMetadata {
     int schema_version{1};
+    std::string format;     // since Fase 6
+    std::string plan_hash;  // edit plan these chapters belong to
     std::vector<std::string> titles;
-    std::string description;
+    std::string description;  // complete: text, chapters, music credits
     std::vector<std::string> tags;
     std::vector<Chapter> chapters;
     std::string music_credits;
+    std::vector<std::string> warnings;
     std::optional<GeneratedBy> generated_by;
 };
-TC_DEFINE_JSON(YoutubeMetadata, schema_version, titles, description, tags, chapters, music_credits, generated_by)
+TC_DEFINE_JSON(YoutubeMetadata, schema_version, format, plan_hash, titles, description, tags, chapters, music_credits,
+               warnings, generated_by)
+
+// ---------------------------------------------------------------- thumbnails.json
+
+struct Thumbnail {
+    std::string file;  // relative to work/<project>/
+    std::string clip_id;
+    double time_s{0.0};
+    std::string text;
+    std::string layout;
+};
+TC_DEFINE_JSON(Thumbnail, file, clip_id, time_s, text, layout)
+
+struct ThumbnailSet {
+    int schema_version{1};
+    std::string format;
+    std::string plan_hash;
+    std::vector<Thumbnail> items;
+    std::vector<std::string> warnings;
+    std::optional<GeneratedBy> generated_by;
+};
+TC_DEFINE_JSON(ThumbnailSet, schema_version, format, plan_hash, items, warnings, generated_by)
 
 // ---------------------------------------------------------------- quality_report.json
 
@@ -675,6 +701,7 @@ TC_DOCUMENT(MusicPlan, "music", "music.json", 1)
 TC_DOCUMENT(MusicLibrary, "music_library", "music_library.json", 1)
 TC_DOCUMENT(MusicHistory, "music_history", "music_history.json", 1)
 TC_DOCUMENT(RenderInfo, "render", "render.json", 1)
+TC_DOCUMENT(ThumbnailSet, "thumbnails", "thumbnails.json", 1)
 TC_DOCUMENT(YoutubeMetadata, "youtube", "youtube.json", 1)
 TC_DOCUMENT(QualityReport, "quality_report", "quality_report.json", 1)
 TC_DOCUMENT(BackupStatus, "backup", "backup.json", 1)

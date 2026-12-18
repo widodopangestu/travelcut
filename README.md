@@ -1,28 +1,177 @@
 # TravelCut
 
 Editor video otomatis untuk channel YouTube liburan keluarga (pantai & pegunungan). Footage mentah
-masuk, keluar video siap upload: video panjang, Shorts, subtitle, thumbnail, dan metadata. Semua
-AI berjalan di komputer sendiri (whisper.cpp dan Ollama).
+masuk, keluar video siap upload: video panjang, subtitle, 3 pilihan thumbnail, judul, deskripsi
+dengan chapter, dan tag. Semua AI berjalan di komputer sendiri (whisper.cpp dan Ollama); footage
+keluarga tidak pernah dikirim ke internet.
 
 - Rancangan lengkap: [docs/DESIGN.md](docs/DESIGN.md)
-- Panduan pengguna: [docs/panduan/](docs/panduan/), mulai dari
-  [01-instalasi.md](docs/panduan/01-instalasi.md)
+- Panduan pengguna langkah demi langkah: [docs/panduan/](docs/panduan/)
 - Perubahan per versi: [CHANGELOG.md](CHANGELOG.md)
 
-## Build singkat (Linux/WSL2)
+## Kebutuhan
+
+| Kebutuhan | Minimal | Disarankan |
+| --- | --- | --- |
+| Sistem | Ubuntu 22.04/24.04, atau Windows 10/11 (lewat WSL2 atau build Windows) | Ubuntu 24.04 / WSL2 |
+| RAM | 8 GB | 16–32 GB |
+| Disk kosong | 20 GB | 200 GB (SSD) |
+| GPU | tidak wajib | NVIDIA dengan VRAM ≥ 8 GB (NVENC untuk render, CUDA/Vulkan untuk whisper) |
+| Alat luar | FFmpeg + ffprobe, ImageMagick 7 (`magick`), Ollama | |
+
+Tanpa GPU semuanya tetap jalan, hanya lebih lambat.
+
+## Instalasi di Linux atau WSL2
+
+Di Windows, buka aplikasi **Ubuntu** (WSL2) dan ikuti langkah Linux ini. Panduan rinci beserta
+penjelasan setiap langkah ada di [01-instalasi.md](docs/panduan/01-instalasi.md).
 
 ```bash
-export VCPKG_ROOT=~/vcpkg
+# 1. Alat dasar
+sudo apt update
+sudo apt install -y ffmpeg cmake build-essential g++-13 ninja-build pkg-config curl zip unzip tar git
+
+# 2. ImageMagick 7 (Ubuntu baru menyediakan versi 6): ambil AppImage dari
+#    https://github.com/ImageMagick/ImageMagick/releases/latest
+mkdir -p ~/.local/bin ~/.local/opt
+curl -fL -o /tmp/magick.AppImage <alamat-file-AppImage>
+chmod +x /tmp/magick.AppImage
+cd ~/.local/opt && /tmp/magick.AppImage --appimage-extract && mv squashfs-root imagemagick && cd -
+ln -sf ~/.local/opt/imagemagick/AppRun ~/.local/bin/magick
+
+# 3. vcpkg (pengelola library C++)
+git clone https://github.com/microsoft/vcpkg ~/vcpkg && ~/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+echo 'export VCPKG_ROOT="$HOME/vcpkg"' >> ~/.bashrc && source ~/.bashrc
+
+# 4. Build dan test
+git clone <url-repo> travelcut && cd travelcut
 cmake --preset linux-release
 cmake --build --preset linux-release
 ctest --preset linux-release
 build/linux-release/src/travelcut doctor
 ```
 
+Build pertama lama karena semua library ikut dikompilasi. Program hasilnya ada di
+`build/linux-release/src/travelcut`. Salin atau buat tautan ke `~/.local/bin/travelcut` supaya
+bisa dipanggil dari mana saja.
+
 Preset lain: `linux-debug` (ASan + UBSan), `linux-coverage` (gcov), `windows-release`.
+
+## Instalasi di Windows (tanpa WSL)
+
+1. Pasang Visual Studio 2022 (workload *Desktop development with C++*), CMake, Git, dan Ninja.
+2. Pasang FFmpeg (misalnya `winget install Gyan.FFmpeg`) dan ImageMagick 7
+   (`winget install ImageMagick.ImageMagick`), lalu pastikan `ffmpeg`, `ffprobe`, dan `magick`
+   bisa dijalankan dari PowerShell. Jika tidak ada di PATH, isi path lengkapnya di bagian `tools`
+   pada `config.yaml`.
+3. Pasang vcpkg: `git clone https://github.com/microsoft/vcpkg C:\vcpkg`, lalu
+   `C:\vcpkg\bootstrap-vcpkg.bat -disableMetrics` dan atur variabel `VCPKG_ROOT=C:\vcpkg`.
+4. Dari *Developer PowerShell for VS 2022* di folder repo:
+
+   ```powershell
+   cmake --preset windows-release
+   cmake --build --preset windows-release
+   .\build\windows-release\src\travelcut.exe doctor
+   ```
+
+Folder data di Windows: `%APPDATA%\TravelCut`. Paket installer Windows dan AppImage Linux
+menyusul di fase paket instal.
+
+## Build dengan GPU (whisper.cpp)
+
+Build bawaan menjalankan whisper di CPU. Untuk GPU, pilih fitur vcpkg saat konfigurasi
+(hapus folder `build/linux-release` lebih dulu jika sudah pernah dikonfigurasi):
+
+```bash
+# NVIDIA dengan CUDA (pasang dulu CUDA Toolkit 12 dari developer.nvidia.com; di WSL pakai paket
+# "WSL-Ubuntu", JANGAN pasang driver NVIDIA di dalam WSL)
+cmake --preset linux-release -DVCPKG_MANIFEST_FEATURES="tests;cuda"
+
+# GPU apa saja (NVIDIA/AMD/Intel) lewat Vulkan: pasang dulu libvulkan-dev dan glslc
+cmake --preset linux-release -DVCPKG_MANIFEST_FEATURES="tests;vulkan"
+
+cmake --build --preset linux-release
+```
+
+Di Windows sama: `cmake --preset windows-release -DVCPKG_MANIFEST_FEATURES="tests;cuda"`.
+`travelcut doctor` menampilkan GPU yang terdeteksi, VRAM bebas, dan apakah NVENC bisa dipakai
+untuk render.
+
+## Unduh model
+
+**Whisper** (suara → teks, ±550 MB):
+
+```bash
+mkdir -p ~/.local/share/travelcut/models
+curl -fL -o ~/.local/share/travelcut/models/ggml-large-v3-turbo-q5_0.bin \
+  https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
+```
+
+Di Windows simpan file yang sama ke `%APPDATA%\TravelCut\models\`.
+
+**Ollama** (model bahasa dan model penglihatan): pasang dari ollama.com, lalu
+
+```bash
+ollama pull qwen2.5:7b      # teks: ringkasan, rencana edit, judul, thumbnail
+ollama pull qwen2.5vl:7b    # gambar: deskripsi dan skor scene (VRAM < 12 GB: qwen2.5vl:3b)
+```
+
+Jika TravelCut berjalan di WSL dan Ollama di Windows, aktifkan jaringan *mirrored* di
+`%USERPROFILE%\.wslconfig` atau isi `ollama.url` dengan alamat Windows; caranya ada di
+[01-instalasi.md](docs/panduan/01-instalasi.md#langkah-3--pasang-ollama-dan-model-ai). Model yang
+dipakai diatur di `config.yaml` (`llm.fallback` dan `llm.routing`). Jalankan
+`travelcut doctor` sampai tidak ada baris merah.
+
+## Alur kerja lengkap
+
+```bash
+# 1. Buat proyek dari folder footage (folder footage hanya dibaca, tidak pernah diubah)
+travelcut new pantai-juli --input /media/kartu-sd/DCIM --tema pantai --nama "Pantai Juli"
+
+# 2. Malam itu juga: backup footage ke 2 tempat (dicek dengan SHA-256)
+travelcut backup pantai-juli --to /media/hdd-eksternal
+travelcut backup pantai-juli --to /mnt/nas/travelcut
+
+# 3. Proses semua tahap: ingest → transkripsi → analisis → rencana edit → musik → render
+#    → thumbnail → metadata. Bisa dihentikan dan dilanjutkan kapan saja.
+travelcut run pantai-juli
+travelcut clock pantai-juli            # bila jam kamera berbeda (lihat 02-ingest.md)
+
+# 4. Periksa dan perbaiki rencana edit, lalu tonton preview cepat
+travelcut plan-edit pantai-juli
+travelcut render pantai-juli --preview
+
+# 5. Render akhir 1080p, lalu thumbnail, judul, deskripsi, dan chapter
+travelcut run pantai-juli
+#    hasil: work/pantai-juli/output/*.mp4, *.srt, *.thumb-1..3.jpg dan work/pantai-juli/youtube.txt
+
+# 6. Setelah upload
+travelcut worklog pantai-juli publikasi 30     # catat menit kerja manual
+travelcut status pantai-juli tayang
+travelcut clean pantai-juli                    # hapus file sementara dan proxy
+travelcut archive pantai-juli                  # pindahkan proyek lama ke arsip
+```
+
+`travelcut <perintah> --help` menampilkan bantuan berbahasa Indonesia untuk setiap perintah.
+Panduan per tahap:
+
+| Panduan | Isi |
+| --- | --- |
+| [01-instalasi.md](docs/panduan/01-instalasi.md) | Instalasi, `doctor`, folder data, paket diagnosis |
+| [02-ingest.md](docs/panduan/02-ingest.md) | Proyek baru, ingest, jam kamera, transkripsi |
+| [03-analisis.md](docs/panduan/03-analisis.md) | Scene, keyframe, kualitas footage |
+| [04-rencana-edit.md](docs/panduan/04-rencana-edit.md) | Rencana edit dan `plan-edit` |
+| [05-musik-render.md](docs/panduan/05-musik-render.md) | Bank lagu, render, subtitle |
+| [06-thumbnail-metadata.md](docs/panduan/06-thumbnail-metadata.md) | Thumbnail, judul, chapter, backup, jam kerja, bersih-bersih |
+
+## Untuk pengembang
 
 Pasang hook pre-commit yang menolak footage, audio, model, dan file pribadi:
 
 ```bash
 tools/install_git_hooks.sh
 ```
+
+Repo hanya berisi kode, `defaults/`, `prompts/`, `docs/`, dan data contoh fiktif. Data pengguna
+ada di folder data (`~/.local/share/travelcut` atau `%APPDATA%\TravelCut`). Aturan kode, test, dan
+cabang per fase ada di [CLAUDE.md](CLAUDE.md).

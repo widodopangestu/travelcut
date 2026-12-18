@@ -26,4 +26,25 @@ std::string magick_text(std::string_view text);
 std::vector<std::string> location_text_args(const ToolsConfig& tools, std::string_view text,
                                             const TextImageStyle& style, const std::filesystem::path& output);
 
+constexpr int kThumbWidth = 1280;
+constexpr int kThumbHeight = 720;
+
+// Three layouts so the variants look different: big text bottom-left with an accent bar,
+// accent-coloured text top-left, white text on a primary-coloured box at the right.
+enum class ThumbnailLayout { BottomLeft, TopLeft, RightBox };
+std::string layout_name(ThumbnailLayout layout);
+
+struct ThumbnailStyle {
+    std::string font;  // empty: ImageMagick's default font
+    std::string text_color{"#FFFFFF"};
+    std::string accent_color{"#FFC107"};
+    std::string primary_color{"#1E88E5"};
+};
+
+// A 1280x720 JPEG: the frame cropped to fill 16:9 and made a little more vivid, the text
+// (upper case, outlined, with shadow) in the chosen layout, metadata stripped.
+std::vector<std::string> thumbnail_args(const ToolsConfig& tools, const std::filesystem::path& frame,
+                                        std::string_view text, ThumbnailLayout layout, const ThumbnailStyle& style,
+                                        const std::filesystem::path& output);
+
 }  // namespace tc

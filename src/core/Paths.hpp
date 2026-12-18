@@ -49,6 +49,8 @@ public:
     [[nodiscard]] std::filesystem::path brand_dir() const { return root_ / "brand"; }
     [[nodiscard]] std::filesystem::path logs_dir() const { return root_ / "logs"; }
     [[nodiscard]] std::filesystem::path work_dir() const { return root_ / "work"; }
+    // Archived projects (travelcut archive): <DATA>/archive/<project>/
+    [[nodiscard]] std::filesystem::path archive_dir() const { return root_ / "archive"; }
 
     // Callers must validate `project` with validate_project_id() first.
     [[nodiscard]] std::filesystem::path project_dir(std::string_view project) const;

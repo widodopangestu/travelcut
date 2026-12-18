@@ -190,6 +190,63 @@ int main(int argc, char** argv) {
                          "Bakar subtitle ke dalam video (bawaan: hanya file .srt di samping video)");
     tc::cli::localize(*render_cmd);
 
+    std::string status_project;
+    std::string status_value;
+    auto* status_cmd = app.add_subcommand("status", "Tampilkan atau ubah status proyek");
+    status_cmd->group("PERINTAH");
+    status_cmd->add_option("project", status_project, "ID proyek")->required();
+    status_cmd->add_option("status", status_value,
+                           "Status baru: rencana, direkam, diedit, siap_upload, terjadwal, atau tayang. Kosongkan "
+                           "untuk melihat status sekarang");
+    tc::cli::localize(*status_cmd);
+
+    tc::cli::BackupArgs backup_args;
+    auto* backup_cmd = app.add_subcommand(
+        "backup", "Salin footage asli ke folder lain dengan checksum SHA-256, atau tampilkan status salinannya");
+    backup_cmd->group("PERINTAH");
+    backup_cmd->add_option("project", backup_args.project, "ID proyek")->required();
+    backup_cmd->add_option(
+        "--to", backup_args.to,
+        "Folder tujuan, sebaiknya di disk lain (HDD eksternal). Salinan masuk ke <folder>/<proyek>/. "
+        "Tanpa --to: hanya tampilkan status");
+    backup_cmd->add_flag("--verifikasi", backup_args.verify,
+                         "Hitung ulang checksum semua salinan yang tercatat untuk memastikan tidak rusak");
+    tc::cli::localize(*backup_cmd);
+
+    tc::cli::WorklogArgs worklog_args;
+    std::string steps_help;
+    for (const auto& [id, label] : tc::cli::worklog_steps()) {
+        steps_help += (steps_help.empty() ? "" : ", ") + id;
+    }
+    auto* worklog_cmd = app.add_subcommand(
+        "worklog", "Catat menit kerja manual per langkah, atau tampilkan ringkasan jam kerja proyek");
+    worklog_cmd->group("PERINTAH");
+    worklog_cmd->add_option("project", worklog_args.project, "ID proyek")->required();
+    worklog_cmd->add_option("langkah", worklog_args.step, "Langkah kerja: " + steps_help);
+    worklog_cmd->add_option("menit", worklog_args.minutes, "Lama kerja dalam menit");
+    worklog_cmd->add_option("--catatan", worklog_args.note, "Catatan singkat (opsional)");
+    worklog_cmd->add_option("--tanggal", worklog_args.date, "Tanggal kerja YYYY-MM-DD (bawaan: hari ini)");
+    tc::cli::localize(*worklog_cmd);
+
+    tc::cli::CleanArgs clean_args;
+    auto* clean_cmd = app.add_subcommand(
+        "clean", "Hapus file sementara render, proxy, dan keyframe proyek yang sudah tayang (footage asli aman)");
+    clean_cmd->group("PERINTAH");
+    clean_cmd->add_option("project", clean_args.project, "ID proyek")->required();
+    clean_cmd->add_flag("--ya", clean_args.yes, "Hapus tanpa pertanyaan konfirmasi");
+    clean_cmd->add_flag("--paksa", clean_args.force, "Bersihkan juga proyek yang belum berstatus tayang");
+    tc::cli::localize(*clean_cmd);
+
+    tc::cli::ArchiveArgs archive_args;
+    auto* archive_cmd = app.add_subcommand(
+        "archive", "Arsipkan proyek yang sudah tayang: bersihkan file sementara lalu pindahkan ke folder archive/");
+    archive_cmd->group("PERINTAH");
+    archive_cmd->add_option("project", archive_args.project, "ID proyek")->required();
+    archive_cmd->add_flag("--pulihkan", archive_args.restore, "Kembalikan proyek dari arsip ke folder kerja");
+    archive_cmd->add_flag("--ya", archive_args.yes, "Arsipkan tanpa pertanyaan konfirmasi");
+    archive_cmd->add_flag("--paksa", archive_args.force, "Arsipkan juga proyek yang belum berstatus tayang");
+    tc::cli::localize(*archive_cmd);
+
     tc::cli::PlanEditArgs plan_edit_args;
     auto* plan_edit_cmd = app.add_subcommand(
         "plan-edit",
@@ -251,6 +308,21 @@ int main(int argc, char** argv) {
     }
     if (render_cmd->parsed()) {
         return tc::cli::cmd_render(*paths, *config, render_args, verbose);
+    }
+    if (status_cmd->parsed()) {
+        return tc::cli::cmd_status(*paths, status_project, status_value);
+    }
+    if (backup_cmd->parsed()) {
+        return tc::cli::cmd_backup(*paths, backup_args);
+    }
+    if (worklog_cmd->parsed()) {
+        return tc::cli::cmd_worklog(*paths, worklog_args);
+    }
+    if (clean_cmd->parsed()) {
+        return tc::cli::cmd_clean(*paths, clean_args);
+    }
+    if (archive_cmd->parsed()) {
+        return tc::cli::cmd_archive(*paths, archive_args);
     }
     if (plan_edit_cmd->parsed()) {
         return tc::cli::cmd_plan_edit(*paths, plan_edit_args);

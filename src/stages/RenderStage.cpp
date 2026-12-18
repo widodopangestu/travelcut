@@ -420,6 +420,7 @@ Result<void> RenderStage::run(StageContext& ctx) {
     info.height = settings.height;
     info.fps = settings.fps;
     info.encoder = encoder_name(*encoder);
+    info.plan_hash = plan_fingerprint(job.plan);
     info.input_hash = job.hash;
     info.rendered_at = now_iso8601_utc();
     info.sections = job.timeline.sections;
