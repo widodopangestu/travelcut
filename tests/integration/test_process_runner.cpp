@@ -21,6 +21,23 @@ TEST_CASE("reproc runner captures output and exit code", "[process]") {
     CHECK(r->exit_code != 0);
 }
 
+// Regression: reproc sends stderr to the parent by default, so ffmpeg's error messages and
+// loudnorm's measurements were lost (printed on the terminal instead).
+TEST_CASE("stderr is captured, not printed", "[process]") {
+    ReprocProcessRunner runner;
+    auto r = runner.run({TC_CMAKE_COMMAND, "-E", "cat", "tidak-ada-file-ini.txt"});
+    REQUIRE(r.has_value());
+    CHECK(r->exit_code != 0);
+    CHECK(r->err.find("tidak-ada-file-ini.txt") != std::string::npos);
+
+    std::vector<std::string> lines;
+    ProcessOptions options;
+    options.on_stdout_line = [&](std::string_view line) { lines.emplace_back(line); };
+    r = runner.run({TC_CMAKE_COMMAND, "-E", "cat", "tidak-ada-file-ini.txt"}, options);
+    REQUIRE(r.has_value());
+    CHECK(r->err.find("tidak-ada-file-ini.txt") != std::string::npos);
+}
+
 TEST_CASE("arguments are passed verbatim, never through a shell", "[process]") {
     ReprocProcessRunner runner;
     auto r = runner.run({TC_CMAKE_COMMAND, "-E", "echo", "a b", "$HOME", "; rm -rf /"});

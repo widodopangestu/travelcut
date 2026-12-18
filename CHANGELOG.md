@@ -5,6 +5,25 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Fase 5 – Musik & render
+- Tahap **music**: lagu per bagian cerita dari `music/music_library.json` berdasarkan mood dan
+  durasi, menghindari lagu 5 proyek terakhir (`data/music_history.json`), meneruskan lagu antar
+  bagian bermood sama; tanpa lagu video tetap dirender dengan peringatan.
+- Tahap **render** dan perintah `travelcut render <proyek> [--preview] [--format] [--subtitle]`:
+  1920×1080 30 fps (preview 640×360), latar blur untuk klip vertikal dan rasio lain, preset warna
+  per tema, teks lokasi sebagai PNG dari `magick`, transisi antarbagian dengan `xfade`, ducking
+  musik dengan `sidechaincompress`, `loudnorm` 2-pass ke −14 LUFS, subtitle `.srt` (opsional
+  dibakar), NVENC dengan fallback libx264.
+- File sementara per segmen sehingga render bisa dilanjutkan dan render ulang hanya membuat
+  segmen yang berubah; progress dari ffmpeg.
+- Semua metadata (termasuk GPS) dihapus dari file hasil; ruang disk dicek sebelum render.
+- Manajemen GPU: transkripsi dan render satu per satu, Ollama melepas model (`keep_alive: 0`)
+  lebih dulu; `doctor` menampilkan VRAM bebas.
+- `render.<format>[.preview].json` menyimpan timeline hasil render untuk chapter (Fase 6).
+- Perbaikan: stderr program eksternal kini tertangkap (sebelumnya tercetak ke terminal dan
+  hilang dari log).
+- Panduan `docs/panduan/05-musik-render.md`.
+
 ### Fase 4 – Perencanaan edit
 - Tahap **plan** (map-reduce): ringkasan per klip (`prompts/summarize_clip.md`,
   `clip_summaries.json`, bisa dilanjutkan), lalu rencana cerita (`prompts/plan_story.md`) dengan

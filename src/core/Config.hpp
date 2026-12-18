@@ -45,8 +45,10 @@ TC_DEFINE_JSON(LlmConfig, premium_provider, fallback, anonymize_names, routing)
 
 struct RenderConfig {
     std::string encoder{"auto"};
+    bool burn_subtitles{false};  // false: only the .srt next to the video (upload it to YouTube)
+    double transition_s{0.5};    // cross-fade between story sections; 0 = hard cut
 };
-TC_DEFINE_JSON(RenderConfig, encoder)
+TC_DEFINE_JSON(RenderConfig, encoder, burn_subtitles, transition_s)
 
 struct ServerConfig {
     int port{8080};

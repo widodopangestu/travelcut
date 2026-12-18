@@ -119,14 +119,14 @@ fs::path PlanInputs::plan_file(const Paths& paths, bool ai_snapshot) const {
     return paths.project_file(project.id, models::edit_plan_file(format.id, ai_snapshot));
 }
 
-Result<PlanInputs> load_plan_inputs(const Paths& paths, const std::string& project) {
+Result<PlanInputs> load_plan_inputs(const Paths& paths, const std::string& project, const std::string& format_id) {
     PlanInputs in;
     auto p = load_project(paths, project);
     if (!p) {
         return tl::unexpected(p.error());
     }
     in.project = std::move(*p);
-    auto format = load_format(paths, in.project.format);
+    auto format = load_format(paths, format_id.empty() ? in.project.format : format_id);
     if (!format) {
         return tl::unexpected(format.error());
     }

@@ -313,15 +313,31 @@ Result<MediaInfo> FFmpegRunner::probe(const fs::path& input, std::stop_token sto
 
 Result<void> FFmpegRunner::run(const std::vector<std::string>& args, double duration_s,
                                const PercentCallback& on_percent, std::stop_token stop, std::string_view label) {
+    auto result = run_capture(args, duration_s, on_percent, std::move(stop), label);
+    if (!result) {
+        return tl::unexpected(result.error());
+    }
+    return {};
+}
+
+Result<std::string> FFmpegRunner::run_capture(const std::vector<std::string>& args, double duration_s,
+                                              const PercentCallback& on_percent, std::stop_token stop,
+                                              std::string_view label,
+                                              const std::optional<std::filesystem::path>& working_dir) {
     FFmpegProgressParser parser(duration_s);
     ProcessOptions options;
     options.stop = std::move(stop);
+    options.working_dir = working_dir;
     options.on_stdout_line = [&](std::string_view line) {
         if (auto percent = parser.feed(line); percent && on_percent) {
             on_percent(*percent);
         }
     };
-    return execute(args, std::move(options), duration_s, label);
+    auto result = execute(args, std::move(options), duration_s, label);
+    if (!result) {
+        return tl::unexpected(result.error());
+    }
+    return std::move(result->err);
 }
 
 Result<void> FFmpegRunner::stream(const std::vector<std::string>& args, double duration_s,
@@ -330,11 +346,15 @@ Result<void> FFmpegRunner::stream(const std::vector<std::string>& args, double d
     ProcessOptions options;
     options.stop = std::move(stop);
     options.on_stdout_data = on_data;
-    return execute(args, std::move(options), duration_s, label);
+    auto result = execute(args, std::move(options), duration_s, label);
+    if (!result) {
+        return tl::unexpected(result.error());
+    }
+    return {};
 }
 
-Result<void> FFmpegRunner::execute(const std::vector<std::string>& args, ProcessOptions options, double duration_s,
-                                   std::string_view label) {
+Result<ProcessResult> FFmpegRunner::execute(const std::vector<std::string>& args, ProcessOptions options,
+                                            double duration_s, std::string_view label) {
     // Generous: a 4K clip on a slow CPU can take several times its own length.
     options.timeout = std::chrono::seconds(600) +                                          // NOLINT
                       std::chrono::seconds(static_cast<std::int64_t>(duration_s * 20.0));  // NOLINT
@@ -353,7 +373,7 @@ Result<void> FFmpegRunner::execute(const std::vector<std::string>& args, Process
                               ". Jalankan ulang dengan --verbose dan lihat log untuk detailnya.",
                           stderr_tail(result->err));
     }
-    return {};
+    return std::move(*result);
 }
 
 }  // namespace tc

@@ -382,9 +382,98 @@ TC_DEFINE_JSON(MusicCue, section_id, track_id, start_offset_s, volume_db, duckin
 
 struct MusicPlan {
     int schema_version{1};
+    std::string format;     // edit plan this music belongs to (empty in files from before Fase 5)
+    std::string plan_hash;  // fingerprint of that plan; a changed plan means picking again
     std::vector<MusicCue> cues;
+    std::vector<std::string> warnings;
 };
-TC_DEFINE_JSON(MusicPlan, schema_version, cues)
+TC_DEFINE_JSON(MusicPlan, schema_version, format, plan_hash, cues, warnings)
+
+// ---------------------------------------------------------------- music/music_library.json (global)
+
+struct MusicTrack {
+    std::string id;
+    std::string file;  // relative to music/library/ (or an absolute path)
+    std::string title;
+    std::string artist;
+    std::vector<std::string> moods;
+    std::optional<double> bpm;
+    double duration_s{0.0};
+    std::string source;   // e.g. "YouTube Audio Library"
+    std::string license;  // e.g. "CC-BY 4.0"; empty = not yet recorded (required from Fase 11)
+    std::string credit;   // credit line for the description
+};
+TC_DEFINE_JSON(MusicTrack, id, file, title, artist, moods, bpm, duration_s, source, license, credit)
+
+struct MusicLibrary {
+    int schema_version{1};
+    std::vector<MusicTrack> tracks;
+};
+TC_DEFINE_JSON(MusicLibrary, schema_version, tracks)
+
+// ---------------------------------------------------------------- data/music_history.json (global)
+
+struct MusicUse {
+    std::string project;
+    std::string format;
+    std::string track_id;
+    std::string used_at;  // ISO 8601
+};
+TC_DEFINE_JSON(MusicUse, project, format, track_id, used_at)
+
+struct MusicHistory {
+    int schema_version{1};
+    std::vector<MusicUse> uses;  // oldest first
+};
+TC_DEFINE_JSON(MusicHistory, schema_version, uses)
+
+// ---------------------------------------------------------------- render.<format>[.preview].json
+
+struct RenderedSection {
+    std::string id;
+    std::string chapter_title;
+    double start_s{0.0};  // in the rendered video
+    double end_s{0.0};
+};
+TC_DEFINE_JSON(RenderedSection, id, chapter_title, start_s, end_s)
+
+struct RenderedSegment {
+    std::string id;
+    std::string clip_id;
+    double start_s{0.0};  // in the rendered video
+    double end_s{0.0};
+};
+TC_DEFINE_JSON(RenderedSegment, id, clip_id, start_s, end_s)
+
+struct Loudness {
+    double integrated_lufs{0.0};
+    double true_peak_db{0.0};
+    double lra{0.0};
+};
+TC_DEFINE_JSON(Loudness, integrated_lufs, true_peak_db, lra)
+
+// What the render stage produced; the metadata stage takes chapter times from here.
+struct RenderInfo {
+    int schema_version{1};
+    std::string format;
+    bool preview{false};
+    std::string output;  // relative to work/<project>/
+    std::optional<std::string> subtitles;
+    bool subtitles_burned{false};
+    double duration_s{0.0};
+    int width{0};
+    int height{0};
+    double fps{0.0};
+    std::string encoder;
+    std::string input_hash;
+    std::string rendered_at;
+    std::vector<RenderedSection> sections;
+    std::vector<RenderedSegment> segments;
+    std::optional<Loudness> loudness;
+    std::vector<std::string> warnings;
+};
+TC_DEFINE_JSON(RenderInfo, schema_version, format, preview, output, subtitles, subtitles_burned, duration_s, width,
+               height, fps, encoder, input_hash, rendered_at, sections, segments, loudness, warnings)
 
 // ---------------------------------------------------------------- youtube.json
 
@@ -583,6 +672,9 @@ TC_DOCUMENT(GapReport, "gap_report", "gap_report.json", 1)
 TC_DOCUMENT(EditPlan, "edit_plan", "edit_plan.json", 1)
 TC_DOCUMENT(ClipSummaryList, "clip_summaries", "clip_summaries.json", 1)
 TC_DOCUMENT(MusicPlan, "music", "music.json", 1)
+TC_DOCUMENT(MusicLibrary, "music_library", "music_library.json", 1)
+TC_DOCUMENT(MusicHistory, "music_history", "music_history.json", 1)
+TC_DOCUMENT(RenderInfo, "render", "render.json", 1)
 TC_DOCUMENT(YoutubeMetadata, "youtube", "youtube.json", 1)
 TC_DOCUMENT(QualityReport, "quality_report", "quality_report.json", 1)
 TC_DOCUMENT(BackupStatus, "backup", "backup.json", 1)
@@ -595,5 +687,7 @@ TC_DOCUMENT(JobList, "jobs", "jobs.json", 1)
 
 // "edit_plan.panduan_keluarga.json", or "edit_plan.panduan_keluarga.ai.json" for the AI snapshot.
 std::string edit_plan_file(std::string_view format, bool ai_snapshot = false);
+// "render.<format>.json" or "render.<format>.preview.json"
+std::string render_info_file(std::string_view format, bool preview);
 
 }  // namespace tc::models

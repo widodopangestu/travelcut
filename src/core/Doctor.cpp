@@ -61,6 +61,7 @@ std::string word_after(const std::string& line, const std::string& marker) {
 struct Gpu {
     std::string name;
     std::optional<double> vram_gib;
+    std::optional<double> free_vram_gib;  // now, before TravelCut releases Ollama's models
     bool nvidia{false};
     bool experimental{false};
 };
@@ -206,20 +207,31 @@ DoctorCheck check_whisper_model(const Config& config, const Paths& paths) {
 }
 
 std::optional<Gpu> detect_gpu(IProcessRunner& process) {
-    auto nvidia = process.run({"nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"},
-                              ProcessOptions::with_timeout(kToolTimeout));
+    auto nvidia =
+        process.run({"nvidia-smi", "--query-gpu=name,memory.total,memory.free", "--format=csv,noheader,nounits"},
+                    ProcessOptions::with_timeout(kToolTimeout));
     if (nvidia && nvidia->exit_code == 0 && !trim(nvidia->out).empty()) {
         const std::string line = first_line(trim(nvidia->out));
+        std::vector<std::string> fields;
+        std::istringstream parts(line);
+        for (std::string f; std::getline(parts, f, ',');) {
+            fields.push_back(trim(f));
+        }
         Gpu gpu;
         gpu.nvidia = true;
-        const auto comma = line.rfind(',');
-        gpu.name = trim(line.substr(0, comma));
-        if (comma != std::string::npos) {
+        gpu.name = fields.empty() ? line : fields[0];
+        const auto mib = [](const std::string& text) -> std::optional<double> {
             try {
-                gpu.vram_gib = std::stod(trim(line.substr(comma + 1))) / 1024.0;  // MiB -> GiB
+                return std::stod(text) / 1024.0;  // NOLINT(readability-magic-numbers) MiB -> GiB
             } catch (const std::exception&) {
-                gpu.vram_gib.reset();
+                return std::nullopt;
             }
+        };
+        if (fields.size() > 1) {
+            gpu.vram_gib = mib(fields[1]);
+        }
+        if (fields.size() > 2) {
+            gpu.free_vram_gib = mib(fields[2]);
         }
         return gpu;
     }
@@ -258,6 +270,9 @@ DoctorCheck check_gpu(const std::optional<Gpu>& gpu) {
     check.detail = gpu->name + (gpu->nvidia ? " (CUDA)" : " (Vulkan)");
     if (gpu->vram_gib) {
         check.detail += ", VRAM " + std::format("{:.1f} GB", *gpu->vram_gib);
+        if (gpu->free_vram_gib) {
+            check.detail += std::format(" (bebas {:.1f} GB)", *gpu->free_vram_gib);
+        }
     }
     if (gpu->experimental) {
         check.level = CheckLevel::Warn;

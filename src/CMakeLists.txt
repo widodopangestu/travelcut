@@ -9,6 +9,7 @@ add_library(travelcut_core STATIC
   core/Embedded.cpp
   core/FootageQuality.cpp
   core/Format.cpp
+  core/MusicPicker.cpp
   core/FrameAnalysis.cpp
   core/Glossary.cpp
   core/JsonFile.cpp
@@ -26,11 +27,15 @@ add_library(travelcut_core STATIC
   core/Speech.cpp
   core/StoryInput.cpp
   core/Subtitles.cpp
+  core/Timeline.cpp
   core/TimeUtil.cpp
   core/Yaml.cpp
   core/Zip.cpp
   services/CprHttpClient.cpp
   services/FFmpeg.cpp
+  services/GpuScheduler.cpp
+  services/Magick.cpp
+  services/RenderArgs.cpp
   services/ReprocProcessRunner.cpp
   services/SystemProbe.cpp
   services/WhisperEngine.cpp
@@ -39,7 +44,9 @@ add_library(travelcut_core STATIC
   services/llm/OllamaProvider.cpp
   stages/AnalyzeStage.cpp
   stages/IngestStage.cpp
+  stages/MusicStage.cpp
   stages/PlanStage.cpp
+  stages/RenderStage.cpp
   stages/StageRunner.cpp
   stages/TranscribeStage.cpp)
 

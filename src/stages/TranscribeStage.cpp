@@ -119,6 +119,7 @@ Result<void> TranscribeStage::run(StageContext& ctx) {
     std::error_code ec;
     fs::create_directories(project_dir / "subtitles", ec);
     fs::create_directories(project_dir / "tmp", ec);
+    std::unique_lock<std::mutex> gpu_slot;  // declared before the engine: released after it
     std::unique_ptr<ISpeechEngine> engine;
     FFmpegRunner ffmpeg(process_, ctx.config.tools);
     double finished = 0.0;
@@ -151,6 +152,9 @@ Result<void> TranscribeStage::run(StageContext& ctx) {
             ctx.report(name(), base, message);
 
             if (!engine) {
+                if (gpu_ != nullptr) {
+                    gpu_slot = gpu_->acquire("transkripsi", ctx.log);
+                }
                 auto made = engine_factory_();
                 if (!made) {
                     return tl::unexpected(made.error());

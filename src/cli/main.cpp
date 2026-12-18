@@ -177,6 +177,19 @@ int main(int argc, char** argv) {
         ->expected(2);
     tc::cli::localize(*clock_cmd);
 
+    tc::cli::RenderArgs render_args;
+    auto* render_cmd = app.add_subcommand(
+        "render", "Render video dari rencana edit: pilih musik, potong, gabung, normalisasi suara ke -14 LUFS");
+    render_cmd->group("PERINTAH");
+    render_cmd->add_option("project", render_args.project, "ID proyek")->required();
+    render_cmd->add_flag("--preview", render_args.preview,
+                         "Render cepat 640x360 untuk dicek dulu (hasil: output/<proyek>.<format>.preview.mp4)");
+    render_cmd->add_option("--format", render_args.format,
+                           "Format video yang dirender (bawaan: format proyek). Harus sudah ada rencana editnya");
+    render_cmd->add_flag("--subtitle", render_args.subtitles,
+                         "Bakar subtitle ke dalam video (bawaan: hanya file .srt di samping video)");
+    tc::cli::localize(*render_cmd);
+
     tc::cli::PlanEditArgs plan_edit_args;
     auto* plan_edit_cmd = app.add_subcommand(
         "plan-edit",
@@ -235,6 +248,9 @@ int main(int argc, char** argv) {
     }
     if (clock_cmd->parsed()) {
         return tc::cli::cmd_clock(*paths, clock_args);
+    }
+    if (render_cmd->parsed()) {
+        return tc::cli::cmd_render(*paths, *config, render_args, verbose);
     }
     if (plan_edit_cmd->parsed()) {
         return tc::cli::cmd_plan_edit(*paths, plan_edit_args);

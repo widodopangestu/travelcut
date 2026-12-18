@@ -73,6 +73,8 @@ Result<ProcessResult> ReprocProcessRunner::run(const std::vector<std::string>& a
         opts.redirect.parent = true;
     } else {
         opts.redirect.in.type = reproc::redirect::discard;
+        opts.redirect.out.type = reproc::redirect::pipe;
+        opts.redirect.err.type = reproc::redirect::pipe;  // reproc's default for stderr is the parent's
     }
     std::string working_dir;
     if (options.working_dir) {

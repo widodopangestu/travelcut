@@ -38,7 +38,7 @@ struct Fixture {
         process.programs["ffmpeg"] = {0, "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023\n", ""};
         process.programs["ffprobe"] = {0, "ffprobe version 6.1.1-3ubuntu5 Copyright\n", ""};
         process.programs["magick"] = {0, "Version: ImageMagick 7.1.1-41 Q16-HDRI x86_64 https://imagemagick.org\n", ""};
-        process.programs["nvidia-smi"] = {0, "NVIDIA GeForce RTX 3060, 12288\n", ""};
+        process.programs["nvidia-smi"] = {0, "NVIDIA GeForce RTX 3060, 12288, 9216\n", ""};
         process.by_command["ffmpeg -encoders"] = {0, " V....D h264_nvenc  NVIDIA NVENC H.264 encoder\n", ""};
         http.responses[kOllama + "/api/version"] = {200, R"({"version":"0.40.23"})"};
         http.responses[kOllama + "/api/tags"] = {
@@ -71,6 +71,7 @@ TEST_CASE("everything installed is all green", "[doctor]") {
     CHECK_THAT(report.find("magick")->detail, ContainsSubstring("7.1.1-41"));
     CHECK_THAT(report.find("gpu")->detail, ContainsSubstring("RTX 3060"));
     CHECK_THAT(report.find("gpu")->detail, ContainsSubstring("12.0 GB"));
+    CHECK_THAT(report.find("gpu")->detail, ContainsSubstring("bebas 9.0 GB"));
     CHECK_THAT(report.find("nvenc")->detail, ContainsSubstring("NVENC"));
     CHECK_THAT(report.to_text(false), ContainsSubstring("Sistem siap dipakai"));
     CHECK(report.to_json()["ok"] == true);

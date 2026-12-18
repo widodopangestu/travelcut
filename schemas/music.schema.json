@@ -38,6 +38,18 @@
           "track_id"
         ]
       }
+    },
+    "format": {
+      "type": "string"
+    },
+    "plan_hash": {
+      "type": "string"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     }
   },
   "additionalProperties": false,

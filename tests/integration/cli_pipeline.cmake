@@ -123,3 +123,12 @@ expect_contains("${err}" "edit_plan.panduan_keluarga.json.bak" "plan-edit dengan
 if(NOT EXISTS "${data}/work/uji-cli/edit_plan.panduan_keluarga.json.bak")
   message(FATAL_ERROR "plan-edit tidak membuat salinan .bak")
 endif()
+
+# render runs the unfinished stages first and stops at the first one that cannot run here
+# (transcribe: no whisper model in this test data folder).
+execute_process(COMMAND "${TRAVELCUT}" --data-dir "${data}" render uji-cli --preview
+                OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
+if(rc EQUAL 0)
+  message(FATAL_ERROR "render seharusnya gagal tanpa model whisper:\n${out}\n${err}")
+endif()
+expect_contains("${out}${err}" "Tahap transcribe gagal" "render dengan tahap yang belum selesai")

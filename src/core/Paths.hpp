@@ -43,6 +43,9 @@ public:
     [[nodiscard]] std::filesystem::path glossary_file() const { return data_dir() / "glossary.yaml"; }
     [[nodiscard]] std::filesystem::path models_dir() const { return root_ / "models"; }
     [[nodiscard]] std::filesystem::path music_dir() const { return root_ / "music"; }
+    [[nodiscard]] std::filesystem::path music_library_dir() const { return music_dir() / "library"; }
+    [[nodiscard]] std::filesystem::path music_library_file() const { return music_dir() / "music_library.json"; }
+    [[nodiscard]] std::filesystem::path music_history_file() const { return data_dir() / "music_history.json"; }
     [[nodiscard]] std::filesystem::path brand_dir() const { return root_ / "brand"; }
     [[nodiscard]] std::filesystem::path logs_dir() const { return root_ / "logs"; }
     [[nodiscard]] std::filesystem::path work_dir() const { return root_ / "work"; }

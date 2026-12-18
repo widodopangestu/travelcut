@@ -13,10 +13,12 @@ add_executable(travelcut_unit_tests
   unit/test_format.cpp
   unit/test_frame_analysis.cpp
   unit/test_glossary.cpp
+  unit/test_gpu.cpp
   unit/test_ingest_stage.cpp
   unit/test_keyframes.cpp
   unit/test_logging.cpp
   unit/test_models.cpp
+  unit/test_music.cpp
   unit/test_ollama.cpp
   unit/test_paths.cpp
   unit/test_plan_stage.cpp
@@ -24,11 +26,13 @@ add_executable(travelcut_unit_tests
   unit/test_project_store.cpp
   unit/test_prompt.cpp
   unit/test_redact.cpp
+  unit/test_render_args.cpp
   unit/test_schema.cpp
   unit/test_speech.cpp
   unit/test_stage_runner.cpp
   unit/test_story_input.cpp
   unit/test_subtitles.cpp
+  unit/test_timeline.cpp
   unit/test_transcribe_stage.cpp
   unit/test_yaml.cpp
   unit/test_zip.cpp)
@@ -45,7 +49,8 @@ add_executable(travelcut_integration_tests
   integration/test_doctor_real.cpp
   integration/test_analyze_real.cpp
   integration/test_ingest_real.cpp
-  integration/test_process_runner.cpp)
+  integration/test_process_runner.cpp
+  integration/test_render_real.cpp)
 target_include_directories(travelcut_integration_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(travelcut_integration_tests PRIVATE travelcut_core Catch2::Catch2WithMain)
 target_compile_definitions(travelcut_integration_tests PRIVATE

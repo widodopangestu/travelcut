@@ -94,14 +94,18 @@ Result<LlmResponse> request_json(ILlmProvider& provider, const LlmRequest& reque
 }
 
 struct LlmProviders::Impl {
+    Impl(const Config& c, IHttpClient& http)
+        : config(c), ollama(http, c.ollama.url, std::chrono::seconds(c.ollama.timeout_s), c.ollama.num_ctx) {}
+
     const Config& config;
     OllamaClient ollama;
 };
 
-LlmProviders::LlmProviders(const Config& config, IHttpClient& http)
-    : impl_(std::make_unique<Impl>(
-          Impl{config, OllamaClient(http, config.ollama.url, std::chrono::seconds(config.ollama.timeout_s),
-                                    config.ollama.num_ctx)})) {}
+LlmProviders::LlmProviders(const Config& config, IHttpClient& http) : impl_(std::make_unique<Impl>(config, http)) {}
+
+IModelReleaser& LlmProviders::model_releaser() {
+    return impl_->ollama;
+}
 
 LlmProviders::~LlmProviders() = default;
 

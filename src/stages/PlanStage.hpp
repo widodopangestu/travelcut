@@ -31,7 +31,8 @@ struct PlanInputs {
     [[nodiscard]] std::filesystem::path plan_file(const Paths& paths, bool ai_snapshot = false) const;
 };
 
-Result<PlanInputs> load_plan_inputs(const Paths& paths, const std::string& project);
+// `format`: the edit plan's format; empty = the project's format.
+Result<PlanInputs> load_plan_inputs(const Paths& paths, const std::string& project, const std::string& format = "");
 
 struct PlanCheck {
     models::EditPlan plan;
