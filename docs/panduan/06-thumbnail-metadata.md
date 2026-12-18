@@ -155,7 +155,9 @@ travelcut status pantai-juli tayang    # ubah status
 ```
 
 Status yang bisa dipilih: `rencana`, `direkam`, `diedit`, `siap_upload`, `terjadwal`, `tayang`.
-Ingest otomatis mengubah status `rencana` menjadi `direkam`.
+Ingest otomatis mengubah status `rencana` menjadi `direkam`. `siap_upload` dan `terjadwal` baru
+bisa dipasang jika pemeriksa kualitas tidak menemukan temuan merah (lihat
+[06b-pemeriksa-kualitas.md](06b-pemeriksa-kualitas.md)).
 
 ## Membersihkan dan mengarsipkan
 

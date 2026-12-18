@@ -69,7 +69,9 @@ tidak mendapat deskripsi dan hanya ditandai "blur".
 
 Setiap masalah punya tingkat **ringan** atau **berat** dan saran perbaikan untuk pengambilan
 berikutnya, misalnya "pegang kamera dengan dua tangan atau pakai gimbal". Ambang batasnya masih
-awal dan akan disetel ulang setelah dicoba dengan footage sungguhan.
+awal dan akan disetel ulang setelah dicoba dengan footage sungguhan. Anda bisa mengubahnya di
+bagian `footage` pada `data/quality.yaml` di folder data, lalu mengulang analisis dengan
+`travelcut run <proyek> --from analyze`.
 
 ## Hasil
 

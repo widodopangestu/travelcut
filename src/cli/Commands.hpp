@@ -37,6 +37,13 @@ struct RenderArgs {
     bool subtitles{false};  // burn subtitles into the video
 };
 
+struct CheckArgs {
+    std::string project;
+    bool preview{false};
+    std::string format;
+    bool json{false};
+};
+
 struct BackupArgs {
     std::string project;
     std::string to;      // empty: show the status
@@ -77,6 +84,7 @@ int cmd_render(const Paths& paths, const Config& config, const RenderArgs& args,
 // Shows or changes the project status (rencana ... tayang); until the calendar of Fase 10.
 int cmd_status(const Paths& paths, const std::string& project, const std::string& status);
 int cmd_backup(const Paths& paths, const BackupArgs& args);
+int cmd_check(const Paths& paths, const Config& config, const CheckArgs& args, bool verbose);
 int cmd_worklog(const Paths& paths, const WorklogArgs& args);
 int cmd_clean(const Paths& paths, const CleanArgs& args);
 int cmd_archive(const Paths& paths, const ArchiveArgs& args);

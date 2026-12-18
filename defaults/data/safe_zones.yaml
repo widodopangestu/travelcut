@@ -1,0 +1,10 @@
+# Area aman untuk teks di layar, dalam pecahan lebar/tinggi video (0 = kiri/atas, 1 = kanan/bawah).
+# Di luar area ini teks bisa tertutup tombol dan judul YouTube. Nilai awal; sesuaikan bila
+# tampilan YouTube berubah.
+schema_version: 1
+
+zones:
+  # Video biasa: hindari tepi dan bilah kontrol di bawah.
+  "16:9": {left: 0.05, top: 0.05, right: 0.95, bottom: 0.88}
+  # Shorts: hindari kepala layar, tombol suka/komentar di kanan, dan judul di bawah.
+  "9:16": {left: 0.06, top: 0.15, right: 0.80, bottom: 0.68}

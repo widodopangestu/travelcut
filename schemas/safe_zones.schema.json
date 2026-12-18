@@ -1,0 +1,29 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/safe_zones.schema.json",
+  "title": "data/safe_zones.yaml",
+  "type": "object",
+  "definitions": {
+    "zone": {
+      "type": "object",
+      "properties": {
+        "left": {"type": "number", "minimum": 0, "maximum": 1},
+        "top": {"type": "number", "minimum": 0, "maximum": 1},
+        "right": {"type": "number", "minimum": 0, "maximum": 1},
+        "bottom": {"type": "number", "minimum": 0, "maximum": 1}
+      },
+      "additionalProperties": false,
+      "required": ["left", "top", "right", "bottom"]
+    }
+  },
+  "properties": {
+    "schema_version": {"$ref": "common.schema.json#/definitions/schema_version"},
+    "zones": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[0-9]+:[0-9]+$"},
+      "additionalProperties": {"$ref": "#/definitions/zone"}
+    }
+  },
+  "additionalProperties": false,
+  "required": ["schema_version", "zones"]
+}

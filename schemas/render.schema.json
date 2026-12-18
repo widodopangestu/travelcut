@@ -126,14 +126,68 @@
       },
       "additionalProperties": false
     },
+    "plan_hash": {
+      "type": "string"
+    },
+    "end_screen_s": {
+      "type": "number",
+      "minimum": 0
+    },
+    "overlays": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "from_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "to_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lines": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "from_s",
+          "to_s",
+          "x",
+          "y",
+          "width",
+          "height"
+        ]
+      }
+    },
     "warnings": {
       "type": "array",
       "items": {
         "type": "string"
       }
-    },
-    "plan_hash": {
-      "type": "string"
     }
   },
   "additionalProperties": false,

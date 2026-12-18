@@ -8,6 +8,7 @@
 #include "core/Config.hpp"
 #include "core/Document.hpp"
 #include "core/Hash.hpp"
+#include "core/ImageSize.hpp"
 #include "core/Subtitles.hpp"
 #include "core/TimeUtil.hpp"
 #include "core/Timeline.hpp"
@@ -33,6 +34,9 @@ constexpr double kDiskMargin = 1.2;
 constexpr double kFinalBytesPerSecond = 9.0e6;
 constexpr double kPreviewBytesPerSecond = 1.5e6;
 constexpr double kTextHeightShare = 0.05;  // location text: 5% of the picture height
+constexpr double kLineHeight = 1.3;        // rendered caption height per line, in point sizes
+constexpr int kRenderVersion = 2;          // 2: end-screen background (Fase 6B)
+constexpr std::string_view kEndScreenImage = "end_screen.png";
 constexpr double kTextWidthShare = 0.6;
 
 // Everything a render depends on, loaded from the project; no external programs run here.
@@ -99,7 +103,14 @@ Result<RenderJob> prepare(const StageContext& ctx, const RenderOptions& options)
                           {"burn", job.burn},
                           {"text", nlohmann::json(job.style.location_text).dump()},
                           {"font", job.style.fonts.body},
-                          {"color", job.style.colors.text}};
+                          {"color", job.style.colors.text},
+                          {"end_screen", job.inputs.format.end_screen_s},
+                          {"version", kRenderVersion}};
+    // A new or changed brand background renders again.
+    std::error_code ec;
+    if (const auto image = ctx.paths.brand_dir() / kEndScreenImage; fs::is_regular_file(image, ec)) {
+        key["end_screen_image"] = {fs::file_size(image, ec), fs::last_write_time(image, ec).time_since_epoch().count()};
+    }
     for (const auto& c : job.inputs.clips.clips) {
         key["clips"].push_back(c.source_path);
     }
@@ -236,6 +247,7 @@ Result<void> RenderStage::run(StageContext& ctx) {
                               static_cast<int>(std::lround(settings.height * kTextHeightShare)),
                               static_cast<int>(std::lround(settings.width * kTextWidthShare))};
     bool magick_failed = false;
+    std::vector<models::TextPlacement> overlays;
     std::size_t index = 0;
     for (std::size_t si = 0; si < job.plan.sections.size(); ++si) {
         for (const auto& seg : job.plan.sections[si].segments) {
@@ -278,6 +290,15 @@ Result<void> RenderStage::run(StageContext& ctx) {
                     const double to = std::min(source.duration_s - (from > 0.0 ? kTextEndGap : 0.0),
                                                from + job.style.location_text.duration_s);
                     overlay = TextOverlay{png, from, to};
+                    // Record where the text lands in the finished video (safe-area check).
+                    const auto [png_width, png_height] = png_size(png).value_or(std::pair{0, 0});
+                    const double at =
+                        index <= job.timeline.segments.size() ? job.timeline.segments[index - 1].start_s : 0.0;
+                    overlays.push_back(
+                        {"teks_lokasi", *seg.location_text, at + from, at + to, overlay_margin_x(settings),
+                         overlay_bottom_y(settings) - png_height, png_width, png_height,
+                         std::max(1,
+                                  static_cast<int>(std::lround(png_height / (text_style.point_size * kLineHeight))))});
                 }
             }
             auto args = segment_args(ctx.config.tools, settings, source, overlay, "x.mkv");
@@ -307,6 +328,10 @@ Result<void> RenderStage::run(StageContext& ctx) {
     ctx.report(name(), kSegmentsShare, "Menggabungkan segmen per bagian");
     FinalInputs final_in;
     final_in.transition_s = job.timeline.transition_s;
+    final_in.end_screen_s = job.inputs.format.end_screen_s;
+    if (const auto image = ctx.paths.brand_dir() / kEndScreenImage; fs::is_regular_file(image, ec)) {
+        final_in.end_screen_image = image;
+    }
     for (std::size_t si = 0; si < section_files.size(); ++si) {
         const auto list = job.temp_dir / std::format("section-{:02}.txt", si + 1);
         if (auto w = write_text(list, concat_list(section_files[si])); !w) {
@@ -428,6 +453,8 @@ Result<void> RenderStage::run(StageContext& ctx) {
     if (auto out = parse_loudnorm(*applied); out && out->output_i && std::isfinite(*out->output_i)) {
         info.loudness = models::Loudness{*out->output_i, out->output_tp.value_or(0.0), out->output_lra.value_or(0.0)};
     }
+    info.end_screen_s = length > final_in.end_screen_s ? final_in.end_screen_s : 0.0;
+    info.overlays = overlays;
     info.warnings = warnings;
     if (auto saved = save_document(job.info_file, info); !saved) {
         return tl::unexpected(saved.error());

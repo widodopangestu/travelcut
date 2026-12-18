@@ -18,6 +18,10 @@ constexpr double kTextFade = 0.4;
 constexpr int kBlurDivisor = 4;  // the background blur works on a quarter-size picture
 constexpr double kOverlayMarginShare = 0.06;
 constexpr double kOverlayBottomShare = 0.86;
+constexpr double kVerticalMarginShare = 0.08;
+constexpr double kVerticalBottomShare = 0.64;
+constexpr double kEndScreenFade = 1.5;
+constexpr double kEndScreenBlur = 18.0;
 constexpr double kMusicFadeIn = 1.0;
 constexpr double kMusicFadeOut = 2.0;
 constexpr double kSidechainThreshold = 0.015;  // about -36 dBFS: speech is well above it
@@ -147,10 +151,21 @@ std::vector<std::string> nvenc_probe_args(const ToolsConfig& tools) {
 }
 
 int overlay_margin_x(const RenderSettings& s) {
-    return static_cast<int>(std::lround(s.width * kOverlayMarginShare));
+    return static_cast<int>(std::lround(s.width * (s.height > s.width ? kVerticalMarginShare : kOverlayMarginShare)));
 }
 int overlay_bottom_y(const RenderSettings& s) {
-    return static_cast<int>(std::lround(s.height * kOverlayBottomShare));
+    return static_cast<int>(std::lround(s.height * (s.height > s.width ? kVerticalBottomShare : kOverlayBottomShare)));
+}
+
+double final_length(const FinalInputs& in) {
+    double total = 0.0;
+    for (const auto l : in.section_lengths) {
+        total += l;
+    }
+    if (in.sections.size() > 1 && in.transition_s > 0.0) {
+        total -= in.transition_s * static_cast<double>(in.sections.size() - 1);
+    }
+    return total;
 }
 
 std::string segment_filter(const RenderSettings& settings, const SegmentSource& source,
@@ -291,6 +306,22 @@ std::string final_filter(const FinalInputs& in, const RenderSettings& settings) 
         video = "[vcat]";
         voice = "[acat]";
     }
+    const double length = final_length(in);
+    if (in.end_screen_s > 0.0 && length > in.end_screen_s) {
+        const std::string at = num(length - in.end_screen_s);
+        const std::string fade = "format=yuva420p,fade=t=in:st=" + at + ":d=" + num(kEndScreenFade) + ":alpha=1";
+        if (in.end_screen_image) {
+            const auto index = in.sections.size() + in.music.size();
+            g += std::format("[{}:v]scale={}:{}:force_original_aspect_ratio=increase,crop={}:{},setsar=1,{}[esb];",
+                             index, settings.width, settings.height, settings.width, settings.height, fade);
+            g += video + "[esb]overlay=eof_action=pass[es];";
+        } else {
+            g += video + "split=2[esm][ess];[ess]trim=start=" + at + ",setpts=PTS-STARTPTS+" + at +
+                 "/TB,gblur=sigma=" + num(kEndScreenBlur) + ",eq=brightness=-0.18:saturation=0.8," + fade +
+                 "[esb];[esm][esb]overlay=eof_action=pass[es];";
+        }
+        video = "[es]";
+    }
     if (in.subtitles_file) {
         g += video + "subtitles=filename=" + *in.subtitles_file +
              ":force_style='FontSize=" + std::to_string(kSubtitleFontSize) + ",Outline=2,Shadow=0,MarginV=24'[vout]";
@@ -329,7 +360,6 @@ std::string final_filter(const FinalInputs& in, const RenderSettings& settings) 
          ",asplit=2[vmain][vkey];[music][vkey]sidechaincompress=threshold=" + num(kSidechainThreshold) +
          ":ratio=" + num(ducking_ratio(ducking)) +
          ":attack=20:release=500[ducked];[vmain][ducked]amix=inputs=2:duration=first:normalize=0[aout]";
-    (void)settings;
     return g;
 }
 
@@ -341,6 +371,10 @@ std::vector<std::string> final_args(const ToolsConfig& tools, const FinalInputs&
     }
     for (const auto& m : in.music) {
         args.insert(args.end(), {"-stream_loop", "-1", "-i", m.file.string()});
+    }
+    if (in.end_screen_image && in.end_screen_s > 0.0) {
+        args.insert(args.end(), {"-loop", "1", "-framerate", std::to_string(settings.fps), "-t", num(final_length(in)),
+                                 "-i", in.end_screen_image->string()});
     }
     args.insert(args.end(), {"-filter_complex", final_filter(in, settings), "-map", "[vout]", "-map", "[aout]"});
     add_video_codec(args, settings, false);

@@ -2,11 +2,14 @@
 
 #include <format>
 
+#include <opencv2/imgcodecs.hpp>
+
 #include "core/Config.hpp"
 #include "core/Document.hpp"
 #include "core/JsonFile.hpp"
 #include "core/StoryInput.hpp"
 #include "core/ThumbnailPicker.hpp"
+#include "core/ThumbnailReadability.hpp"
 #include "core/YoutubeText.hpp"
 #include "services/Magick.hpp"
 #include "stages/MusicStage.hpp"
@@ -19,6 +22,7 @@ namespace tc {
 namespace {
 
 constexpr double kFull = 100.0;
+constexpr int kAccentBarPx = 24;  // the bar of the bottom-left layout (18 px) plus JPEG bleed
 constexpr std::uintmax_t kMaxThumbnailBytes = std::uintmax_t{2} * 1024U * 1024U;  // YouTube's limit
 
 template <class T>
@@ -197,10 +201,22 @@ Result<void> ThumbnailStage::run(StageContext& ctx) {
                               "ImageMagick gagal membuat thumbnail. Jalankan ulang dengan --verbose dan lihat log.",
                               made->err);
         }
+        // Where the text ended up, for the readability check of travelcut check.
+        std::optional<models::Box> text_box;
+        const auto base_jpg = temp / std::format("thumb-base-{}.jpg", i + 1);
+        if (auto base =
+                process_.run(thumbnail_base_args(ctx.config.tools, frame_files[i % frame_files.size()], base_jpg),
+                             ProcessOptions::with_timeout(std::chrono::seconds(120)));
+            base && base->exit_code == 0) {
+            const auto bar =
+                layout == ThumbnailLayout::BottomLeft ? std::optional<int>(kThumbHeight - kAccentBarPx) : std::nullopt;
+            text_box = changed_box(cv::imread(base_jpg.string()), cv::imread((project_dir / rel).string()), bar);
+        }
+        fs::remove(base_jpg, ec);
         if (fs::file_size(project_dir / rel, ec) > kMaxThumbnailBytes) {
             set.warnings.push_back(rel.generic_string() + " lebih besar dari 2 MB; YouTube menolak file sebesar itu.");
         }
-        set.items.push_back({rel.generic_string(), frame.clip_id, frame.time_s, text, layout_name(layout)});
+        set.items.push_back({rel.generic_string(), frame.clip_id, frame.time_s, text, layout_name(layout), text_box});
     }
     for (const auto& f : frame_files) {
         fs::remove(f, ec);

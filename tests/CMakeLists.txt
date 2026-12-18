@@ -27,6 +27,7 @@ add_executable(travelcut_unit_tests
   unit/test_project_store.cpp
   unit/test_prompt.cpp
   unit/test_publish.cpp
+  unit/test_quality.cpp
   unit/test_redact.cpp
   unit/test_render_args.cpp
   unit/test_schema.cpp

@@ -190,6 +190,16 @@ int main(int argc, char** argv) {
                          "Bakar subtitle ke dalam video (bawaan: hanya file .srt di samping video)");
     tc::cli::localize(*render_cmd);
 
+    tc::cli::CheckArgs check_args;
+    auto* check_cmd = app.add_subcommand(
+        "check", "Periksa video hasil render terhadap standar kualitas (laporan hijau/kuning/merah)");
+    check_cmd->group("PERINTAH");
+    check_cmd->add_option("project", check_args.project, "ID proyek")->required();
+    check_cmd->add_flag("--preview", check_args.preview, "Periksa video preview, bukan video akhir");
+    check_cmd->add_option("--format", check_args.format, "Format video (bawaan: format utama proyek)");
+    check_cmd->add_flag("--json", check_args.json, "Tampilkan laporan dalam format JSON");
+    tc::cli::localize(*check_cmd);
+
     std::string status_project;
     std::string status_value;
     auto* status_cmd = app.add_subcommand("status", "Tampilkan atau ubah status proyek");
@@ -308,6 +318,9 @@ int main(int argc, char** argv) {
     }
     if (render_cmd->parsed()) {
         return tc::cli::cmd_render(*paths, *config, render_args, verbose);
+    }
+    if (check_cmd->parsed()) {
+        return tc::cli::cmd_check(*paths, *config, check_args, verbose);
     }
     if (status_cmd->parsed()) {
         return tc::cli::cmd_status(*paths, status_project, status_value);

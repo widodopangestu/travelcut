@@ -1,8 +1,10 @@
 #include "core/Subtitles.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <format>
+#include <optional>
 #include <sstream>
 
 namespace tc {
@@ -127,6 +129,65 @@ std::string to_srt(const std::vector<SubtitleCue>& cues) {
                "\n" + cues[i].text + "\n\n";
     }
     return out;
+}
+
+namespace {
+
+std::optional<double> parse_srt_time(std::string_view t) {
+    // HH:MM:SS,mmm
+    constexpr std::size_t kLength = 12;
+    if (t.size() < kLength || t[2] != ':' || t[5] != ':' || (t[8] != ',' && t[8] != '.')) {
+        return std::nullopt;
+    }
+    int h = 0;
+    int m = 0;
+    int s = 0;
+    int ms = 0;
+    const auto field = [&t](std::size_t at, std::size_t len, int& out) {
+        const auto [end, ec] = std::from_chars(t.data() + at, t.data() + at + len, out);
+        return ec == std::errc{} && end == t.data() + at + len;
+    };
+    if (!field(0, 2, h) || !field(3, 2, m) || !field(6, 2, s) || !field(9, 3, ms)) {  // NOLINT
+        return std::nullopt;
+    }
+    return h * 3600.0 + m * 60.0 + s + ms / 1000.0;  // NOLINT(readability-magic-numbers)
+}
+
+}  // namespace
+
+std::vector<SubtitleCue> parse_srt(std::string_view text) {
+    std::vector<SubtitleCue> cues;
+    std::vector<std::string> lines;
+    std::size_t at = 0;
+    while (at <= text.size()) {
+        auto next = text.find('\n', at);
+        if (next == std::string_view::npos) {
+            next = text.size();
+        }
+        std::string line(text.substr(at, next - at));
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        lines.push_back(std::move(line));
+        at = next + 1;
+    }
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const auto arrow = lines[i].find(" --> ");
+        if (arrow == std::string::npos) {
+            continue;
+        }
+        const auto from = parse_srt_time(std::string_view(lines[i]).substr(0, arrow));
+        const auto to = parse_srt_time(std::string_view(lines[i]).substr(arrow + 5));  // NOLINT
+        if (!from || !to) {
+            continue;
+        }
+        SubtitleCue cue{*from, *to, ""};
+        for (++i; i < lines.size() && !lines[i].empty(); ++i) {
+            cue.text += (cue.text.empty() ? "" : "\n") + lines[i];
+        }
+        cues.push_back(std::move(cue));
+    }
+    return cues;
 }
 
 }  // namespace tc

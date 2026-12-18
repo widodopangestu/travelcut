@@ -133,7 +133,7 @@ travelcut backup pantai-juli --to /media/hdd-eksternal
 travelcut backup pantai-juli --to /mnt/nas/travelcut
 
 # 3. Proses semua tahap: ingest → transkripsi → analisis → rencana edit → musik → render
-#    → thumbnail → metadata. Bisa dihentikan dan dilanjutkan kapan saja.
+#    → thumbnail → metadata → check. Bisa dihentikan dan dilanjutkan kapan saja.
 travelcut run pantai-juli
 travelcut clock pantai-juli            # bila jam kamera berbeda (lihat 02-ingest.md)
 
@@ -141,9 +141,11 @@ travelcut clock pantai-juli            # bila jam kamera berbeda (lihat 02-inges
 travelcut plan-edit pantai-juli
 travelcut render pantai-juli --preview
 
-# 5. Render akhir 1080p, lalu thumbnail, judul, deskripsi, dan chapter
+# 5. Render akhir 1080p, lalu thumbnail, judul, deskripsi, chapter, dan pemeriksa kualitas
 travelcut run pantai-juli
 #    hasil: work/pantai-juli/output/*.mp4, *.srt, *.thumb-1..3.jpg dan work/pantai-juli/youtube.txt
+travelcut check pantai-juli                    # laporan hijau/kuning/merah
+travelcut status pantai-juli siap_upload       # hanya jika tidak ada temuan merah
 
 # 6. Setelah upload
 travelcut worklog pantai-juli publikasi 30     # catat menit kerja manual
@@ -163,6 +165,7 @@ Panduan per tahap:
 | [04-rencana-edit.md](docs/panduan/04-rencana-edit.md) | Rencana edit dan `plan-edit` |
 | [05-musik-render.md](docs/panduan/05-musik-render.md) | Bank lagu, render, subtitle |
 | [06-thumbnail-metadata.md](docs/panduan/06-thumbnail-metadata.md) | Thumbnail, judul, chapter, backup, jam kerja, bersih-bersih |
+| [06b-pemeriksa-kualitas.md](docs/panduan/06b-pemeriksa-kualitas.md) | Laporan kualitas, standar video, end screen, status siap upload |
 
 ## Untuk pengembang
 

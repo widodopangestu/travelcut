@@ -54,7 +54,8 @@ struct TextOverlay {
     double to_s{0.0};
 };
 
-// Where the location text goes: left, inside the safe area near the bottom.
+// Where the location text goes: left, inside the safe area near the bottom (higher in vertical
+// video, where YouTube Shorts shows its title).
 int overlay_margin_x(const RenderSettings& settings);
 int overlay_bottom_y(const RenderSettings& settings);
 
@@ -99,7 +100,12 @@ struct FinalInputs {
     std::vector<MusicSpan> music;
     std::optional<std::string> subtitles_file;  // relative to the working directory, burned in
     int subtitle_font_size{0};
+    double end_screen_s{0.0};  // the last seconds get a calm background for YouTube's end screen
+    std::optional<std::filesystem::path> end_screen_image;  // brand/end_screen.png, else blurred footage
 };
+
+// Length of the whole video after cross-fades.
+double final_length(const FinalInputs& in);
 
 std::string final_filter(const FinalInputs& in, const RenderSettings& settings);
 

@@ -5,6 +5,24 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Fase 6B – Pemeriksa kualitas
+- `data/quality.yaml` (semua standar dari tabel DESIGN, bisa ditimpa per format) dan
+  `data/safe_zones.yaml` (area aman teks 16:9 dan 9:16), dengan schema.
+- Pemeriksa kualitas tanpa LLM: `ebur128` (loudness, true peak), `blackdetect`, `freezedetect`,
+  `silencedetect` dalam satu kali baca; resolusi/fps dan GPS dari ffprobe; teks di layar
+  terhadap area aman; subtitle (panjang, baris, tumpang tindih, ejaan nama tempat); chapter;
+  judul; thumbnail (ukuran, kata, keterbacaan saat diperkecil dengan OpenCV); lisensi musik;
+  hook, ritme B-roll, dan ruang end screen. Fitur yang belum ada dilaporkan "belum berlaku".
+- `travelcut check <proyek> [--preview] [--format] [--json]` dan tahap `check` di akhir
+  `travelcut run`; laporan di `quality_report.json`. Status `siap_upload`/`terjadwal` ditolak
+  tanpa laporan terbaru atau jika ada temuan merah.
+- Render: 20 detik terakhir diberi latar end screen (footage di-blur dan digelapkan perlahan,
+  atau `brand/end_screen.png`); posisi dan waktu teks lokasi dicatat di `render.json`; teks
+  lokasi video vertikal ditempatkan di area aman Shorts.
+- Thumbnail mencatat letak teksnya (`text_box`) untuk uji keterbacaan.
+- Perbaikan: ukuran PNG teks lokasi dibaca dari header file, karena OpenCV dibangun tanpa PNG.
+- Panduan `docs/panduan/06b-pemeriksa-kualitas.md`.
+
 ### Fase 6 – Thumbnail, metadata, backup
 - Tahap **thumbnail**: 3 thumbnail 1280×720 JPEG dari frame terbaik yang dipakai di rencana edit
   (skor scene, bintang, tanpa frame buram, bagian berbeda), teks pendek dari LLM

@@ -453,6 +453,20 @@ struct Loudness {
 TC_DEFINE_JSON(Loudness, integrated_lufs, true_peak_db, lra)
 
 // What the render stage produced; the metadata stage takes chapter times from here.
+// Where text was burned into the video, in output pixels and output time (for the safe-area check).
+struct TextPlacement {
+    std::string kind;  // "teks_lokasi"
+    std::string text;
+    double from_s{0.0};
+    double to_s{0.0};
+    int x{0};
+    int y{0};
+    int width{0};
+    int height{0};
+    int lines{1};
+};
+TC_DEFINE_JSON(TextPlacement, kind, text, from_s, to_s, x, y, width, height, lines)
+
 struct RenderInfo {
     int schema_version{1};
     std::string format;
@@ -471,10 +485,13 @@ struct RenderInfo {
     std::vector<RenderedSection> sections;
     std::vector<RenderedSegment> segments;
     std::optional<Loudness> loudness;
+    double end_screen_s{0.0};  // length of the end-screen background at the end (since Fase 6B)
+    std::vector<TextPlacement> overlays;
     std::vector<std::string> warnings;
 };
 TC_DEFINE_JSON(RenderInfo, schema_version, format, preview, output, subtitles, subtitles_burned, duration_s, width,
-               height, fps, encoder, plan_hash, input_hash, rendered_at, sections, segments, loudness, warnings)
+               height, fps, encoder, plan_hash, input_hash, rendered_at, sections, segments, loudness, end_screen_s,
+               overlays, warnings)
 
 // ---------------------------------------------------------------- youtube.json
 
@@ -501,14 +518,23 @@ TC_DEFINE_JSON(YoutubeMetadata, schema_version, format, plan_hash, titles, descr
 
 // ---------------------------------------------------------------- thumbnails.json
 
+struct Box {
+    int x{0};
+    int y{0};
+    int width{0};
+    int height{0};
+};
+TC_DEFINE_JSON(Box, x, y, width, height)
+
 struct Thumbnail {
     std::string file;  // relative to work/<project>/
     std::string clip_id;
     double time_s{0.0};
     std::string text;
     std::string layout;
+    std::optional<Box> text_box;  // where the text ended up (since Fase 6B)
 };
-TC_DEFINE_JSON(Thumbnail, file, clip_id, time_s, text, layout)
+TC_DEFINE_JSON(Thumbnail, file, clip_id, time_s, text, layout, text_box)
 
 struct ThumbnailSet {
     int schema_version{1};
@@ -534,16 +560,20 @@ struct Finding {
     std::string message;
     std::optional<double> time_s;
     std::optional<std::string> section_id;
+    std::string fix;  // what to do about it (since Fase 6B)
 };
-TC_DEFINE_JSON(Finding, rule, level, message, time_s, section_id)
+TC_DEFINE_JSON(Finding, rule, level, message, time_s, section_id, fix)
 
 struct QualityReport {
     int schema_version{1};
     std::string created_at;
     std::string render_path;
+    std::string format;  // since Fase 6B
+    bool preview{false};
+    std::string rendered_at;  // of the checked render: a newer render makes the report stale
     std::vector<Finding> findings;
 };
-TC_DEFINE_JSON(QualityReport, schema_version, created_at, render_path, findings)
+TC_DEFINE_JSON(QualityReport, schema_version, created_at, render_path, format, preview, rendered_at, findings)
 
 // ---------------------------------------------------------------- backup.json
 
