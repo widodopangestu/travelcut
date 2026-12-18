@@ -1,0 +1,143 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/scenes.schema.json",
+  "title": "work/<proyek>/scenes.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "scenes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "common.schema.json#/definitions/id"
+          },
+          "clip_id": {
+            "$ref": "common.schema.json#/definitions/id"
+          },
+          "start_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "end_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "keyframes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "time_s": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "time_s",
+                "path"
+              ]
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "category": {
+            "$ref": "common.schema.json#/definitions/shot_category"
+          },
+          "scores": {
+            "type": "object",
+            "properties": {
+              "beauty": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10
+              },
+              "family": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10
+              },
+              "moment": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "beauty",
+              "family",
+              "moment"
+            ]
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "goyang",
+                    "blur",
+                    "terlalu_gelap",
+                    "terlalu_terang",
+                    "angin",
+                    "audio_pecah",
+                    "terlalu_pendek",
+                    "vertikal"
+                  ]
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "ringan",
+                    "berat"
+                  ]
+                },
+                "value": {
+                  "type": "number"
+                },
+                "detail": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "severity"
+              ]
+            }
+          },
+          "starred": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "clip_id",
+          "start_s",
+          "end_s"
+        ]
+      }
+    },
+    "generated_by": {
+      "$ref": "common.schema.json#/definitions/generated_by"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "scenes"
+  ]
+}

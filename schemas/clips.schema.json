@@ -1,0 +1,113 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/clips.schema.json",
+  "title": "work/<proyek>/clips.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "clips": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "common.schema.json#/definitions/id"
+          },
+          "source_path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "device": {
+            "type": "string"
+          },
+          "recorded_at": {
+            "$ref": "common.schema.json#/definitions/timestamp"
+          },
+          "recorded_at_corrected": {
+            "$ref": "common.schema.json#/definitions/timestamp"
+          },
+          "duration_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "fps": {
+            "type": "number",
+            "minimum": 0
+          },
+          "rotation": {
+            "type": "integer",
+            "enum": [
+              0,
+              90,
+              180,
+              270,
+              -90,
+              -180,
+              -270
+            ]
+          },
+          "has_audio": {
+            "type": "boolean"
+          },
+          "video_codec": {
+            "type": "string"
+          },
+          "gps": {
+            "type": "object",
+            "properties": {
+              "lat": {
+                "type": "number",
+                "minimum": -90,
+                "maximum": 90
+              },
+              "lon": {
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "lat",
+              "lon"
+            ]
+          },
+          "proxy_path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "source_path",
+          "duration_s",
+          "width",
+          "height",
+          "fps",
+          "rotation",
+          "has_audio"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "clips"
+  ]
+}

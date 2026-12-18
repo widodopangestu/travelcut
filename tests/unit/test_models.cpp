@@ -1,0 +1,294 @@
+// Every data model: JSON round trip, schema validity, and schema rejection of bad examples.
+
+#include <catch2/catch_template_test_macros.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include "core/Models.hpp"
+#include "core/Schema.hpp"
+
+using namespace tc::models;
+using nlohmann::json;
+
+namespace {
+
+GeneratedBy gen() {
+    return {"ollama", "qwen2.5:7b", "plan_story", 3};
+}
+
+// A fully populated example of each document (all optional fields set).
+Project sample(Project* /*tag*/) {
+    Project p;
+    p.id = "pantai-contoh-2026";
+    p.name = "Pantai Contoh";
+    p.input_dirs = {"/footage/hp", "/footage/actioncam"};
+    p.extra_formats = {"shorts"};
+    p.theme = Theme::Beach;
+    p.trip_type = TripType::Casual;
+    p.status = ProjectStatus::ReadyToUpload;
+    p.trip_start = "2026-12-05";
+    p.trip_end = "2026-12-06";
+    p.upload_date = "2026-12-19";
+    p.created_at = "2026-12-01T08:00:00Z";
+    p.camera_offsets_s = {{"actioncam", -3600.5}};
+    return p;
+}
+Brief sample(Brief* /*tag*/) {
+    Brief b;
+    b.destination = "Pantai Contoh";
+    b.location_id = "pantai-contoh";
+    b.start_date = "2026-12-05";
+    b.days = 2;
+    b.members = {{"Budi", "Ayah", 38}, {"Sari", "Kakak", 9}};
+    b.activities = {"main pasir"};
+    b.equipment = {"HP", "action cam"};
+    b.location_notes = "Tiket Rp10.000 menurut catatan pengguna";
+    return b;
+}
+ShotList sample(ShotList* /*tag*/) {
+    ShotList s;
+    s.template_id = "pantai";
+    ShotItem item;
+    item.id = "s1";
+    item.story_section = "hook";
+    item.category = ShotCategory::Reaction;
+    item.priority = ShotPriority::Required;
+    item.orientation = Orientation::Any;
+    item.description = "Anak lari ke ombak";
+    item.tips = "Rekam dari depan, posisi rendah";
+    item.status = ShotStatus::Retake;
+    item.matched_clips = {"c1"};
+    s.items = {item};
+    s.generated_by = gen();
+    return s;
+}
+ClipList sample(ClipList* /*tag*/) {
+    Clip c;
+    c.id = "c1";
+    c.source_path = "/footage/hp/IMG_0001.MOV";
+    c.device = "iPhone 13";
+    c.recorded_at = "2026-12-05T07:30:00+07:00";
+    c.recorded_at_corrected = "2026-12-05T07:30:00+07:00";
+    c.duration_s = 12.5;
+    c.width = 1920;
+    c.height = 1080;
+    c.fps = 29.97;
+    c.rotation = 90;
+    c.has_audio = true;
+    c.video_codec = "hevc";
+    c.gps = GpsPoint{-6.9, 106.3};
+    c.proxy_path = "proxy/c1.mp4";
+    c.size_bytes = 123456789;
+    return ClipList{1, {c}};
+}
+Transcript sample(Transcript* /*tag*/) {
+    Transcript t;
+    t.model = "ggml-large-v3-turbo-q5_0.bin";
+    t.clips = {{"c1", {{0.0, 1.5, "Halo semua", {{0.0, 0.6, "Halo", 0.98}, {0.7, 1.5, "semua", 0.91}}}}}};
+    return t;
+}
+SceneList sample(SceneList* /*tag*/) {
+    Scene s;
+    s.id = "c1-s1";
+    s.clip_id = "c1";
+    s.start_s = 0.0;
+    s.end_s = 4.2;
+    s.keyframes = {{1.0, "keyframes/c1-s1-1.jpg"}};
+    s.description = "Pantai berpasir putih";
+    s.category = ShotCategory::Establishing;
+    s.scores = SceneScores{8.0, 2.0, 5.5};
+    s.issues = {{IssueType::Wind, IssueSeverity::Major, 0.7, "angin kencang"}};
+    s.starred = true;
+    return SceneList{1, {s}, gen()};
+}
+GapReport sample(GapReport* /*tag*/) {
+    GapReport g;
+    g.created_at = "2026-12-05T20:00:00Z";
+    g.fulfilled = {"s1"};
+    g.retake = {{"s2", "goyang"}};
+    g.missing = {"s3"};
+    g.imbalance = {"terlalu banyak establishing"};
+    g.suggestions = {"Rekam reaksi anak saat sarapan"};
+    g.generated_by = gen();
+    return g;
+}
+EditPlan sample(EditPlan* /*tag*/) {
+    EditPlan e;
+    e.format = "panduan_keluarga";
+    e.target_duration_s = 720;
+    Segment seg{"seg1", SegmentKind::Clip, "c1", 1.0, 5.0, "momen terbaik", std::string("Pantai Contoh")};
+    Segment narration{"seg2", SegmentKind::Narration, "", 0.0, 8.0, "intro", std::nullopt};
+    e.sections = {{"hook", "Hook", "Pembuka", "pantai_ceria", {seg, narration}}};
+    e.generated_by = gen();
+    return e;
+}
+MusicPlan sample(MusicPlan* /*tag*/) {
+    return MusicPlan{1, {{"hook", "track-01", 2.0, -16.0, -12.0}}};
+}
+YoutubeMetadata sample(YoutubeMetadata* /*tag*/) {
+    YoutubeMetadata y;
+    y.titles = {"Pantai Contoh Dekat Kota", "Judul 2", "Judul 3"};
+    y.description = "Deskripsi";
+    y.tags = {"pantai", "liburan keluarga"};
+    y.chapters = {{0, "Pembuka"}, {30, "Perjalanan"}, {90, "Pantai"}};
+    y.music_credits = "Musik: Contoh (CC-BY)";
+    y.generated_by = gen();
+    return y;
+}
+QualityReport sample(QualityReport* /*tag*/) {
+    QualityReport q;
+    q.created_at = "2026-12-10T10:00:00Z";
+    q.render_path = "output/final.mp4";
+    q.findings = {{"loudness", FindingLevel::Red, "Terlalu pelan", 12.0, std::string("hook")},
+                  {"blur_regions", FindingLevel::NotApplicable, "Belum berlaku", std::nullopt, std::nullopt}};
+    return q;
+}
+BackupStatus sample(BackupStatus* /*tag*/) {
+    BackupFile f{"hp/IMG_0001.MOV", 1000, std::string(64, 'a')};
+    return BackupStatus{1, {{"/mnt/hdd/backup", "2026-12-05T21:00:00Z", "2026-12-05T21:10:00Z", {f}}}};
+}
+WorkLog sample(WorkLog* /*tag*/) {
+    return WorkLog{1,
+                   {{"ingest", "2026-12-05T21:00:00Z", 321.5, RunStatus::Cancelled}},
+                   {{"rencana_edit", 30, "2026-12-07", "pangkas hook"}}};
+}
+Costs sample(Costs* /*tag*/) {
+    return Costs{
+        1,
+        "IDR",
+        {{CostCategory::Ticket, "Tiket masuk", 40000, 4}, {CostCategory::Food, "Makan siang", 150000, std::nullopt}}};
+}
+KidsRating sample(KidsRating* /*tag*/) {
+    return KidsRating{1, {{"Kakak", {5, 4, 5, 2}, "Ombaknya kayak ngajak main!"}}};
+}
+JobList sample(JobList* /*tag*/) {
+    Job j{"job-1",
+          "pantai-contoh-2026",
+          "ingest",
+          JobStatus::Running,
+          "2026-12-05T21:00:00Z",
+          "2026-12-05T21:00:01Z",
+          std::nullopt,
+          42.5,
+          "Membuat proxy 3/10"};
+    return JobList{1, {j}};
+}
+
+template <class T>
+T sample_of() {
+    return sample(static_cast<T*>(nullptr));
+}
+
+const tc::SchemaRegistry& schemas() {
+    return tc::SchemaRegistry::builtin();
+}
+
+}  // namespace
+
+TEMPLATE_TEST_CASE("model round-trips through JSON and matches its schema", "[models]", Project, Brief, ShotList,
+                   ClipList, Transcript, SceneList, GapReport, EditPlan, MusicPlan, YoutubeMetadata, QualityReport,
+                   BackupStatus, WorkLog, Costs, KidsRating, JobList) {
+    const TestType original = sample_of<TestType>();
+    const json first = original;
+    const auto kind = DocumentTraits<TestType>::kind;
+
+    auto violations = schemas().violations(kind, first);
+    REQUIRE(violations.has_value());
+    INFO(first.dump(2));
+    for (const auto& v : *violations) {
+        UNSCOPED_INFO(v.pointer << ": " << v.message);
+    }
+    CHECK(violations->empty());
+
+    const auto restored = first.get<TestType>();
+    const json second = restored;
+    CHECK(first == second);
+    CHECK(first.at("schema_version") == DocumentTraits<TestType>::version);
+}
+
+TEMPLATE_TEST_CASE("schema rejects documents without schema_version or with unknown keys", "[models]", Project, Brief,
+                   ShotList, ClipList, Transcript, SceneList, GapReport, EditPlan, MusicPlan, YoutubeMetadata,
+                   QualityReport, BackupStatus, WorkLog, Costs, KidsRating, JobList) {
+    const auto kind = DocumentTraits<TestType>::kind;
+    json doc = sample_of<TestType>();
+
+    json without_version = doc;
+    without_version.erase("schema_version");
+    CHECK_FALSE(schemas().violations(kind, without_version)->empty());
+
+    json with_typo = doc;
+    with_typo["unknown_key_typo"] = 1;
+    CHECK_FALSE(schemas().violations(kind, with_typo)->empty());
+
+    CHECK_FALSE(schemas().violations(kind, json::array())->empty());
+}
+
+TEST_CASE("absent optional fields are omitted, not written as null", "[models]") {
+    Clip clip;
+    clip.id = "c1";
+    clip.source_path = "/x.mp4";
+    const json j = clip;
+    CHECK_FALSE(j.contains("gps"));
+    CHECK_FALSE(j.contains("proxy_path"));
+    CHECK_FALSE(j.contains("recorded_at"));
+    const auto back = j.get<Clip>();
+    CHECK_FALSE(back.gps.has_value());
+}
+
+TEST_CASE("missing optional keys reset optionals and keep defaults", "[models]") {
+    const json j = {
+        {"schema_version", 1}, {"format", "shorts"}, {"target_duration_s", 45}, {"sections", json::array()}};
+    const auto plan = j.get<EditPlan>();
+    CHECK(plan.end_screen_s == 20.0);
+    CHECK_FALSE(plan.generated_by.has_value());
+}
+
+TEST_CASE("schemas reject wrong values", "[models]") {
+    json project = sample_of<Project>();
+
+    SECTION("unknown status") {
+        project["status"] = "selesai";
+        CHECK_FALSE(schemas().violations("project", project)->empty());
+    }
+    SECTION("unsafe project id") {
+        project["id"] = "../rumah";
+        CHECK_FALSE(schemas().violations("project", project)->empty());
+    }
+    SECTION("wrong date format") {
+        project["trip_start"] = "05/12/2026";
+        CHECK_FALSE(schemas().violations("project", project)->empty());
+    }
+    SECTION("no input folder") {
+        project["input_dirs"] = json::array();
+        CHECK_FALSE(schemas().violations("project", project)->empty());
+    }
+    SECTION("negative clip duration") {
+        json clips = sample_of<ClipList>();
+        clips["clips"][0]["duration_s"] = -1;
+        CHECK_FALSE(schemas().violations("clips", clips)->empty());
+    }
+    SECTION("kid score out of range") {
+        json kids = sample_of<KidsRating>();
+        kids["kids"][0]["scores"]["fun"] = 6;
+        CHECK_FALSE(schemas().violations("kids_rating", kids)->empty());
+    }
+    SECTION("title longer than YouTube allows") {
+        json yt = sample_of<YoutubeMetadata>();
+        yt["titles"][0] = std::string(101, 'x');
+        CHECK_FALSE(schemas().violations("youtube", yt)->empty());
+    }
+    SECTION("edit plan without sections") {
+        json plan = sample_of<EditPlan>();
+        plan["sections"] = json::array();
+        CHECK_FALSE(schemas().violations("edit_plan", plan)->empty());
+    }
+    SECTION("bad sha256") {
+        json backup = sample_of<BackupStatus>();
+        backup["copies"][0]["files"][0]["sha256"] = "abc";
+        CHECK_FALSE(schemas().violations("backup", backup)->empty());
+    }
+}
+
+TEST_CASE("edit plan file names follow the format", "[models]") {
+    CHECK(edit_plan_file("panduan_keluarga") == "edit_plan.panduan_keluarga.json");
+    CHECK(edit_plan_file("shorts", true) == "edit_plan.shorts.ai.json");
+}

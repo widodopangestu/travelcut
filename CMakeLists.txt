@@ -1,0 +1,35 @@
+cmake_minimum_required(VERSION 3.24)
+
+project(travelcut
+  VERSION 0.1.0
+  DESCRIPTION "Editor video otomatis untuk channel YouTube liburan keluarga"
+  LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+option(TRAVELCUT_BUILD_TESTS "Build tests" ON)
+option(TRAVELCUT_SANITIZERS "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(TRAVELCUT_COVERAGE "Build with gcov coverage instrumentation" OFF)
+option(TRAVELCUT_WERROR "Treat compiler warnings as errors" OFF)
+
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+include(TravelCutOptions)
+include(EmbedFiles)
+
+find_package(CLI11 CONFIG REQUIRED)
+find_package(cpr CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
+find_package(nlohmann_json_schema_validator CONFIG REQUIRED)
+find_package(reproc++ CONFIG REQUIRED)
+find_package(spdlog CONFIG REQUIRED)
+find_package(tl-expected CONFIG REQUIRED)
+find_package(yaml-cpp CONFIG REQUIRED)
+
+add_subdirectory(src)
+
+if(TRAVELCUT_BUILD_TESTS)
+  enable_testing()
+  add_subdirectory(tests)
+endif()

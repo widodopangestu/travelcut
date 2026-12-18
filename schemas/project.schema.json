@@ -1,0 +1,85 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/project.schema.json",
+  "title": "work/<proyek>/project.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "input_dirs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1
+    },
+    "format": {
+      "type": "string",
+      "minLength": 1
+    },
+    "extra_formats": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "theme": {
+      "$ref": "common.schema.json#/definitions/theme"
+    },
+    "trip_type": {
+      "$ref": "common.schema.json#/definitions/trip_type"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "rencana",
+        "direkam",
+        "diedit",
+        "siap_upload",
+        "terjadwal",
+        "tayang"
+      ]
+    },
+    "trip_start": {
+      "$ref": "common.schema.json#/definitions/date"
+    },
+    "trip_end": {
+      "$ref": "common.schema.json#/definitions/date"
+    },
+    "upload_date": {
+      "$ref": "common.schema.json#/definitions/date"
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/definitions/timestamp"
+    },
+    "camera_offsets_s": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "name",
+    "input_dirs",
+    "format",
+    "theme",
+    "trip_type",
+    "status",
+    "created_at"
+  ]
+}

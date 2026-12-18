@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+  VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-cache
+
+jobs:
+  hygiene:
+    name: File terlarang & format
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pemeriksa file terlarang
+        run: tools/check_forbidden_files.sh
+      - name: clang-format
+        run: |
+          sudo apt-get update && sudo apt-get install -y clang-format-18
+          find src tests -name '*.cpp' -o -name '*.hpp' | xargs clang-format-18 --dry-run --Werror
+
+  linux:
+    name: Linux ${{ matrix.preset }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [linux-release, linux-debug, linux-coverage]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Paket sistem
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build ffmpeg g++-13 clang-tidy-18 gcovr pkg-config
+          echo "CC=gcc-13" >> "$GITHUB_ENV"
+          echo "CXX=g++-13" >> "$GITHUB_ENV"
+      - name: vcpkg (baseline dari vcpkg.json)
+        run: |
+          baseline=$(python3 -c "import json;print(json.load(open('vcpkg.json'))['builtin-baseline'])")
+          git clone https://github.com/microsoft/vcpkg "$VCPKG_ROOT"
+          git -C "$VCPKG_ROOT" checkout "$baseline"
+          "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-linux-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-linux-
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }} -DTRAVELCUT_WERROR=ON
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }}
+      - name: Test (unit + integration)
+        run: ctest --preset ${{ matrix.preset }} -L "unit|integration"
+      - name: Cakupan travelcut_core >= 80%
+        if: matrix.preset == 'linux-coverage'
+        run: |
+          gcovr --root . --filter 'src/core/' --filter 'src/services/' --filter 'src/stages/' \
+                --exclude-throw-branches --gcov-executable gcov-13 \
+                --fail-under-line 80 --print-summary build/linux-coverage
+      - name: clang-tidy
+        if: matrix.preset == 'linux-release'
+        run: |
+          run-clang-tidy-18 -p build/linux-release -quiet "$(pwd)/src/"
+
+  windows:
+    name: Windows (belum wajib sampai Fase 16)
+    runs-on: windows-2022
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: vcpkg (baseline dari vcpkg.json)
+        shell: pwsh
+        run: |
+          $baseline = (Get-Content vcpkg.json | ConvertFrom-Json).'builtin-baseline'
+          git clone https://github.com/microsoft/vcpkg $env:VCPKG_ROOT
+          git -C $env:VCPKG_ROOT checkout $baseline
+          & "$env:VCPKG_ROOT\bootstrap-vcpkg.bat" -disableMetrics
+          New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-windows-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-windows-
+      - name: Configure
+        run: cmake --preset windows-release
+      - name: Build
+        run: cmake --build --preset windows-release
+      - name: Test (unit)
+        run: ctest --preset windows-release -L unit

@@ -1,0 +1,70 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/gap_report.schema.json",
+  "title": "work/<proyek>/gap_report.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/definitions/timestamp"
+    },
+    "fulfilled": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/definitions/id"
+      }
+    },
+    "retake": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "$ref": "common.schema.json#/definitions/id"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "item_id",
+          "reason"
+        ]
+      }
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/definitions/id"
+      }
+    },
+    "imbalance": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "suggestions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "generated_by": {
+      "$ref": "common.schema.json#/definitions/generated_by"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "created_at",
+    "fulfilled",
+    "retake",
+    "missing",
+    "suggestions"
+  ]
+}

@@ -1,0 +1,79 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/worklog.schema.json",
+  "title": "work/<proyek>/worklog.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "stage_runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string",
+            "minLength": 1
+          },
+          "started_at": {
+            "$ref": "common.schema.json#/definitions/timestamp"
+          },
+          "duration_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "berhasil",
+              "gagal",
+              "dibatalkan"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "stage",
+          "started_at",
+          "duration_s",
+          "status"
+        ]
+      }
+    },
+    "manual": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minutes": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "date": {
+            "$ref": "common.schema.json#/definitions/date"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "step",
+          "minutes",
+          "date"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "stage_runs",
+    "manual"
+  ]
+}

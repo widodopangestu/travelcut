@@ -1,0 +1,48 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/music.schema.json",
+  "title": "work/<proyek>/music.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "cues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "section_id": {
+            "$ref": "common.schema.json#/definitions/id"
+          },
+          "track_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "start_offset_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "volume_db": {
+            "type": "number",
+            "maximum": 0
+          },
+          "ducking_db": {
+            "type": "number",
+            "maximum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "section_id",
+          "track_id"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "cues"
+  ]
+}

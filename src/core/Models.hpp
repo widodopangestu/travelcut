@@ -1,0 +1,558 @@
+#pragma once
+
+// Data models for every JSON file in work/<project>/ (see "File hasil kerja" in docs/DESIGN.md).
+// Each top-level document carries schema_version and has a schema in schemas/<kind>.schema.json.
+// Enum values are Indonesian identifiers because they appear in files the user may read.
+
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+#include "core/JsonHelpers.hpp"
+
+namespace tc::models {
+
+// ---------------------------------------------------------------- shared
+
+struct GeneratedBy {
+    std::string provider;  // "ollama", "manual", ...
+    std::string model;
+    std::string prompt;  // prompts/<prompt>.md
+    int prompt_version{0};
+};
+TC_DEFINE_JSON(GeneratedBy, provider, model, prompt, prompt_version)
+
+enum class Theme { Beach, Mountain, Other };
+NLOHMANN_JSON_SERIALIZE_ENUM(Theme,
+                             {{Theme::Beach, "pantai"}, {Theme::Mountain, "pegunungan"}, {Theme::Other, "lainnya"}})
+
+enum class TripType { FullShoot, Casual };
+NLOHMANN_JSON_SERIALIZE_ENUM(TripType, {{TripType::FullShoot, "syuting_penuh"}, {TripType::Casual, "santai"}})
+
+enum class ShotCategory {
+    Establishing,
+    Detail,
+    Reaction,
+    TalkingHead,
+    Travel,
+    Food,
+    Transition,
+    Timelapse,
+    Drone,
+    Closing
+};
+NLOHMANN_JSON_SERIALIZE_ENUM(ShotCategory, {{ShotCategory::Establishing, "establishing"},
+                                            {ShotCategory::Detail, "detail"},
+                                            {ShotCategory::Reaction, "reaksi"},
+                                            {ShotCategory::TalkingHead, "bicara_ke_kamera"},
+                                            {ShotCategory::Travel, "perjalanan"},
+                                            {ShotCategory::Food, "kuliner"},
+                                            {ShotCategory::Transition, "transisi"},
+                                            {ShotCategory::Timelapse, "timelapse"},
+                                            {ShotCategory::Drone, "drone"},
+                                            {ShotCategory::Closing, "penutup"}})
+
+// ---------------------------------------------------------------- project.json
+
+enum class ProjectStatus { Planned, Recorded, Edited, ReadyToUpload, Scheduled, Published };
+NLOHMANN_JSON_SERIALIZE_ENUM(ProjectStatus, {{ProjectStatus::Planned, "rencana"},
+                                             {ProjectStatus::Recorded, "direkam"},
+                                             {ProjectStatus::Edited, "diedit"},
+                                             {ProjectStatus::ReadyToUpload, "siap_upload"},
+                                             {ProjectStatus::Scheduled, "terjadwal"},
+                                             {ProjectStatus::Published, "tayang"}})
+
+struct Project {
+    int schema_version{1};
+    std::string id;
+    std::string name;
+    std::vector<std::string> input_dirs;  // read-only footage folders
+    std::string format{"panduan_keluarga"};
+    std::vector<std::string> extra_formats;  // e.g. "shorts"
+    Theme theme{Theme::Other};
+    TripType trip_type{TripType::FullShoot};
+    ProjectStatus status{ProjectStatus::Planned};
+    std::optional<std::string> trip_start;  // YYYY-MM-DD
+    std::optional<std::string> trip_end;
+    std::optional<std::string> upload_date;
+    std::string created_at;
+    std::map<std::string, double> camera_offsets_s;  // device -> clock offset in seconds
+};
+TC_DEFINE_JSON(Project, schema_version, id, name, input_dirs, format, extra_formats, theme, trip_type, status,
+               trip_start, trip_end, upload_date, created_at, camera_offsets_s)
+
+// ---------------------------------------------------------------- brief.json
+
+struct FamilyMember {
+    std::string name;
+    std::string role;  // "Ayah", "Kakak", ... used for anonymisation
+    std::optional<int> age;
+};
+TC_DEFINE_JSON(FamilyMember, name, role, age)
+
+struct Brief {
+    int schema_version{1};
+    std::string destination;
+    std::optional<std::string> location_id;
+    std::string start_date;
+    int days{1};
+    std::vector<FamilyMember> members;
+    std::vector<std::string> activities;
+    std::vector<std::string> equipment;
+    std::string location_notes;  // the only source of location facts for the LLM
+    TripType trip_type{TripType::FullShoot};
+};
+TC_DEFINE_JSON(Brief, schema_version, destination, location_id, start_date, days, members, activities, equipment,
+               location_notes, trip_type)
+
+// ---------------------------------------------------------------- shotlist.json
+
+enum class ShotPriority { Required, Good, Optional };
+NLOHMANN_JSON_SERIALIZE_ENUM(ShotPriority, {{ShotPriority::Required, "wajib"},
+                                            {ShotPriority::Good, "bagus"},
+                                            {ShotPriority::Optional, "opsional"}})
+
+enum class Orientation { Landscape, Portrait, Any };
+NLOHMANN_JSON_SERIALIZE_ENUM(Orientation, {{Orientation::Landscape, "horizontal"},
+                                           {Orientation::Portrait, "vertikal"},
+                                           {Orientation::Any, "bebas"}})
+
+enum class ShotStatus { Pending, Done, Retake };
+NLOHMANN_JSON_SERIALIZE_ENUM(ShotStatus, {{ShotStatus::Pending, "belum"},
+                                          {ShotStatus::Done, "sudah"},
+                                          {ShotStatus::Retake, "perlu_ulang"}})
+
+struct ShotItem {
+    std::string id;
+    int day{1};
+    std::string story_section;
+    ShotCategory category{ShotCategory::Establishing};
+    ShotPriority priority{ShotPriority::Good};
+    double min_duration_s{3.0};
+    Orientation orientation{Orientation::Landscape};
+    std::string description;
+    std::string tips;
+    ShotStatus status{ShotStatus::Pending};
+    std::vector<std::string> matched_clips;
+};
+TC_DEFINE_JSON(ShotItem, id, day, story_section, category, priority, min_duration_s, orientation, description, tips,
+               status, matched_clips)
+
+struct ShotList {
+    int schema_version{1};
+    std::string template_id;
+    std::vector<ShotItem> items;
+    std::optional<GeneratedBy> generated_by;
+};
+TC_DEFINE_JSON(ShotList, schema_version, template_id, items, generated_by)
+
+// ---------------------------------------------------------------- clips.json
+
+struct GpsPoint {
+    double lat{0.0};
+    double lon{0.0};
+};
+TC_DEFINE_JSON(GpsPoint, lat, lon)
+
+struct Clip {
+    std::string id;
+    std::string source_path;  // original file in the read-only input folder
+    std::string device;
+    std::optional<std::string> recorded_at;            // from metadata
+    std::optional<std::string> recorded_at_corrected;  // after camera clock offset
+    double duration_s{0.0};
+    int width{0};
+    int height{0};
+    double fps{0.0};
+    int rotation{0};
+    bool has_audio{false};
+    std::string video_codec;
+    std::optional<GpsPoint> gps;
+    std::optional<std::string> proxy_path;
+    std::uint64_t size_bytes{0};
+};
+TC_DEFINE_JSON(Clip, id, source_path, device, recorded_at, recorded_at_corrected, duration_s, width, height, fps,
+               rotation, has_audio, video_codec, gps, proxy_path, size_bytes)
+
+struct ClipList {
+    int schema_version{1};
+    std::vector<Clip> clips;
+};
+TC_DEFINE_JSON(ClipList, schema_version, clips)
+
+// ---------------------------------------------------------------- transcript.json
+
+struct Word {
+    double start_s{0.0};
+    double end_s{0.0};
+    std::string text;
+    double probability{0.0};
+};
+TC_DEFINE_JSON(Word, start_s, end_s, text, probability)
+
+struct TranscriptSegment {
+    double start_s{0.0};
+    double end_s{0.0};
+    std::string text;
+    std::vector<Word> words;
+};
+TC_DEFINE_JSON(TranscriptSegment, start_s, end_s, text, words)
+
+struct ClipTranscript {
+    std::string clip_id;
+    std::vector<TranscriptSegment> segments;
+};
+TC_DEFINE_JSON(ClipTranscript, clip_id, segments)
+
+struct Transcript {
+    int schema_version{1};
+    std::string language{"id"};
+    std::string model;
+    std::vector<ClipTranscript> clips;
+};
+TC_DEFINE_JSON(Transcript, schema_version, language, model, clips)
+
+// ---------------------------------------------------------------- scenes.json
+
+enum class IssueType { Shaky, Blurry, TooDark, TooBright, Wind, AudioClipping, TooShort, Vertical };
+NLOHMANN_JSON_SERIALIZE_ENUM(IssueType, {{IssueType::Shaky, "goyang"},
+                                         {IssueType::Blurry, "blur"},
+                                         {IssueType::TooDark, "terlalu_gelap"},
+                                         {IssueType::TooBright, "terlalu_terang"},
+                                         {IssueType::Wind, "angin"},
+                                         {IssueType::AudioClipping, "audio_pecah"},
+                                         {IssueType::TooShort, "terlalu_pendek"},
+                                         {IssueType::Vertical, "vertikal"}})
+
+enum class IssueSeverity { Minor, Major };
+NLOHMANN_JSON_SERIALIZE_ENUM(IssueSeverity, {{IssueSeverity::Minor, "ringan"}, {IssueSeverity::Major, "berat"}})
+
+struct QualityIssue {
+    IssueType type{IssueType::Shaky};
+    IssueSeverity severity{IssueSeverity::Minor};
+    double value{0.0};  // raw measurement, e.g. Laplacian variance
+    std::string detail;
+};
+TC_DEFINE_JSON(QualityIssue, type, severity, value, detail)
+
+struct Keyframe {
+    double time_s{0.0};
+    std::string path;
+};
+TC_DEFINE_JSON(Keyframe, time_s, path)
+
+struct SceneScores {
+    double beauty{0.0};  // 0..10
+    double family{0.0};
+    double moment{0.0};
+};
+TC_DEFINE_JSON(SceneScores, beauty, family, moment)
+
+struct Scene {
+    std::string id;
+    std::string clip_id;
+    double start_s{0.0};
+    double end_s{0.0};
+    std::vector<Keyframe> keyframes;
+    std::string description;
+    std::optional<ShotCategory> category;
+    std::optional<SceneScores> scores;
+    std::vector<QualityIssue> issues;
+    bool starred{false};
+};
+TC_DEFINE_JSON(Scene, id, clip_id, start_s, end_s, keyframes, description, category, scores, issues, starred)
+
+struct SceneList {
+    int schema_version{1};
+    std::vector<Scene> scenes;
+    std::optional<GeneratedBy> generated_by;
+};
+TC_DEFINE_JSON(SceneList, schema_version, scenes, generated_by)
+
+// ---------------------------------------------------------------- gap_report.json
+
+struct RetakeItem {
+    std::string item_id;
+    std::string reason;
+};
+TC_DEFINE_JSON(RetakeItem, item_id, reason)
+
+struct GapReport {
+    int schema_version{1};
+    std::string created_at;
+    std::vector<std::string> fulfilled;  // shot item ids
+    std::vector<RetakeItem> retake;
+    std::vector<std::string> missing;
+    std::vector<std::string> imbalance;
+    std::vector<std::string> suggestions;
+    std::optional<GeneratedBy> generated_by;
+};
+TC_DEFINE_JSON(GapReport, schema_version, created_at, fulfilled, retake, missing, imbalance, suggestions, generated_by)
+
+// ---------------------------------------------------------------- edit_plan.<format>.json
+
+enum class SegmentKind { Clip, Narration };
+NLOHMANN_JSON_SERIALIZE_ENUM(SegmentKind, {{SegmentKind::Clip, "klip"}, {SegmentKind::Narration, "narasi"}})
+
+struct Segment {
+    std::string id;
+    SegmentKind kind{SegmentKind::Clip};
+    std::string clip_id;
+    double start_s{0.0};
+    double end_s{0.0};
+    std::string reason;
+    std::optional<std::string> location_text;
+};
+TC_DEFINE_JSON(Segment, id, kind, clip_id, start_s, end_s, reason, location_text)
+
+struct PlanSection {
+    std::string id;
+    std::string title;
+    std::string chapter_title;
+    std::string music_mood;
+    std::vector<Segment> segments;
+};
+TC_DEFINE_JSON(PlanSection, id, title, chapter_title, music_mood, segments)
+
+struct EditPlan {
+    int schema_version{1};
+    std::string format;
+    double target_duration_s{0.0};
+    double end_screen_s{20.0};
+    std::vector<PlanSection> sections;
+    std::optional<GeneratedBy> generated_by;
+};
+TC_DEFINE_JSON(EditPlan, schema_version, format, target_duration_s, end_screen_s, sections, generated_by)
+
+// ---------------------------------------------------------------- music.json
+
+struct MusicCue {
+    std::string section_id;
+    std::string track_id;
+    double start_offset_s{0.0};
+    double volume_db{-18.0};
+    double ducking_db{-10.0};
+};
+TC_DEFINE_JSON(MusicCue, section_id, track_id, start_offset_s, volume_db, ducking_db)
+
+struct MusicPlan {
+    int schema_version{1};
+    std::vector<MusicCue> cues;
+};
+TC_DEFINE_JSON(MusicPlan, schema_version, cues)
+
+// ---------------------------------------------------------------- youtube.json
+
+struct Chapter {
+    double time_s{0.0};
+    std::string title;
+};
+TC_DEFINE_JSON(Chapter, time_s, title)
+
+struct YoutubeMetadata {
+    int schema_version{1};
+    std::vector<std::string> titles;
+    std::string description;
+    std::vector<std::string> tags;
+    std::vector<Chapter> chapters;
+    std::string music_credits;
+    std::optional<GeneratedBy> generated_by;
+};
+TC_DEFINE_JSON(YoutubeMetadata, schema_version, titles, description, tags, chapters, music_credits, generated_by)
+
+// ---------------------------------------------------------------- quality_report.json
+
+enum class FindingLevel { Green, Yellow, Red, NotApplicable };
+NLOHMANN_JSON_SERIALIZE_ENUM(FindingLevel, {{FindingLevel::Green, "hijau"},
+                                            {FindingLevel::Yellow, "kuning"},
+                                            {FindingLevel::Red, "merah"},
+                                            {FindingLevel::NotApplicable, "belum_berlaku"}})
+
+struct Finding {
+    std::string rule;
+    FindingLevel level{FindingLevel::Green};
+    std::string message;
+    std::optional<double> time_s;
+    std::optional<std::string> section_id;
+};
+TC_DEFINE_JSON(Finding, rule, level, message, time_s, section_id)
+
+struct QualityReport {
+    int schema_version{1};
+    std::string created_at;
+    std::string render_path;
+    std::vector<Finding> findings;
+};
+TC_DEFINE_JSON(QualityReport, schema_version, created_at, render_path, findings)
+
+// ---------------------------------------------------------------- backup.json
+
+struct BackupFile {
+    std::string relative_path;
+    std::uint64_t size_bytes{0};
+    std::string sha256;
+};
+TC_DEFINE_JSON(BackupFile, relative_path, size_bytes, sha256)
+
+struct BackupCopy {
+    std::string target_dir;
+    std::string created_at;
+    std::optional<std::string> verified_at;
+    std::vector<BackupFile> files;
+};
+TC_DEFINE_JSON(BackupCopy, target_dir, created_at, verified_at, files)
+
+struct BackupStatus {
+    int schema_version{1};
+    std::vector<BackupCopy> copies;
+};
+TC_DEFINE_JSON(BackupStatus, schema_version, copies)
+
+// ---------------------------------------------------------------- worklog.json
+
+enum class RunStatus { Ok, Failed, Cancelled };
+NLOHMANN_JSON_SERIALIZE_ENUM(RunStatus, {{RunStatus::Ok, "berhasil"},
+                                         {RunStatus::Failed, "gagal"},
+                                         {RunStatus::Cancelled, "dibatalkan"}})
+
+struct StageRun {
+    std::string stage;
+    std::string started_at;
+    double duration_s{0.0};
+    RunStatus status{RunStatus::Ok};
+};
+TC_DEFINE_JSON(StageRun, stage, started_at, duration_s, status)
+
+struct ManualWork {
+    std::string step;
+    double minutes{0.0};
+    std::string date;
+    std::string note;
+};
+TC_DEFINE_JSON(ManualWork, step, minutes, date, note)
+
+struct WorkLog {
+    int schema_version{1};
+    std::vector<StageRun> stage_runs;
+    std::vector<ManualWork> manual;
+};
+TC_DEFINE_JSON(WorkLog, schema_version, stage_runs, manual)
+
+// ---------------------------------------------------------------- costs.json
+
+enum class CostCategory { Transport, Ticket, Food, Lodging, Other };
+NLOHMANN_JSON_SERIALIZE_ENUM(CostCategory, {{CostCategory::Transport, "transportasi"},
+                                            {CostCategory::Ticket, "tiket"},
+                                            {CostCategory::Food, "makan"},
+                                            {CostCategory::Lodging, "penginapan"},
+                                            {CostCategory::Other, "lainnya"}})
+
+struct CostItem {
+    CostCategory category{CostCategory::Other};
+    std::string description;
+    std::int64_t amount{0};  // whole currency units
+    std::optional<int> people;
+};
+TC_DEFINE_JSON(CostItem, category, description, amount, people)
+
+struct Costs {
+    int schema_version{1};
+    std::string currency{"IDR"};
+    std::vector<CostItem> items;
+};
+TC_DEFINE_JSON(Costs, schema_version, currency, items)
+
+// ---------------------------------------------------------------- kids_rating.json
+
+struct KidScores {
+    int fun{3};  // 1..5
+    int food{3};
+    int scenery{3};
+    int tiredness{3};
+};
+TC_DEFINE_JSON(KidScores, fun, food, scenery, tiredness)
+
+struct KidRating {
+    std::string role;  // never the child's real name
+    KidScores scores;
+    std::string quote;
+};
+TC_DEFINE_JSON(KidRating, role, scores, quote)
+
+struct KidsRating {
+    int schema_version{1};
+    std::vector<KidRating> kids;
+};
+TC_DEFINE_JSON(KidsRating, schema_version, kids)
+
+// ---------------------------------------------------------------- jobs.json
+
+enum class JobStatus { Queued, Running, Done, Failed, Cancelled };
+NLOHMANN_JSON_SERIALIZE_ENUM(JobStatus, {{JobStatus::Queued, "antri"},
+                                         {JobStatus::Running, "berjalan"},
+                                         {JobStatus::Done, "selesai"},
+                                         {JobStatus::Failed, "gagal"},
+                                         {JobStatus::Cancelled, "dibatalkan"}})
+
+struct Job {
+    std::string id;
+    std::string project;
+    std::string stage;
+    JobStatus status{JobStatus::Queued};
+    std::string created_at;
+    std::optional<std::string> started_at;
+    std::optional<std::string> finished_at;
+    double percent{0.0};
+    std::string message;
+};
+TC_DEFINE_JSON(Job, id, project, stage, status, created_at, started_at, finished_at, percent, message)
+
+struct JobList {
+    int schema_version{1};
+    std::vector<Job> jobs;
+};
+TC_DEFINE_JSON(JobList, schema_version, jobs)
+
+// ---------------------------------------------------------------- document traits
+
+// kind: schema name (schemas/<kind>.schema.json); version: current schema_version;
+// file_name: name inside work/<project>/ (edit plans are named per format, see edit_plan_file()).
+template <class T>
+struct DocumentTraits;
+
+#define TC_DOCUMENT(Type, kind_name, file, current_version) \
+    template <>                                             \
+    struct DocumentTraits<Type> {                           \
+        static constexpr std::string_view kind = kind_name; \
+        static constexpr std::string_view file_name = file; \
+        static constexpr int version = current_version;     \
+    };
+
+TC_DOCUMENT(Project, "project", "project.json", 1)
+TC_DOCUMENT(Brief, "brief", "brief.json", 1)
+TC_DOCUMENT(ShotList, "shotlist", "shotlist.json", 1)
+TC_DOCUMENT(ClipList, "clips", "clips.json", 1)
+TC_DOCUMENT(Transcript, "transcript", "transcript.json", 1)
+TC_DOCUMENT(SceneList, "scenes", "scenes.json", 1)
+TC_DOCUMENT(GapReport, "gap_report", "gap_report.json", 1)
+TC_DOCUMENT(EditPlan, "edit_plan", "edit_plan.json", 1)
+TC_DOCUMENT(MusicPlan, "music", "music.json", 1)
+TC_DOCUMENT(YoutubeMetadata, "youtube", "youtube.json", 1)
+TC_DOCUMENT(QualityReport, "quality_report", "quality_report.json", 1)
+TC_DOCUMENT(BackupStatus, "backup", "backup.json", 1)
+TC_DOCUMENT(WorkLog, "worklog", "worklog.json", 1)
+TC_DOCUMENT(Costs, "costs", "costs.json", 1)
+TC_DOCUMENT(KidsRating, "kids_rating", "kids_rating.json", 1)
+TC_DOCUMENT(JobList, "jobs", "jobs.json", 1)
+
+#undef TC_DOCUMENT
+
+// "edit_plan.panduan_keluarga.json", or "edit_plan.panduan_keluarga.ai.json" for the AI snapshot.
+std::string edit_plan_file(std::string_view format, bool ai_snapshot = false);
+
+}  // namespace tc::models

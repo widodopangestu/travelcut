@@ -1,0 +1,66 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/youtube.schema.json",
+  "title": "work/<proyek>/youtube.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "titles": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100
+      },
+      "maxItems": 5
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 5000
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "chapters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "time_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "time_s",
+          "title"
+        ]
+      }
+    },
+    "music_credits": {
+      "type": "string"
+    },
+    "generated_by": {
+      "$ref": "common.schema.json#/definitions/generated_by"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "titles",
+    "description",
+    "tags",
+    "chapters"
+  ]
+}

@@ -1,0 +1,153 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/config.schema.json",
+  "title": "<DATA>/config.yaml",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "tools": {
+      "type": "object",
+      "properties": {
+        "ffmpeg": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ffprobe": {
+          "type": "string",
+          "minLength": 1
+        },
+        "magick": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ffmpeg",
+        "ffprobe",
+        "magick"
+      ]
+    },
+    "ollama": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "pattern": "^https?://"
+        },
+        "timeout_s": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "timeout_s"
+      ]
+    },
+    "whisper": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1
+        },
+        "threads": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "language",
+        "threads"
+      ]
+    },
+    "llm": {
+      "type": "object",
+      "properties": {
+        "premium_provider": {
+          "type": "string",
+          "enum": [
+            "manual",
+            "none"
+          ]
+        },
+        "fallback": {
+          "type": "string",
+          "pattern": "^ollama:.+$"
+        },
+        "anonymize_names": {
+          "type": "boolean"
+        },
+        "routing": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^(premium|ollama:.+)$"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "premium_provider",
+        "fallback",
+        "anonymize_names",
+        "routing"
+      ]
+    },
+    "render": {
+      "type": "object",
+      "properties": {
+        "encoder": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "nvenc",
+            "libx264"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "encoder"
+      ]
+    },
+    "server": {
+      "type": "object",
+      "properties": {
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "lan": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "port",
+        "lan"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "tools",
+    "ollama",
+    "whisper",
+    "llm",
+    "render",
+    "server"
+  ]
+}

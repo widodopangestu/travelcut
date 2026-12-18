@@ -1,0 +1,93 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/shotlist.schema.json",
+  "title": "work/<proyek>/shotlist.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "template_id": {
+      "type": "string"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "common.schema.json#/definitions/id"
+          },
+          "day": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "story_section": {
+            "type": "string"
+          },
+          "category": {
+            "$ref": "common.schema.json#/definitions/shot_category"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "wajib",
+              "bagus",
+              "opsional"
+            ]
+          },
+          "min_duration_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "orientation": {
+            "type": "string",
+            "enum": [
+              "horizontal",
+              "vertikal",
+              "bebas"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tips": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "belum",
+              "sudah",
+              "perlu_ulang"
+            ]
+          },
+          "matched_clips": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/definitions/id"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "day",
+          "category",
+          "priority",
+          "description",
+          "status"
+        ]
+      }
+    },
+    "generated_by": {
+      "$ref": "common.schema.json#/definitions/generated_by"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "items"
+  ]
+}
