@@ -24,9 +24,12 @@
 #include "core/Document.hpp"
 #include "core/Logging.hpp"
 #include "core/ProjectStore.hpp"
+#include "services/HttpClient.hpp"
 #include "services/ProcessRunner.hpp"
 #include "services/SpeechEngine.hpp"
 #include "services/SystemProbe.hpp"
+#include "services/llm/LlmCall.hpp"
+#include "stages/AnalyzeStage.hpp"
 #include "stages/IngestStage.hpp"
 #include "stages/StageRunner.hpp"
 #include "stages/TranscribeStage.hpp"
@@ -68,11 +71,13 @@ std::optional<models::Theme> parse_theme(const std::string& text) {
 }
 
 std::vector<std::unique_ptr<IStage>> make_stages(IProcessRunner& process, const ISystemProbe& system,
-                                                 const Paths& paths, const Config& config) {
+                                                 const Paths& paths, const Config& config, LlmProviders& llm) {
     std::vector<std::unique_ptr<IStage>> stages;
     stages.push_back(std::make_unique<IngestStage>(process, system));
     const fs::path model = paths.models_dir() / config.whisper.model;
     stages.push_back(std::make_unique<TranscribeStage>(process, [model] { return make_whisper_engine(model); }));
+    stages.push_back(
+        std::make_unique<AnalyzeStage>(process, [&llm](std::string_view task) { return llm.for_task(task); }));
     return stages;
 }
 
@@ -126,7 +131,7 @@ private:
 }  // namespace
 
 std::vector<std::string> pipeline_stage_names() {
-    return {"ingest", "transcribe"};
+    return {"ingest", "transcribe", "analyze"};
 }
 
 int cmd_new(const Paths& paths, const NewArgs& args) {
@@ -171,7 +176,9 @@ int cmd_run(const Paths& paths, const Config& config, const RunArgs& args, bool 
     log->set_level(verbose ? spdlog::level::debug : spdlog::level::info);
     ReprocProcessRunner process;
     const SystemProbe system;
-    StageRunner runner(make_stages(process, system, paths, config));
+    CprHttpClient http;
+    LlmProviders llm(config, http);
+    StageRunner runner(make_stages(process, system, paths, config, llm));
 
     std::stop_source stop;
     g_interrupted.store(false);

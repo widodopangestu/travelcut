@@ -28,6 +28,9 @@ struct StageContext {
     spdlog::logger& log;
     ProgressCallback progress;
     std::stop_token stop;
+    // Set by StageRunner for the stage named in --from: ignore earlier results of this stage
+    // and start over (otherwise stages resume where they stopped).
+    bool fresh{false};
 
     void report(std::string_view stage, double percent, std::string message) const {
         if (progress) {

@@ -97,6 +97,30 @@ Result<std::vector<SchemaViolation>> SchemaRegistry::violations(std::string_view
     return std::move(handler.violations);
 }
 
+std::vector<SchemaViolation> schema_violations(const json& schema, const json& document) {
+    CollectingErrorHandler handler;
+    try {
+        json_validator validator(nullptr, nlohmann::json_schema::default_string_format_check);
+        validator.set_root_schema(schema);
+        validator.validate(document, handler);
+    } catch (const std::exception& e) {
+        handler.violations.push_back(SchemaViolation{"", e.what()});
+    }
+    return std::move(handler.violations);
+}
+
+std::string describe_violations(const std::vector<SchemaViolation>& violations, std::size_t limit) {
+    std::string detail;
+    for (std::size_t i = 0; i < violations.size() && i < limit; ++i) {
+        const auto& v = violations[i];
+        detail += (v.pointer.empty() ? std::string("/") : v.pointer) + ": " + v.message + "\n";
+    }
+    if (violations.size() > limit) {
+        detail += "... dan " + std::to_string(violations.size() - limit) + " masalah lain\n";
+    }
+    return detail;
+}
+
 Result<void> SchemaRegistry::validate(std::string_view kind, const json& document, std::string_view label) const {
     auto found = violations(kind, document);
     if (!found) {
@@ -105,14 +129,7 @@ Result<void> SchemaRegistry::validate(std::string_view kind, const json& documen
     if (found->empty()) {
         return {};
     }
-    std::string detail;
-    for (std::size_t i = 0; i < found->size() && i < kMaxReportedViolations; ++i) {
-        const auto& v = (*found)[i];
-        detail += (v.pointer.empty() ? std::string("/") : v.pointer) + ": " + v.message + "\n";
-    }
-    if (found->size() > kMaxReportedViolations) {
-        detail += "... dan " + std::to_string(found->size() - kMaxReportedViolations) + " masalah lain\n";
-    }
+    const std::string detail = describe_violations(*found, kMaxReportedViolations);
     const auto& first = found->front();
     return make_error(ErrorCode::Validation,
                       "Isi " + std::string(label) + " tidak sesuai format yang diharapkan (bagian " +

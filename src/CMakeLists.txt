@@ -7,14 +7,19 @@ add_library(travelcut_core STATIC
   core/Doctor.cpp
   core/Document.cpp
   core/Embedded.cpp
+  core/FootageQuality.cpp
+  core/FrameAnalysis.cpp
   core/Glossary.cpp
   core/JsonFile.cpp
+  core/Keyframes.cpp
   core/Logging.cpp
   core/Migration.cpp
   core/Models.cpp
   core/Paths.cpp
   core/ProjectStore.cpp
+  core/Prompt.cpp
   core/Redact.cpp
+  core/SceneDetector.cpp
   core/Schema.cpp
   core/Speech.cpp
   core/Subtitles.cpp
@@ -26,6 +31,10 @@ add_library(travelcut_core STATIC
   services/ReprocProcessRunner.cpp
   services/SystemProbe.cpp
   services/WhisperEngine.cpp
+  services/llm/LlmCall.cpp
+  services/llm/OllamaClient.cpp
+  services/llm/OllamaProvider.cpp
+  stages/AnalyzeStage.cpp
   stages/IngestStage.cpp
   stages/StageRunner.cpp
   stages/TranscribeStage.cpp)
@@ -34,6 +43,10 @@ travelcut_embed_dir(travelcut_core
   FUNCTION defaults_files
   DIR "${PROJECT_SOURCE_DIR}/defaults"
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/embedded_defaults.cpp")
+travelcut_embed_dir(travelcut_core
+  FUNCTION prompt_files
+  DIR "${PROJECT_SOURCE_DIR}/prompts"
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/embedded_prompts.cpp")
 travelcut_embed_dir(travelcut_core
   FUNCTION schema_files
   DIR "${PROJECT_SOURCE_DIR}/schemas"
@@ -51,6 +64,9 @@ target_link_libraries(travelcut_core
   PRIVATE
     cpr::cpr
     nlohmann_json_schema_validator::validator
+    opencv_core
+    opencv_imgcodecs
+    opencv_imgproc
     reproc++
     whisper
     yaml-cpp::yaml-cpp)

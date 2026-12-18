@@ -23,6 +23,8 @@ namespace embedded {
 std::span<const EmbeddedFile> defaults_files();
 // Contents of schemas/, the JSON schemas for every JSON/YAML file.
 std::span<const EmbeddedFile> schema_files();
+// Contents of prompts/, the LLM prompts (prompts/*.md).
+std::span<const EmbeddedFile> prompt_files();
 }  // namespace embedded
 
 std::optional<std::string_view> find_embedded(std::span<const EmbeddedFile> files, std::string_view path);

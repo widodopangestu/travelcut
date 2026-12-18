@@ -156,7 +156,8 @@ int main(int argc, char** argv) {
             stage_list);
     run_cmd->group("PERINTAH");
     run_cmd->add_option("project", run_args.project, "ID proyek")->required();
-    run_cmd->add_option("--from", run_args.from, "Ulangi mulai dari tahap ini walaupun sudah selesai");
+    run_cmd->add_option("--from", run_args.from,
+                        "Ulangi tahap ini dari awal (hasil lamanya diabaikan), lalu jalankan tahap sesudahnya");
     run_cmd->add_option("--to", run_args.to, "Berhenti setelah tahap ini");
     tc::cli::localize(*run_cmd);
 

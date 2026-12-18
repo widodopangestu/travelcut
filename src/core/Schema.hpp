@@ -48,4 +48,11 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
+// Validates `document` against a self-contained schema (no external "$ref"), e.g. the answer
+// schema of an LLM prompt. An unusable schema is reported as one violation.
+std::vector<SchemaViolation> schema_violations(const nlohmann::json& schema, const nlohmann::json& document);
+
+// "/pointer: message" lines for error details, at most `limit` of them.
+std::string describe_violations(const std::vector<SchemaViolation>& violations, std::size_t limit = 5);
+
 }  // namespace tc

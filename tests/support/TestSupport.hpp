@@ -71,7 +71,14 @@ public:
             return make_error(ErrorCode::Cancelled, "cancelled", argv.front());
         }
         auto result = lookup(argv);
-        if (result && options.on_stdout_line) {
+        if (result && options.on_stdout_data) {
+            // Replay in small chunks so frame assembly across chunk borders is exercised.
+            constexpr std::size_t kChunk = 4093;
+            for (std::size_t i = 0; i < result->out.size(); i += kChunk) {
+                options.on_stdout_data(std::string_view(result->out).substr(i, kChunk));
+            }
+            result->out.clear();
+        } else if (result && options.on_stdout_line) {
             std::size_t start = 0;
             const std::string& out = result->out;
             while (start < out.size()) {
@@ -110,11 +117,30 @@ class FakeHttpClient final : public IHttpClient {
 public:
     std::map<std::string, HttpResponse> responses;  // url -> response; others fail to connect
 
+    // POST answers, consumed in order per URL; an Error entry simulates a failed request.
+    std::map<std::string, std::vector<Result<HttpResponse>>> post_queue;
+    std::vector<std::pair<std::string, std::string>> posts;  // url, body
+
     Result<HttpResponse> get(const std::string& url, std::chrono::milliseconds /*timeout*/) override {
         if (auto it = responses.find(url); it != responses.end()) {
             return it->second;
         }
         return make_error(ErrorCode::Network, "connection refused", url);
+    }
+
+    Result<HttpResponse> post_json(const std::string& url, const std::string& body,
+                                   std::chrono::milliseconds /*timeout*/, std::stop_token stop) override {
+        posts.emplace_back(url, body);
+        if (stop.stop_requested()) {
+            return make_error(ErrorCode::Cancelled, "cancelled", url);
+        }
+        auto it = post_queue.find(url);
+        if (it == post_queue.end() || it->second.empty()) {
+            return make_error(ErrorCode::Network, "connection refused", url);
+        }
+        auto next = it->second.front();
+        it->second.erase(it->second.begin());
+        return next;
     }
 };
 
@@ -144,7 +170,8 @@ inline std::string golden_mismatch(const std::string& name, const std::vector<st
     if (!std::filesystem::exists(file)) {
         return "golden file " + file.string() + " belum ada; jalankan test dengan TC_UPDATE_GOLDEN=1";
     }
-    const std::string expected = read_file(file);
+    std::string expected = read_file(file);
+    std::erase(expected, '\r');  // a Windows checkout may have converted line endings
     if (expected == actual) {
         return {};
     }

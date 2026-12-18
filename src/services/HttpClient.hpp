@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <stop_token>
 #include <string>
 
 #include "core/Error.hpp"
@@ -24,11 +25,16 @@ public:
     IHttpClient& operator=(IHttpClient&&) = delete;
 
     virtual Result<HttpResponse> get(const std::string& url, std::chrono::milliseconds timeout) = 0;
+    // POST with a JSON body. Stops early with ErrorCode::Cancelled when `stop` is requested.
+    virtual Result<HttpResponse> post_json(const std::string& url, const std::string& body,
+                                           std::chrono::milliseconds timeout, std::stop_token stop) = 0;
 };
 
 class CprHttpClient final : public IHttpClient {
 public:
     Result<HttpResponse> get(const std::string& url, std::chrono::milliseconds timeout) override;
+    Result<HttpResponse> post_json(const std::string& url, const std::string& body, std::chrono::milliseconds timeout,
+                                   std::stop_token stop) override;
 };
 
 }  // namespace tc

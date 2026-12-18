@@ -5,6 +5,29 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Fase 3 – Analisis & kualitas
+- Tahap **analyze** (`travelcut run`):
+  - deteksi scene dengan OpenCV (scene panjang dibagi per ±30 detik);
+  - cek kualitas per scene: goyang, blur, terlalu gelap/terang, suara angin, ombak/air terjun
+    keras (jenis baru `bising`), audio pecah, klip terlalu pendek, dan rekaman vertikal, lengkap
+    dengan tingkat (ringan/berat) dan saran perbaikan;
+  - 1–3 keyframe per scene (768 px JPEG) dari momen paling tajam;
+  - deskripsi, kategori shot, dan skor (keindahan, keluarga, momen) dari model vision Ollama;
+    keyframe blur tidak pernah dikirim ke AI;
+  - `scenes.json` disimpan setelah tiap klip dan tiap deskripsi; hasil cek kualitas tetap
+    tersimpan walaupun Ollama tidak bisa dihubungi.
+- `OllamaClient` (structured output lewat `format`) dan `OllamaProvider` di balik
+  `ILlmProvider`; validasi JSON schema + maksimal 3 percobaan dengan penjelasan kesalahan;
+  pemilihan model per tugas dari `llm.routing`.
+- Prompt pertama `prompts/describe_keyframe.md` (versi 1) beserta schema jawabannya; prompt
+  memakai front matter berversi dan di-embed ke binary.
+- Perbaikan: `travelcut run --from <tahap>` kini benar-benar mengulang tahap itu dari awal
+  (sebelumnya transkripsi melanjutkan hasil lama); pesan "dilewati" membedakan tahap yang sudah
+  selesai dan tahap sebelum `--from`.
+- Perbaikan: golden file test dikunci ke akhir baris LF (job Windows gagal karena CRLF).
+- Panduan `docs/panduan/03-analisis.md`; panduan instalasi diperbarui untuk Ollama di Windows
+  (WSL mode mirrored) dan alamat unduhan ImageMagick 7 yang baru.
+
 ### Fase 2 – Ingest & transkripsi
 - Perintah `travelcut new` (buat proyek dari folder footage), `travelcut run` (pipeline dengan
   progress, Ctrl+C berhenti aman dan bisa dilanjutkan, `--from`/`--to`), dan `travelcut clock`

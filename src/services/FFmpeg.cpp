@@ -243,6 +243,32 @@ std::vector<std::string> speech_audio_args(const ToolsConfig& tools, const fs::p
             "f32le",      "-progress",    "pipe:1",   "-nostats", output.string()};
 }
 
+std::vector<std::string> analysis_frames_args(const ToolsConfig& tools, const fs::path& input, int width, int height,
+                                              double fps) {
+    const std::string filter =
+        std::format("fps={},scale={}:{}:flags=area:out_range=full,format=gray", fps, width, height);
+    return {tools.ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error",    "-i",       input.string(), "-map",
+            "0:v:0",      "-vf",          filter,     "-f",        "rawvideo", "-pix_fmt", "gray",         "pipe:1"};
+}
+
+std::vector<std::string> analysis_audio_args(const ToolsConfig& tools, const fs::path& input) {
+    return {tools.ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error", "-i",  input.string(),
+            "-map",       "0:a:0",        "-vn",      "-ac",       "1",     "-ar", "16000",
+            "-c:a",       "pcm_f32le",    "-f",       "f32le",     "pipe:1"};
+}
+
+std::vector<std::string> keyframe_args(const ToolsConfig& tools, const fs::path& input, double time_s,
+                                       const fs::path& output) {
+    return {tools.ffmpeg,   "-hide_banner",
+            "-nostdin",     "-y",
+            "-loglevel",    "error",
+            "-ss",          std::format("{:.3f}", time_s),
+            "-i",           input.string(),
+            "-map",         "0:v:0",
+            "-frames:v",    "1",
+            output.string()};
+}
+
 std::optional<double> FFmpegProgressParser::feed(std::string_view line) {
     double percent = -1.0;
     if (line == "progress=end") {
@@ -289,15 +315,29 @@ Result<void> FFmpegRunner::run(const std::vector<std::string>& args, double dura
                                const PercentCallback& on_percent, std::stop_token stop, std::string_view label) {
     FFmpegProgressParser parser(duration_s);
     ProcessOptions options;
-    // Generous: a 4K clip on a slow CPU can take several times its own length.
-    options.timeout = std::chrono::seconds(600) +                                          // NOLINT
-                      std::chrono::seconds(static_cast<std::int64_t>(duration_s * 20.0));  // NOLINT
     options.stop = std::move(stop);
     options.on_stdout_line = [&](std::string_view line) {
         if (auto percent = parser.feed(line); percent && on_percent) {
             on_percent(*percent);
         }
     };
+    return execute(args, std::move(options), duration_s, label);
+}
+
+Result<void> FFmpegRunner::stream(const std::vector<std::string>& args, double duration_s,
+                                  const std::function<void(std::string_view)>& on_data, std::stop_token stop,
+                                  std::string_view label) {
+    ProcessOptions options;
+    options.stop = std::move(stop);
+    options.on_stdout_data = on_data;
+    return execute(args, std::move(options), duration_s, label);
+}
+
+Result<void> FFmpegRunner::execute(const std::vector<std::string>& args, ProcessOptions options, double duration_s,
+                                   std::string_view label) {
+    // Generous: a 4K clip on a slow CPU can take several times its own length.
+    options.timeout = std::chrono::seconds(600) +                                          // NOLINT
+                      std::chrono::seconds(static_cast<std::int64_t>(duration_s * 20.0));  // NOLINT
     auto result = process_.run(args, options);
     if (!result) {
         if (result.error().code == ErrorCode::NotFound) {

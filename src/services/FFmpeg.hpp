@@ -56,6 +56,19 @@ std::vector<std::string> proxy_args(const ToolsConfig& tools, const std::filesys
 std::vector<std::string> speech_audio_args(const ToolsConfig& tools, const std::filesystem::path& input,
                                            const std::filesystem::path& output);
 
+// Gray frames for analysis: kAnalysisFps frames per second, scaled to width x height, full
+// luma range, raw bytes on stdout (no -progress: stdout carries the frames).
+std::vector<std::string> analysis_frames_args(const ToolsConfig& tools, const std::filesystem::path& input, int width,
+                                              int height, double fps);
+
+// Same audio as speech_audio_args, but streamed raw to stdout for the quality checks.
+std::vector<std::string> analysis_audio_args(const ToolsConfig& tools, const std::filesystem::path& input);
+
+// One frame at `time_s` as an image; the format follows the output extension (the analyze
+// stage uses .bmp). Fast input seek.
+std::vector<std::string> keyframe_args(const ToolsConfig& tools, const std::filesystem::path& input, double time_s,
+                                       const std::filesystem::path& output);
+
 // Follows `-progress pipe:1` output ("out_time_us=...", "progress=end").
 class FFmpegProgressParser {
 public:
@@ -84,7 +97,15 @@ public:
     Result<void> run(const std::vector<std::string>& args, double duration_s, const PercentCallback& on_percent,
                      std::stop_token stop, std::string_view label);
 
+    // Runs ffmpeg and hands its raw stdout to `on_data` chunk by chunk (never kept in memory).
+    Result<void> stream(const std::vector<std::string>& args, double duration_s,
+                        const std::function<void(std::string_view)>& on_data, std::stop_token stop,
+                        std::string_view label);
+
 private:
+    Result<void> execute(const std::vector<std::string>& args, ProcessOptions options, double duration_s,
+                         std::string_view label);
+
     IProcessRunner& process_;
     ToolsConfig tools_;
 };

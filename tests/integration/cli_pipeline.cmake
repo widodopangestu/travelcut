@@ -1,4 +1,5 @@
-# End-to-end CLI: travelcut new -> run --to ingest -> clock, on synthetic footage.
+# End-to-end CLI: travelcut new -> run --to ingest -> clock -> analyze without Ollama, on synthetic
+# footage.
 # Run with -DTRAVELCUT=<travelcut> -DWORK=<scratch folder>.
 
 function(run_ok)
@@ -72,3 +73,20 @@ expect_contains("${err}" "<perangkat>=<selisih>" "clock --set salah")
 
 execute_process(COMMAND "${TRAVELCUT}" --data-dir "${data}" run belum-ada ERROR_VARIABLE err RESULT_VARIABLE rc)
 expect_contains("${err}" "travelcut new belum-ada" "run proyek tidak ada")
+
+# Analyze without Ollama (an unused local port, never a real Ollama): quality results are kept
+# and the message says how to continue.
+file(READ "${data}/config.yaml" config)
+string(REPLACE "http://127.0.0.1:11434" "http://127.0.0.1:9" config "${config}")
+file(WRITE "${data}/config.yaml" "${config}")
+execute_process(COMMAND "${TRAVELCUT}" --data-dir "${data}" run uji-cli --from analyze
+                OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
+if(rc EQUAL 0)
+  message(FATAL_ERROR "analyze tanpa Ollama seharusnya gagal:\n${out}\n${err}")
+endif()
+expect_contains("${out}${err}" "Ollama tidak bisa dihubungi di http://127.0.0.1:9." "analyze tanpa Ollama")
+expect_contains("${out}${err}" "lanjutkan dengan: travelcut run uji-cli" "analyze tanpa Ollama")
+expect_contains("${out}${err}" "transcribe dilewati (mulai dari tahap analyze)" "analyze tanpa Ollama")
+if(NOT EXISTS "${data}/work/uji-cli/scenes.json")
+  message(FATAL_ERROR "scenes.json (hasil cek kualitas) tidak disimpan")
+endif()

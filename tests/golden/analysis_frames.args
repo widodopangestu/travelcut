@@ -1,0 +1,16 @@
+ffmpeg
+-hide_banner
+-nostdin
+-loglevel
+error
+-i
+/work/proxy/a.mp4
+-map
+0:v:0
+-vf
+fps=6,scale=320:180:flags=area:out_range=full,format=gray
+-f
+rawvideo
+-pix_fmt
+gray
+pipe:1

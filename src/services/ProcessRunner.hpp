@@ -25,6 +25,9 @@ struct ProcessOptions {
     // Called for every complete stdout line (without the line ending) while the program runs,
     // e.g. to follow ffmpeg -progress pipe:1. stdout is still collected in ProcessResult::out.
     std::function<void(std::string_view)> on_stdout_line;
+    // Called for every raw stdout chunk (binary-safe, e.g. ffmpeg -f rawvideo pipe:1). When set,
+    // stdout is NOT collected in ProcessResult::out, so large outputs never sit in memory.
+    std::function<void(std::string_view)> on_stdout_data;
     // When stop is requested the program is terminated and ErrorCode::Cancelled returned.
     std::stop_token stop;
 

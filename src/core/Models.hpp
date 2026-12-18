@@ -230,12 +230,13 @@ TC_DEFINE_JSON(Transcript, schema_version, language, model, clips)
 
 // ---------------------------------------------------------------- scenes.json
 
-enum class IssueType { Shaky, Blurry, TooDark, TooBright, Wind, AudioClipping, TooShort, Vertical };
+enum class IssueType { Shaky, Blurry, TooDark, TooBright, Wind, Noise, AudioClipping, TooShort, Vertical };
 NLOHMANN_JSON_SERIALIZE_ENUM(IssueType, {{IssueType::Shaky, "goyang"},
                                          {IssueType::Blurry, "blur"},
                                          {IssueType::TooDark, "terlalu_gelap"},
                                          {IssueType::TooBright, "terlalu_terang"},
                                          {IssueType::Wind, "angin"},
+                                         {IssueType::Noise, "bising"},
                                          {IssueType::AudioClipping, "audio_pecah"},
                                          {IssueType::TooShort, "terlalu_pendek"},
                                          {IssueType::Vertical, "vertikal"}})
@@ -253,9 +254,11 @@ TC_DEFINE_JSON(QualityIssue, type, severity, value, detail)
 
 struct Keyframe {
     double time_s{0.0};
-    std::string path;
+    std::string path;       // relative to work/<project>/
+    double sharpness{0.0};  // variance of the Laplacian at analysis size
+    bool blurry{false};     // blurry keyframes are never sent to the LLM
 };
-TC_DEFINE_JSON(Keyframe, time_s, path)
+TC_DEFINE_JSON(Keyframe, time_s, path, sharpness, blurry)
 
 struct SceneScores {
     double beauty{0.0};  // 0..10
