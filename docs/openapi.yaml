@@ -1,0 +1,921 @@
+# Spesifikasi API travelcut-server. Setiap fase yang menambah endpoint memperbarui file ini;
+# test unit "every API route is documented" memastikan isinya sama dengan kode.
+openapi: 3.0.3
+info:
+  title: TravelCut API
+  version: 0.1.0
+  description: 'API travelcut-server (Fase 7A). Mode lokal: hanya http://localhost, tanpa token. Mode LAN: HTTPS dengan CA
+    lokal dan token (header "Authorization: Bearer <token>", cookie tc_token, atau ?token=). Permintaan dari situs lain (header
+    Origin berbeda) selalu ditolak. Semua pesan error berbahasa Indonesia. Panduan dan contoh curl: docs/panduan/07a-server.md.'
+servers:
+- url: http://localhost:8080
+  description: Mode lokal
+- url: https://{ip}:8080
+  description: Mode LAN
+  variables:
+    ip:
+      default: 192.168.1.20
+security:
+- bearerAuth: []
+- cookieAuth: []
+- {}
+paths:
+  /api/health:
+    get:
+      summary: Server hidup?
+      tags:
+      - Server
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+  /api/server:
+    get:
+      summary: 'Info server: mode LAN, alamat, sidik jari CA, tautan bertoken untuk QR'
+      tags:
+      - Server
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+  /api/projects:
+    get:
+      summary: Daftar proyek (terbaru dulu) beserta job yang aktif
+      tags:
+      - Proyek
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+    post:
+      summary: Buat proyek baru
+      tags:
+      - Proyek
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - id
+              - inputs
+              properties:
+                id:
+                  type: string
+                  example: pantai-contoh-2026
+                name:
+                  type: string
+                inputs:
+                  type: array
+                  items:
+                    type: string
+                  description: Folder footage (hanya dibaca)
+                format:
+                  type: string
+                  default: panduan_keluarga
+                theme:
+                  type: string
+                  enum:
+                  - pantai
+                  - pegunungan
+                  - lainnya
+                casual:
+                  type: boolean
+                  description: Trip santai (tanpa shot list)
+      responses:
+        '201':
+          $ref: '#/components/responses/Created'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/projects/{id}:
+    get:
+      summary: 'Detail proyek: project.json, status tiap tahap, job aktif, hasil render'
+      tags:
+      - Proyek
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - name: preview
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      summary: Pindahkan proyek ke tempat sampah (bisa dipulihkan; footage tidak disentuh)
+      tags:
+      - Proyek
+      parameters:
+      - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/projects/{id}/status:
+    patch:
+      summary: Ubah status proyek. siap_upload/terjadwal butuh laporan kualitas terbaru tanpa temuan merah
+      tags:
+      - Proyek
+      parameters:
+      - $ref: '#/components/parameters/id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - rencana
+                  - direkam
+                  - diedit
+                  - siap_upload
+                  - terjadwal
+                  - tayang
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/Invalid'
+  /api/trash:
+    get:
+      summary: Isi tempat sampah proyek
+      tags:
+      - Proyek
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+  /api/trash/{entry}/restore:
+    post:
+      summary: Pulihkan proyek dari tempat sampah
+      tags:
+      - Proyek
+      parameters:
+      - name: entry
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/projects/{id}/clips:
+    get:
+      summary: clips.json
+      tags:
+      - Data proyek
+      parameters:
+      - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/projects/{id}/scenes:
+    get:
+      summary: scenes.json
+      tags:
+      - Data proyek
+      parameters:
+      - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/projects/{id}/transcript:
+    get:
+      summary: transcript.json
+      tags:
+      - Data proyek
+      parameters:
+      - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/projects/{id}/plan:
+    get:
+      summary: Rencana edit beserta hasil validasinya
+      tags:
+      - Rencana edit
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - $ref: '#/components/parameters/format'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      summary: Simpan rencana edit. Divalidasi dulu (schema + aturan rencana); versi lama masuk riwayat
+      tags:
+      - Rencana edit
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - $ref: '#/components/parameters/format'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditPlan'
+        description: 'Rencana edit, atau {"plan": ...}'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/Invalid'
+  /api/projects/{id}/plan/history:
+    get:
+      summary: Versi rencana edit sebelumnya (maksimal 50)
+      tags:
+      - Rencana edit
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - $ref: '#/components/parameters/format'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+  /api/projects/{id}/plan/history/{version}:
+    get:
+      summary: Satu versi lama; "ai" = rencana pertama dari AI
+      tags:
+      - Rencana edit
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/format'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/projects/{id}/stages/{stage}/run:
+    post:
+      summary: Jalankan pipeline sampai tahap ini (seperti travelcut run --to). "semua" = seluruh pipeline, "check" = hanya
+        pemeriksa kualitas
+      tags:
+      - Job
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - name: stage
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - ingest
+          - transcribe
+          - analyze
+          - plan
+          - music
+          - render
+          - thumbnail
+          - metadata
+          - check
+          - semua
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                rerun:
+                  type: boolean
+                  description: Ulangi tahap ini walaupun sudah selesai (--from)
+                preview:
+                  type: boolean
+                format:
+                  type: string
+      responses:
+        '202':
+          $ref: '#/components/responses/Accepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/jobs:
+    get:
+      summary: Daftar job (terbaru dulu)
+      tags:
+      - Job
+      parameters:
+      - name: project
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+  /api/jobs/{job}:
+    get:
+      summary: Satu job
+      tags:
+      - Job
+      parameters:
+      - $ref: '#/components/parameters/job'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/jobs/{job}/cancel:
+    post:
+      summary: Batalkan job. Yang antri langsung batal; yang berjalan berhenti di titik aman
+      tags:
+      - Job
+      parameters:
+      - $ref: '#/components/parameters/job'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/projects/{id}/metadata:
+    get:
+      summary: youtube.json
+      tags:
+      - Publikasi
+      parameters:
+      - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      summary: Simpan judul/deskripsi/tag/chapter; youtube.txt dibuat ulang
+      tags:
+      - Publikasi
+      parameters:
+      - $ref: '#/components/parameters/id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: &id001
+              type: object
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+  /api/projects/{id}/quality-report:
+    get:
+      summary: Laporan pemeriksa kualitas, jumlah hijau/kuning/merah, dan apakah masih terbaru
+      tags:
+      - Publikasi
+      parameters:
+      - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      summary: Jalankan pemeriksa kualitas sebagai job
+      tags:
+      - Publikasi
+      parameters:
+      - $ref: '#/components/parameters/id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                preview:
+                  type: boolean
+                format:
+                  type: string
+      responses:
+        '202':
+          $ref: '#/components/responses/Accepted'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/projects/{id}/backup:
+    get:
+      summary: 'Status backup footage: jumlah file, salinan, peringatan'
+      tags:
+      - Backup & diagnosis
+      parameters:
+      - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      summary: Backup (salin + checksum) dan/atau periksa salinan, sebagai job
+      tags:
+      - Backup & diagnosis
+      parameters:
+      - $ref: '#/components/parameters/id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                to:
+                  type: string
+                  description: Folder tujuan (path lengkap)
+                verify:
+                  type: boolean
+      responses:
+        '202':
+          $ref: '#/components/responses/Accepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/projects/{id}/diagnose:
+    post:
+      summary: 'Unduh paket diagnosis (.zip: log + pengaturan + versi alat, tanpa footage dan data pribadi)'
+      tags:
+      - Backup & diagnosis
+      parameters:
+      - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          description: File zip
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/music:
+    get:
+      summary: Perpustakaan musik
+      tags:
+      - Lain-lain
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+  /api/settings:
+    get:
+      summary: config.yaml dan style.yaml (sudah digabung dengan nilai bawaan)
+      tags:
+      - Lain-lain
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+    put:
+      summary: Ubah sebagian pengaturan. Divalidasi; file lama disimpan sebagai .bak. restart_needed=true jika bagian server
+        berubah
+      tags:
+      - Lain-lain
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                config: *id001
+                style: *id001
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/Invalid'
+  /api/fs/browse:
+    get:
+      summary: Daftar subfolder dan jumlah video, untuk memilih folder footage
+      tags:
+      - Lain-lain
+      parameters:
+      - name: path
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Path lengkap; kosong = folder home
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/system/doctor:
+    get:
+      summary: Hasil pemeriksaan sistem (seperti travelcut doctor)
+      tags:
+      - Lain-lain
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+  /api/projects/{id}/manual:
+    get:
+      summary: Tugas mode tempel manual dan statusnya (menunggu/terjawab/dilewati)
+      tags:
+      - Mode tempel manual
+      parameters:
+      - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/projects/{id}/manual/{task}/prompt:
+    get:
+      summary: Paket prompt untuk disalin ke chat Claude
+      tags:
+      - Mode tempel manual
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - $ref: '#/components/parameters/task'
+      responses:
+        '200':
+          description: Markdown
+          content:
+            text/markdown:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/projects/{id}/manual/{task}/answer:
+    post:
+      summary: Tempel jawaban Claude. JSON diambil dari teks (teks di luar blok JSON diabaikan), divalidasi, lalu disimpan
+      tags:
+      - Mode tempel manual
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - $ref: '#/components/parameters/task'
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema:
+              type: string
+        description: 'Seluruh jawaban Claude, atau JSON {"text": "..."}'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+  /api/projects/{id}/manual/{task}/skip:
+    post:
+      summary: Lewati; tugas dikerjakan model lokal (llm.fallback)
+      tags:
+      - Mode tempel manual
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - $ref: '#/components/parameters/task'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/eval/history:
+    get:
+      summary: Riwayat skor travelcut eval per versi prompt dan model
+      tags:
+      - Evaluasi AI
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+  /api/feedback:
+    get:
+      summary: Umpan balik untuk satu proyek
+      tags:
+      - Evaluasi AI
+      parameters:
+      - name: project
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      summary: Simpan suka/tidak suka + catatan untuk hasil AI
+      tags:
+      - Evaluasi AI
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - project
+              - target
+              - rating
+              properties:
+                project:
+                  type: string
+                target:
+                  type: string
+                  enum:
+                  - rencana_edit
+                  - shot_list
+                  - judul
+                  - thumbnail
+                  - metadata
+                  - laporan_kekurangan
+                rating:
+                  type: string
+                  enum:
+                  - suka
+                  - tidak_suka
+                note:
+                  type: string
+                format:
+                  type: string
+                prompt_version:
+                  type: string
+                model:
+                  type: string
+      responses:
+        '201':
+          $ref: '#/components/responses/Created'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/fewshot/{prompt}:
+    get:
+      summary: Contoh terbaik yang disisipkan ke prompt (maksimal 3)
+      tags:
+      - Evaluasi AI
+      parameters:
+      - $ref: '#/components/parameters/prompt'
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      summary: Tambah contoh
+      tags:
+      - Evaluasi AI
+      parameters:
+      - $ref: '#/components/parameters/prompt'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - output
+              properties:
+                project:
+                  type: string
+                note:
+                  type: string
+                output:
+                  type: object
+      responses:
+        '201':
+          $ref: '#/components/responses/Created'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      summary: Hapus satu contoh
+      tags:
+      - Evaluasi AI
+      parameters:
+      - $ref: '#/components/parameters/prompt'
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /ws:
+    get:
+      summary: WebSocket progress. Pesan JSON {type, project, job_id, stage, job_stage, status, percent, message, timestamp};
+        type = hello | job | progress
+      tags:
+      - Realtime
+      responses:
+        '101':
+          description: Switching Protocols
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Origin dari situs lain
+  /media/{project}/{file}:
+    get:
+      summary: File di work/<proyek>/ (video, thumbnail, proxy) dengan HTTP Range. Path traversal, file tersembunyi, dan symlink
+        keluar ditolak
+      tags:
+      - Media
+      parameters:
+      - name: project
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: file
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Boleh berisi /
+      - name: Range
+        in: header
+        schema:
+          type: string
+          example: bytes=0-1048575
+      responses:
+        '200':
+          description: Seluruh file
+        '206':
+          description: Sebagian file (Content-Range)
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '416':
+          description: Rentang tidak bisa dipenuhi
+  /ca.crt:
+    get:
+      summary: Sertifikat CA lokal untuk dipasang di HP (mode LAN; tanpa token)
+      tags:
+      - Server
+      security: []
+      responses:
+        '200':
+          description: Sertifikat
+          content:
+            application/x-x509-ca-cert:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Token mode LAN (<DATA>/server/token)
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: tc_token
+  parameters:
+    id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+      description: ID proyek
+    format:
+      name: format
+      in: query
+      schema:
+        type: string
+      description: Format video; kosong = format proyek
+    job:
+      name: job
+      in: path
+      required: true
+      schema:
+        type: string
+    task:
+      name: task
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: ^[a-z0-9_]+$
+    prompt:
+      name: prompt
+      in: path
+      required: true
+      schema:
+        type: string
+        example: youtube_metadata
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          required:
+          - code
+          - message
+          properties:
+            code:
+              type: string
+              example: not_found
+            message:
+              type: string
+              description: 'Bahasa Indonesia: apa yang terjadi dan apa yang harus dilakukan'
+            detail:
+              type: string
+    EditPlan:
+      type: object
+      description: Lihat schemas/edit_plan.schema.json
+    Job:
+      type: object
+      description: Lihat schemas/jobs.schema.json
+  responses:
+    Ok:
+      description: Berhasil
+      content:
+        application/json:
+          schema:
+            type: object
+    Created:
+      description: Dibuat
+      content:
+        application/json:
+          schema:
+            type: object
+    Accepted:
+      description: Job dibuat dan masuk antrean
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Job'
+    BadRequest:
+      description: Permintaan salah
+      content:
+        application/json:
+          schema: &id002
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Tidak ditemukan
+      content:
+        application/json:
+          schema: *id002
+    Unauthorized:
+      description: Mode LAN tanpa token yang benar
+      content:
+        application/json:
+          schema: *id002
+    Conflict:
+      description: Sedang diproses / bentrok
+      content:
+        application/json:
+          schema: *id002
+    Invalid:
+      description: Isi tidak valid; detail menyebut yang salah
+      content:
+        application/json:
+          schema: *id002

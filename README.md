@@ -154,6 +154,18 @@ travelcut clean pantai-juli                    # hapus file sementara dan proxy
 travelcut archive pantai-juli                  # pindahkan proyek lama ke arsip
 ```
 
+### Lewat browser dan HP
+
+```bash
+travelcut-server            # http://localhost:8080 (hanya komputer ini)
+travelcut-server --lan      # HTTPS + token, dibuka dari HP di Wi-Fi yang sama (pindai QR-nya)
+```
+
+Semua tahap bisa dijalankan lewat API server (tampilan web menyusul di Fase 7B). Pekerjaan
+berjalan satu per satu dan dilanjutkan otomatis jika server dimulai ulang. Contoh `curl` dan cara
+memasang sertifikat di HP ada di [07a-server.md](docs/panduan/07a-server.md); daftar endpoint di
+[docs/openapi.yaml](docs/openapi.yaml).
+
 `travelcut <perintah> --help` menampilkan bantuan berbahasa Indonesia untuk setiap perintah.
 Panduan per tahap:
 
@@ -166,6 +178,7 @@ Panduan per tahap:
 | [05-musik-render.md](docs/panduan/05-musik-render.md) | Bank lagu, render, subtitle |
 | [06-thumbnail-metadata.md](docs/panduan/06-thumbnail-metadata.md) | Thumbnail, judul, chapter, backup, jam kerja, bersih-bersih |
 | [06b-pemeriksa-kualitas.md](docs/panduan/06b-pemeriksa-kualitas.md) | Laporan kualitas, standar video, end screen, status siap upload |
+| [07a-server.md](docs/panduan/07a-server.md) | Server web, membuka dari HP, mode LAN, token, contoh `curl` |
 
 ## Untuk pengembang
 

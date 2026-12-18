@@ -684,6 +684,8 @@ NLOHMANN_JSON_SERIALIZE_ENUM(JobStatus, {{JobStatus::Queued, "antri"},
                                          {JobStatus::Failed, "gagal"},
                                          {JobStatus::Cancelled, "dibatalkan"}})
 
+// A unit of heavy work run by the server's JobManager, one at a time. `stage` is a pipeline
+// stage (the pipeline runs up to and including it), "semua" (whole pipeline) or "backup".
 struct Job {
     std::string id;
     std::string project;
@@ -694,14 +696,89 @@ struct Job {
     std::optional<std::string> finished_at;
     double percent{0.0};
     std::string message;
+    std::string current_stage;          // stage running right now (for "semua")
+    bool rerun{false};                  // run `stage` again even if it is complete (--from)
+    bool preview{false};                // render / check the preview instead of the final video
+    std::optional<std::string> format;  // video format; empty = the project's format
+    std::optional<std::string> target;  // backup: destination folder
+    bool verify{false};                 // backup: hash every recorded copy again
+    std::optional<std::string> error_detail;
 };
-TC_DEFINE_JSON(Job, id, project, stage, status, created_at, started_at, finished_at, percent, message)
+TC_DEFINE_JSON(Job, id, project, stage, status, created_at, started_at, finished_at, percent, message, current_stage,
+               rerun, preview, format, target, verify, error_detail)
 
 struct JobList {
     int schema_version{1};
     std::vector<Job> jobs;
 };
 TC_DEFINE_JSON(JobList, schema_version, jobs)
+
+// ---------------------------------------------------------------- feedback.json (Fase 15 API)
+
+enum class FeedbackRating { Like, Dislike };
+NLOHMANN_JSON_SERIALIZE_ENUM(FeedbackRating, {{FeedbackRating::Like, "suka"}, {FeedbackRating::Dislike, "tidak_suka"}})
+
+// The user's opinion of one AI result: target is rencana_edit, shot_list, judul, thumbnail,
+// metadata or laporan_kekurangan.
+struct FeedbackEntry {
+    std::string id;
+    std::string target;
+    FeedbackRating rating{FeedbackRating::Like};
+    std::string note;
+    std::string created_at;
+    std::optional<std::string> format;
+    std::optional<std::string> prompt_version;
+    std::optional<std::string> model;
+};
+TC_DEFINE_JSON(FeedbackEntry, id, target, rating, note, created_at, format, prompt_version, model)
+
+struct FeedbackList {
+    int schema_version{1};
+    std::vector<FeedbackEntry> items;
+};
+TC_DEFINE_JSON(FeedbackList, schema_version, items)
+
+// ---------------------------------------------------------------- data/fewshot/<prompt>.json
+
+// A result the user liked, inserted as an example into the next prompts (max kMaxFewShot).
+struct FewShotExample {
+    std::string id;
+    std::string added_at;
+    std::optional<std::string> project;
+    std::string note;
+    nlohmann::json output;
+};
+TC_DEFINE_JSON(FewShotExample, id, added_at, project, note, output)
+
+struct FewShotSet {
+    int schema_version{1};
+    std::string prompt;
+    std::vector<FewShotExample> examples;
+};
+TC_DEFINE_JSON(FewShotSet, schema_version, prompt, examples)
+
+inline constexpr std::size_t kMaxFewShot = 3;
+
+// ---------------------------------------------------------------- data/eval_history.json
+
+// One `travelcut eval` run of a prompt on the golden set (written from Fase 15).
+struct EvalRun {
+    std::string id;
+    std::string ran_at;
+    std::string prompt;
+    int prompt_version{1};
+    std::string provider;
+    std::string model;
+    double score{0.0};  // 0..100
+    std::map<std::string, double> rules;
+};
+TC_DEFINE_JSON(EvalRun, id, ran_at, prompt, prompt_version, provider, model, score, rules)
+
+struct EvalHistory {
+    int schema_version{1};
+    std::vector<EvalRun> runs;
+};
+TC_DEFINE_JSON(EvalHistory, schema_version, runs)
 
 // ---------------------------------------------------------------- document traits
 
@@ -739,6 +816,9 @@ TC_DOCUMENT(WorkLog, "worklog", "worklog.json", 1)
 TC_DOCUMENT(Costs, "costs", "costs.json", 1)
 TC_DOCUMENT(KidsRating, "kids_rating", "kids_rating.json", 1)
 TC_DOCUMENT(JobList, "jobs", "jobs.json", 1)
+TC_DOCUMENT(FeedbackList, "feedback", "feedback.json", 1)
+TC_DOCUMENT(FewShotSet, "fewshot", "fewshot.json", 1)
+TC_DOCUMENT(EvalHistory, "eval_history", "eval_history.json", 1)
 
 #undef TC_DOCUMENT
 

@@ -1,0 +1,68 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/feedback.schema.json",
+  "title": "work/<proyek>/feedback.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "common.schema.json#/definitions/id"
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "rencana_edit",
+              "shot_list",
+              "judul",
+              "thumbnail",
+              "metadata",
+              "laporan_kekurangan"
+            ]
+          },
+          "rating": {
+            "type": "string",
+            "enum": [
+              "suka",
+              "tidak_suka"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "created_at": {
+            "$ref": "common.schema.json#/definitions/timestamp"
+          },
+          "format": {
+            "$ref": "common.schema.json#/definitions/id"
+          },
+          "prompt_version": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "target",
+          "rating",
+          "created_at"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "items"
+  ]
+}

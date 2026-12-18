@@ -94,4 +94,47 @@ void deep_merge(nlohmann::json& base, const nlohmann::json& overlay) {
     }
 }
 
+namespace {
+
+void emit_json(YAML::Emitter& out, const nlohmann::json& value) {
+    if (value.is_object()) {
+        out << YAML::BeginMap;
+        for (const auto& [key, item] : value.items()) {
+            out << YAML::Key << key << YAML::Value;
+            emit_json(out, item);
+        }
+        out << YAML::EndMap;
+    } else if (value.is_array()) {
+        out << YAML::BeginSeq;
+        for (const auto& item : value) {
+            emit_json(out, item);
+        }
+        out << YAML::EndSeq;
+    } else if (value.is_string()) {
+        const auto& text = value.get_ref<const std::string&>();
+        // Plain scalars that look like null/bool/number would change type when read back.
+        const auto reread = scalar_to_json(YAML::Node(text));
+        if (!reread.is_string() || text.empty()) {
+            out << YAML::DoubleQuoted << text;
+        } else {
+            out << text;
+        }
+    } else if (value.is_boolean()) {
+        out << (value.get<bool>() ? "true" : "false");
+    } else if (value.is_null()) {
+        out << YAML::Null;
+    } else {
+        out << value.dump();
+    }
+}
+
+}  // namespace
+
+std::string json_to_yaml(const nlohmann::json& value) {
+    YAML::Emitter out;
+    out.SetIndent(2);
+    emit_json(out, value);
+    return std::string(out.c_str()) + "\n";
+}
+
 }  // namespace tc

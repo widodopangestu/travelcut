@@ -1,0 +1,545 @@
+#include <chrono>
+#include <fstream>
+#include <regex>
+#include <set>
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include "app/Api.hpp"
+#include "app/JobExecutor.hpp"
+#include "core/Document.hpp"
+#include "core/QualityChecker.hpp"
+#include "core/TimeUtil.hpp"
+#include "support/StageFixture.hpp"
+
+using namespace tc;
+using Catch::Matchers::ContainsSubstring;
+using nlohmann::json;
+namespace fs = std::filesystem;
+using namespace std::chrono_literals;
+
+namespace {
+
+models::Segment seg(const std::string& id, const std::string& clip, double start, double end) {
+    models::Segment s;
+    s.id = id;
+    s.clip_id = clip;
+    s.start_s = start;
+    s.end_s = end;
+    s.reason = "momen bagus";
+    return s;
+}
+
+models::PlanSection section(const std::string& id, std::vector<models::Segment> segments) {
+    models::PlanSection s;
+    s.id = id;
+    s.title = "Bagian " + id;
+    s.chapter_title = "Bab " + id;
+    s.music_mood = "hangat_keluarga";
+    s.segments = std::move(segments);
+    return s;
+}
+
+struct ApiFixture : test::StageFixture {
+    std::vector<models::Job> executed;
+    std::mutex mutex;
+    JobManager jobs{paths,
+                    [this](const models::Job& j, const ProgressCallback&, const std::stop_token&) -> Result<void> {
+                        const std::scoped_lock lock(mutex);
+                        executed.push_back(j);
+                        return {};
+                    }};
+    bool config_ok{true};
+    Api api{ApiDeps{paths, jobs,
+                    [this]() -> Result<Config> {
+                        if (!config_ok) {
+                            return make_error(ErrorCode::Validation, "config.yaml tidak valid.");
+                        }
+                        return config;
+                    },
+                    [](const Config&) {
+                        DoctorReport r;
+                        r.checks.push_back({"ffmpeg", "FFmpeg", CheckLevel::Ok, "6.1", ""});
+                        return r;
+                    },
+                    [](const Config&, const std::string&, const RenderOptions&) {
+                        return std::vector<StageState>{{"ingest", true}, {"transcribe", false}};
+                    },
+                    [] {
+                        ServerInfo info;
+                        info.lan = true;
+                        info.https = true;
+                        info.port = 8443;
+                        info.urls = {"https://192.168.1.20:8443"};
+                        info.token = "abc";
+                        info.ca_fingerprint = "AA:BB";
+                        return info;
+                    },
+                    dir.path()}};
+
+    ApiFixture() {
+        jobs.start();
+        models::ClipList clips;
+        for (const char* id : {"a", "b", "c"}) {
+            models::Clip c;
+            c.id = id;
+            c.source_path = (footage / (std::string(id) + ".mp4")).string();
+            c.duration_s = 40.0;
+            c.device = "Kamera Contoh";
+            clips.clips.push_back(c);
+        }
+        REQUIRE(save_document(project_dir() / "clips.json", clips));
+    }
+
+    ApiResponse call(const std::string& method, const std::string& path, const std::string& body = "",
+                     std::map<std::string, std::string> query = {}) {
+        return api.handle(ApiRequest{method, path, std::move(query), body});
+    }
+
+    static json body(const ApiResponse& r) { return json::parse(r.body); }
+
+    // Three 40 s clips: target 72 s (hook ~4 s, spot ~48 s, penutup 20 s).
+    static models::EditPlan valid_plan() {
+        models::EditPlan plan;
+        plan.format = "panduan_keluarga";
+        plan.target_duration_s = 72.0;
+        plan.sections = {section("hook", {seg("hook-1", "a", 0, 4)}),
+                         section("spot", {seg("spot-1", "a", 4, 40), seg("spot-2", "b", 0, 12)}),
+                         section("penutup", {seg("penutup-1", "c", 0, 20)})};
+        return plan;
+    }
+};
+
+}  // namespace
+
+TEST_CASE("API routing, errors and server info", "[server][api]") {
+    ApiFixture f;
+    auto health = f.call("GET", "/api/health");
+    CHECK(health.status == 200);
+    CHECK(ApiFixture::body(health)["status"] == "ok");
+    CHECK(health.content_type == "application/json; charset=utf-8");
+
+    auto missing = f.call("GET", "/api/tidak-ada");
+    CHECK(missing.status == 404);
+    CHECK(ApiFixture::body(missing)["error"]["code"] == "not_found");
+    CHECK(f.call("DELETE", "/api/health").status == 405);
+    CHECK(f.call("GET", "/api/projects/..%2f/clips").status == 400);  // ids are folder names
+    CHECK(f.call("GET", "/api/projects/../clips").status == 400);     // ".." is no project id
+
+    auto info = ApiFixture::body(f.call("GET", "/api/server"));
+    CHECK(info["lan"] == true);
+    CHECK(info["ca"]["download_url"] == "https://192.168.1.20:8443/ca.crt");
+    CHECK(info["ca"]["fingerprint"] == "AA:BB");
+    CHECK(info["open_url"] == "https://192.168.1.20:8443/?token=abc");
+    CHECK(info["ca"]["qr_svg"].get<std::string>().starts_with("<svg"));
+    CHECK(info["open_qr_svg"].get<std::string>().starts_with("<svg"));
+
+    CHECK(http_status(ErrorCode::Network) == 502);
+    CHECK(http_status(ErrorCode::Timeout) == 504);
+    CHECK(http_status(ErrorCode::Io) == 500);
+    CHECK(http_status(ErrorCode::Cancelled) == 409);
+    CHECK(http_status(ErrorCode::Unsupported) == 400);
+    auto err = ApiResponse::error(Error{ErrorCode::Validation, "Pesan", "rincian"});
+    CHECK(err.status == 422);
+    CHECK(ApiFixture::body(err)["error"]["detail"] == "rincian");
+}
+
+TEST_CASE("API projects: create, list, read, status, delete and restore", "[server][api]") {
+    ApiFixture f;
+    auto created = f.call("POST", "/api/projects",
+                          json{{"id", "gunung-2027"},
+                               {"inputs", {f.footage.string()}},
+                               {"theme", "pegunungan"},
+                               {"name", "Gunung"},
+                               {"casual", true}}
+                              .dump());
+    REQUIRE(created.status == 201);
+    CHECK(ApiFixture::body(created)["theme"] == "pegunungan");
+    CHECK(ApiFixture::body(created)["trip_type"] == "santai");
+    CHECK(
+        f.call("POST", "/api/projects", json{{"id", "gunung-2027"}, {"inputs", {f.footage.string()}}}.dump()).status ==
+        400);  // exists
+    CHECK(f.call("POST", "/api/projects", json{{"id", "x"}}.dump()).status == 400);
+    CHECK(f.call("POST", "/api/projects", json{{"id", "x"}, {"inputs", {f.footage.string()}}, {"theme", "kota"}}.dump())
+              .status == 400);
+    CHECK(f.call("POST", "/api/projects", "{rusak").status == 400);
+
+    auto list = ApiFixture::body(f.call("GET", "/api/projects"));
+    REQUIRE(list["projects"].size() == 2);
+
+    auto one = f.call("GET", "/api/projects/trip");
+    REQUIRE(one.status == 200);
+    auto detail = ApiFixture::body(one);
+    CHECK(detail["project"]["id"] == "trip");
+    CHECK(detail["stages"][0] == json{{"name", "ingest"}, {"done", true}});
+    CHECK(detail["renders"].empty());
+    CHECK(f.call("GET", "/api/projects/tidak-ada").status == 404);
+
+    auto status = f.call("PATCH", "/api/projects/trip/status", json{{"status", "diedit"}}.dump());
+    CHECK(status.status == 200);
+    CHECK(ApiFixture::body(status)["status"] == "diedit");
+    auto refused = f.call("PATCH", "/api/projects/trip/status", json{{"status", "siap_upload"}}.dump());
+    CHECK(refused.status == 422);
+    CHECK_THAT(ApiFixture::body(refused)["error"]["message"].get<std::string>(),
+               ContainsSubstring("pemeriksa kualitas"));
+    CHECK(f.call("PATCH", "/api/projects/trip/status", json{{"status", "x"}}.dump()).status == 400);
+    CHECK(f.call("PATCH", "/api/projects/trip/status", "[").status == 400);
+
+    auto deleted = f.call("DELETE", "/api/projects/gunung-2027");
+    REQUIRE(deleted.status == 200);
+    const auto entry = ApiFixture::body(deleted)["trash_entry"].get<std::string>();
+    CHECK(fs::exists(f.footage));
+    auto trash = ApiFixture::body(f.call("GET", "/api/trash"));
+    REQUIRE(trash["entries"].size() == 1);
+    CHECK(trash["entries"][0]["project"] == "gunung-2027");
+    CHECK(f.call("POST", "/api/trash/" + entry + "/restore").status == 200);
+    CHECK(fs::exists(f.paths.project_dir("gunung-2027") / "project.json"));
+    CHECK(f.call("POST", "/api/trash/tidak-ada/restore").status == 404);
+    CHECK(f.call("DELETE", "/api/projects/tidak-ada").status == 404);
+}
+
+TEST_CASE("API project data and the edit plan with history", "[server][api]") {
+    ApiFixture f;
+    CHECK(f.call("GET", "/api/projects/trip/clips").status == 200);
+    auto scenes = f.call("GET", "/api/projects/trip/scenes");
+    CHECK(scenes.status == 404);
+    CHECK_THAT(ApiFixture::body(scenes)["error"]["message"].get<std::string>(), ContainsSubstring("analyze"));
+    CHECK(f.call("GET", "/api/projects/trip/transcript").status == 404);
+    CHECK(f.call("GET", "/api/projects/trip/plan").status == 404);
+
+    auto plan = ApiFixture::valid_plan();
+    auto put = f.call("PUT", "/api/projects/trip/plan", json(plan).dump());
+    INFO(put.body);
+    REQUIRE(put.status == 200);
+    auto got = ApiFixture::body(f.call("GET", "/api/projects/trip/plan"));
+    CHECK(got["format"] == "panduan_keluarga");
+    CHECK(got["plan"]["sections"].size() == 3);
+    CHECK(got["issues"].is_array());
+
+    // Second save keeps the first in the history.
+    plan.sections[1].title = "Pantai";
+    REQUIRE(f.call("PUT", "/api/projects/trip/plan", json{{"plan", plan}}.dump()).status == 200);
+    auto history = ApiFixture::body(f.call("GET", "/api/projects/trip/plan/history"));
+    REQUIRE(history["versions"].size() == 1);
+    CHECK(history["has_ai_plan"] == false);
+    const auto version = history["versions"][0]["version"].get<std::string>();
+    CHECK(history["versions"][0]["sections"] == 3);
+    auto old = f.call("GET", "/api/projects/trip/plan/history/" + version);
+    REQUIRE(old.status == 200);
+    CHECK(ApiFixture::body(old)["sections"][1]["title"] == "Bagian spot");
+    CHECK(f.call("GET", "/api/projects/trip/plan/history/tidak-ada").status == 404);
+    CHECK(f.call("GET", "/api/projects/trip/plan/history/ai").status == 404);
+    CHECK(f.call("GET", "/api/projects/trip/plan/history/..").status == 404);
+
+    // Invalid plans are refused and the saved plan stays.
+    auto broken = plan;
+    broken.sections[1].segments[0].end_s = 90.0;  // beyond the 40 s clip
+    auto invalid = f.call("PUT", "/api/projects/trip/plan", json(broken).dump());
+    CHECK(invalid.status == 422);
+    CHECK_FALSE(ApiFixture::body(invalid)["issues"].empty());
+    CHECK(ApiFixture::body(f.call("GET", "/api/projects/trip/plan"))["plan"]["sections"][1]["title"] == "Pantai");
+    CHECK(f.call("PUT", "/api/projects/trip/plan", json{{"format", "panduan_keluarga"}}.dump()).status == 422);
+    auto other = plan;
+    other.format = "shorts";
+    CHECK(f.call("PUT", "/api/projects/trip/plan", json(other).dump()).status == 400);
+    CHECK(f.call("PUT", "/api/projects/trip/plan", "x").status == 400);
+    CHECK(f.call("GET", "/api/projects/trip/plan", "", {{"format", "tidak_ada"}}).status >= 400);
+    CHECK(f.call("PUT", "/api/projects/trip/plan", "{}", {{"format", "tidak_ada"}}).status >= 400);
+    CHECK(f.call("GET", "/api/projects/trip/plan/history", "", {{"format", "tidak_ada"}}).status >= 400);
+    CHECK(f.call("GET", "/api/projects/trip/plan/history/x", "", {{"format", "tidak_ada"}}).status >= 400);
+}
+
+TEST_CASE("API jobs: run a stage, list and cancel", "[server][api]") {
+    ApiFixture f;
+    auto run = f.call("POST", "/api/projects/trip/stages/render/run", json{{"preview", true}, {"rerun", true}}.dump());
+    REQUIRE(run.status == 202);
+    const auto id = ApiFixture::body(run)["id"].get<std::string>();
+    CHECK(ApiFixture::body(run)["job_id"] == id);
+    REQUIRE(f.jobs.wait_idle(5s));
+    {
+        const std::scoped_lock lock(f.mutex);
+        REQUIRE(f.executed.size() == 1);
+        CHECK(f.executed[0].stage == "render");
+        CHECK(f.executed[0].preview);
+        CHECK(f.executed[0].rerun);
+    }
+    CHECK(f.call("POST", "/api/projects/trip/stages/semua/run").status == 202);
+    REQUIRE(f.jobs.wait_idle(5s));
+    auto bad = f.call("POST", "/api/projects/trip/stages/edit/run");
+    CHECK(bad.status == 400);
+    CHECK_THAT(ApiFixture::body(bad)["error"]["message"].get<std::string>(), ContainsSubstring("ingest"));
+    CHECK(f.call("POST", "/api/projects/trip/stages/backup/run").status == 400);
+    CHECK(f.call("POST", "/api/projects/tidak-ada/stages/ingest/run").status == 404);
+    CHECK(f.call("POST", "/api/projects/trip/stages/ingest/run", "[").status == 400);
+
+    auto list = ApiFixture::body(f.call("GET", "/api/jobs", "", {{"project", "trip"}}));
+    CHECK(list["jobs"].size() == 2);
+    CHECK(ApiFixture::body(f.call("GET", "/api/jobs"))["jobs"].size() == 2);
+    CHECK(f.call("GET", "/api/jobs/" + id).status == 200);
+    CHECK(f.call("GET", "/api/jobs/job-x").status == 404);
+    CHECK(f.call("POST", "/api/jobs/" + id + "/cancel").status == 409);  // already finished
+    CHECK(f.call("POST", "/api/jobs/job-x/cancel").status == 404);
+}
+
+TEST_CASE("API metadata, quality report and backup", "[server][api]") {
+    ApiFixture f;
+    CHECK(f.call("GET", "/api/projects/trip/metadata").status == 404);
+    models::YoutubeMetadata meta;
+    meta.format = "panduan_keluarga";
+    meta.titles = {"Pantai Contoh bersama keluarga"};
+    meta.description = "Liburan ke pantai.";
+    meta.tags = {"pantai"};
+    auto put = f.call("PUT", "/api/projects/trip/metadata", json(meta).dump());
+    INFO(put.body);
+    REQUIRE(put.status == 200);
+    CHECK(fs::exists(f.project_dir() / "youtube.txt"));
+    CHECK_THAT(test::read_file(f.project_dir() / "youtube.txt"), ContainsSubstring("Pantai Contoh bersama keluarga"));
+    CHECK(ApiFixture::body(f.call("GET", "/api/projects/trip/metadata"))["titles"][0] ==
+          "Pantai Contoh bersama keluarga");
+    CHECK(f.call("PUT", "/api/projects/trip/metadata", json{{"titles", "bukan daftar"}}.dump()).status == 422);
+    CHECK(f.call("PUT", "/api/projects/trip/metadata", "{").status == 400);
+    CHECK(f.call("PUT", "/api/projects/tidak-ada/metadata", "{}").status == 404);
+
+    CHECK(f.call("GET", "/api/projects/trip/quality-report").status == 404);
+    models::QualityReport report;
+    report.format = "panduan_keluarga";
+    report.created_at = now_iso8601_utc();
+    report.render_path = "output/trip.mp4";
+    report.rendered_at = "2026-12-18T10:00:00Z";
+    models::Finding red;
+    red.rule = "audio.loudness";
+    red.level = models::FindingLevel::Red;
+    red.message = "Terlalu pelan";
+    red.fix = "Naikkan volume";
+    report.findings.push_back(red);
+    REQUIRE(save_document(f.project_dir() / "quality_report.json", report));
+    auto q = ApiFixture::body(f.call("GET", "/api/projects/trip/quality-report"));
+    CHECK(q["counts"]["merah"] == 1);
+    CHECK(q["current"] == false);  // no render
+    auto check = f.call("POST", "/api/projects/trip/quality-report", json{{"preview", true}}.dump());
+    REQUIRE(check.status == 202);
+    CHECK(ApiFixture::body(check)["stage"] == "check");
+    REQUIRE(f.jobs.wait_idle(5s));
+    CHECK(f.call("POST", "/api/projects/tidak-ada/quality-report").status == 404);
+    CHECK(f.call("POST", "/api/projects/trip/quality-report", "]").status == 400);
+    CHECK(f.call("GET", "/api/projects/tidak-ada/quality-report").status == 404);
+
+    test::write_file(f.footage / "a.mp4", "video");
+    auto backup = ApiFixture::body(f.call("GET", "/api/projects/trip/backup"));
+    CHECK(backup["files"] == 1);
+    CHECK(backup["total_bytes"] == 5);
+    CHECK_FALSE(backup["warnings"].empty());
+    CHECK(f.call("POST", "/api/projects/trip/backup", "{}").status == 400);
+    CHECK(f.call("POST", "/api/projects/trip/backup", json{{"to", "relatif"}}.dump()).status == 400);
+    auto start = f.call("POST", "/api/projects/trip/backup", json{{"to", (f.dir.path() / "disk").string()}}.dump());
+    REQUIRE(start.status == 202);
+    CHECK(ApiFixture::body(start)["stage"] == "backup");
+    CHECK(f.call("GET", "/api/projects/tidak-ada/backup").status == 404);
+    CHECK(f.call("POST", "/api/projects/tidak-ada/backup", "{}").status == 404);
+    CHECK(f.call("POST", "/api/projects/trip/backup", "x").status == 400);
+}
+
+TEST_CASE("the backup job copies with checksums and verifies", "[server][api]") {
+    test::StageFixture f;
+    test::write_file(f.footage / "a.mp4", "video-a");
+    test::write_file(f.footage / "sub" / "b.mp4", "video-b");
+    std::vector<StageProgress> progress;
+    const auto on_progress = [&](const StageProgress& p) { progress.push_back(p); };
+    auto copied = run_backup(f.paths, f.project, (f.dir.path() / "disk").string(), true, on_progress, {});
+    REQUIRE(copied);
+    CHECK_THAT(*copied, ContainsSubstring("2 file disalin"));
+    CHECK_THAT(*copied, ContainsSubstring("1 salinan diperiksa"));
+    CHECK_FALSE(progress.empty());
+    test::write_file(f.dir.path() / "disk" / "trip" / "footage" / "a.mp4", "rusak!");
+    auto verify = run_backup(f.paths, f.project, "", true, on_progress, {});
+    REQUIRE_FALSE(verify);
+    CHECK_THAT(verify.error().detail, ContainsSubstring("isinya berubah"));
+    CHECK(run_backup(f.paths, "tidak-ada", "", true, {}, {}).error().code == ErrorCode::NotFound);
+
+    // The executor refuses an empty backup request and reports a broken config.
+    auto executor = make_job_executor(f.paths, [&]() -> Result<Config> { return f.config; });
+    models::Job job;
+    job.project = f.project;
+    job.stage = "backup";
+    CHECK(executor(job, {}, {}).error().code == ErrorCode::InvalidArgument);
+    job.verify = true;
+    CHECK_FALSE(executor(job, {}, {}));  // the copy is still broken
+    auto broken = make_job_executor(
+        f.paths, []() -> Result<Config> { return make_error(ErrorCode::Validation, "config.yaml rusak"); });
+    CHECK(broken(job, {}, {}).error().message == "config.yaml rusak");
+    CHECK(is_job_stage("semua"));
+    CHECK(is_job_stage("render"));
+    CHECK(is_job_stage("backup"));
+    CHECK_FALSE(is_job_stage("edit"));
+}
+
+TEST_CASE("the job executor runs the check and pipeline stages", "[server][api]") {
+    test::StageFixture f;
+    auto executor = make_job_executor(f.paths, [&]() -> Result<Config> { return f.config; });
+    models::Job job;
+    job.project = f.project;
+    job.stage = "check";
+    auto check = executor(job, {}, {});
+    REQUIRE_FALSE(check);
+    CHECK_THAT(check.error().message, ContainsSubstring("belum ada"));
+    job.stage = "ingest";
+    job.rerun = true;
+    auto ingest = executor(job, {}, {});  // empty footage folder: the stage explains what is missing
+    REQUIRE_FALSE(ingest);
+    CHECK_FALSE(ingest.error().message.empty());
+    job.stage = "semua";
+    CHECK_FALSE(executor(job, {}, {}));
+    {
+        auto lock = lock_project(f.paths, f.project);
+        REQUIRE(lock);
+        job.stage = "check";
+        CHECK(executor(job, {}, {}).error().code == ErrorCode::Conflict);
+        job.stage = "ingest";
+        CHECK(executor(job, {}, {}).error().code == ErrorCode::Conflict);
+    }
+}
+
+TEST_CASE("API diagnosis, settings, music, files and doctor", "[server][api]") {
+    ApiFixture f;
+    auto zip = f.call("POST", "/api/projects/trip/diagnose");
+    REQUIRE(zip.status == 200);
+    CHECK(zip.content_type == "application/zip");
+    CHECK(zip.body.starts_with("PK"));
+    CHECK_THAT(zip.headers.at("Content-Disposition"), ContainsSubstring("diagnosis-travelcut-trip-"));
+    CHECK_FALSE(fs::exists(f.project_dir() / "tmp" / "diagnosis.zip"));
+    CHECK(f.call("POST", "/api/projects/tidak-ada/diagnose").status == 404);
+
+    auto settings = ApiFixture::body(f.call("GET", "/api/settings"));
+    CHECK(settings["config"]["server"]["port"] == 8080);
+    CHECK(settings["style"].contains("channel_name"));
+    auto changed = f.call("PUT", "/api/settings", json{{"config", {{"render", {{"transition_s", 0.8}}}}}}.dump());
+    INFO(changed.body);
+    REQUIRE(changed.status == 200);
+    CHECK(ApiFixture::body(changed)["restart_needed"] == false);
+    auto reloaded = load_config(f.paths.config_file());
+    REQUIRE(reloaded);
+    CHECK(reloaded->render.transition_s == 0.8);
+    CHECK(reloaded->llm.premium_provider == "manual");  // everything else kept
+    CHECK(fs::exists(fs::path(f.paths.config_file().string() + ".bak")));
+    auto port =
+        ApiFixture::body(f.call("PUT", "/api/settings", json{{"config", {{"server", {{"port", 9090}}}}}}.dump()));
+    CHECK(port["restart_needed"] == true);
+    CHECK(f.call("PUT", "/api/settings", json{{"config", {{"server", {{"port", "x"}}}}}}.dump()).status == 422);
+    CHECK(load_config(f.paths.config_file())->server.port == 9090);  // the bad change was not written
+    CHECK(f.call("PUT", "/api/settings", json{{"style", {{"channel_name", "Keluarga Contoh"}}}}.dump()).status == 200);
+    CHECK(load_style(f.paths.style_file())->channel_name == "Keluarga Contoh");
+    CHECK(f.call("PUT", "/api/settings", json{{"config", 5}}.dump()).status == 400);
+    CHECK(f.call("PUT", "/api/settings", "x").status == 400);
+
+    CHECK(ApiFixture::body(f.call("GET", "/api/music"))["tracks"].empty());
+
+    fs::create_directories(f.dir.path() / "footage" / "hari-1");
+    fs::create_directories(f.dir.path() / "footage" / ".cache");
+    test::write_file(f.dir.path() / "footage" / "klip.MP4", "x");
+    test::write_file(f.dir.path() / "footage" / "catatan.txt", "x");
+    auto browse =
+        ApiFixture::body(f.call("GET", "/api/fs/browse", "", {{"path", (f.dir.path() / "footage").string()}}));
+    CHECK(browse["videos"] == 1);
+    REQUIRE(browse["dirs"].size() == 1);
+    CHECK(browse["dirs"][0]["name"] == "hari-1");
+    CHECK(browse["parent"] == f.dir.path().string());
+    CHECK(ApiFixture::body(f.call("GET", "/api/fs/browse"))["path"] == fs::weakly_canonical(f.dir.path()).string());
+    CHECK(f.call("GET", "/api/fs/browse", "", {{"path", "relatif"}}).status == 400);
+    CHECK(f.call("GET", "/api/fs/browse", "", {{"path", (f.dir.path() / "tidak-ada").string()}}).status == 404);
+
+    auto doctor = ApiFixture::body(f.call("GET", "/api/system/doctor"));
+    CHECK(doctor.dump().find("ffmpeg") != std::string::npos);
+    f.config_ok = false;
+    CHECK(f.call("GET", "/api/system/doctor").status == 422);
+    CHECK(f.call("POST", "/api/projects/trip/diagnose").status == 422);
+    CHECK(f.call("GET", "/api/projects/trip").status == 200);  // stages are optional
+}
+
+TEST_CASE("API paste mode and AI feedback", "[server][api]") {
+    ApiFixture f;
+    const auto dir = f.project_dir() / "manual";
+    test::write_file(dir / "thumbnail_text.prompt.md", "# Teks thumbnail");
+    test::write_file(dir / "thumbnail_text.schema.json", R"({"type":"object","required":["texts"]})");
+    auto tasks = ApiFixture::body(f.call("GET", "/api/projects/trip/manual"));
+    REQUIRE(tasks["tasks"].size() == 1);
+    CHECK(tasks["tasks"][0]["status"] == "menunggu");
+    auto prompt = f.call("GET", "/api/projects/trip/manual/thumbnail_text/prompt");
+    CHECK(prompt.status == 200);
+    CHECK(prompt.content_type == "text/markdown; charset=utf-8");
+    CHECK(prompt.body == "# Teks thumbnail");
+    CHECK(f.call("GET", "/api/projects/trip/manual/lain/prompt").status == 404);
+    auto wrong = f.call("POST", "/api/projects/trip/manual/thumbnail_text/answer", "Ini: {\"teks\": []}");
+    CHECK(wrong.status == 422);
+    CHECK_THAT(ApiFixture::body(wrong)["error"]["detail"].get<std::string>(), ContainsSubstring("texts"));
+    auto ok = f.call("POST", "/api/projects/trip/manual/thumbnail_text/answer",
+                     json{{"text", "```json\n{\"texts\": [\"PANTAI!\"]}\n```"}}.dump());
+    REQUIRE(ok.status == 200);
+    CHECK(ApiFixture::body(ok)["answer"]["texts"][0] == "PANTAI!");
+    CHECK(f.call("POST", "/api/projects/trip/manual/thumbnail_text/skip").status == 200);
+    CHECK(f.call("POST", "/api/projects/trip/manual/lain/skip").status == 404);
+    CHECK(f.call("GET", "/api/projects/tidak-ada/manual").status == 404);
+
+    CHECK(ApiFixture::body(f.call("GET", "/api/eval/history"))["runs"].empty());
+    auto fb = f.call("POST", "/api/feedback",
+                     json{{"project", "trip"},
+                          {"target", "judul"},
+                          {"rating", "tidak_suka"},
+                          {"note", "Kepanjangan"},
+                          {"format", "panduan_keluarga"}}
+                         .dump());
+    REQUIRE(fb.status == 201);
+    CHECK(ApiFixture::body(fb)["rating"] == "tidak_suka");
+    CHECK(ApiFixture::body(f.call("GET", "/api/feedback", "", {{"project", "trip"}}))["items"].size() == 1);
+    CHECK(f.call("GET", "/api/feedback", "", {{"project", "../x"}}).status == 400);
+    CHECK(f.call("POST", "/api/feedback", json{{"project", "trip"}, {"target", "judul"}, {"rating", "biasa"}}.dump())
+              .status == 400);
+    CHECK(f.call("POST", "/api/feedback", json{{"project", "trip"}, {"target", "musik"}, {"rating", "suka"}}.dump())
+              .status == 400);
+    CHECK(f.call("POST", "/api/feedback", json{{"project", ""}}.dump()).status == 400);
+    CHECK(f.call("POST", "/api/feedback", "x").status == 400);
+
+    auto added = f.call("POST", "/api/fewshot/youtube_metadata",
+                        json{{"project", "trip"}, {"note", "Favorit"}, {"output", {{"titles", {"A"}}}}}.dump());
+    REQUIRE(added.status == 201);
+    const auto id = ApiFixture::body(added)["id"].get<std::string>();
+    CHECK(ApiFixture::body(f.call("GET", "/api/fewshot/youtube_metadata"))["examples"].size() == 1);
+    CHECK(f.call("POST", "/api/fewshot/youtube_metadata", json{{"project", "../x"}, {"output", json::object()}}.dump())
+              .status == 400);
+    CHECK(f.call("POST", "/api/fewshot/youtube_metadata", "x").status == 400);
+    CHECK(f.call("GET", "/api/fewshot/tidak_ada").status == 404);
+    CHECK(f.call("DELETE", "/api/fewshot/youtube_metadata").status == 400);
+    CHECK(f.call("DELETE", "/api/fewshot/youtube_metadata", "", {{"id", id}}).status == 200);
+    CHECK(f.call("DELETE", "/api/fewshot/youtube_metadata", "", {{"id", id}}).status == 404);
+}
+
+TEST_CASE("every API route is documented in docs/openapi.yaml", "[server][api][docs]") {
+    ApiFixture f;
+    std::ifstream in(std::string(TC_DOCS_DIR) + "/openapi.yaml");
+    REQUIRE(in);
+    std::set<std::pair<std::string, std::string>> documented;
+    const std::regex path_line(R"(^  ['"]?(/[^:'"]*)['"]?:\s*$)");
+    const std::regex method_line(R"(^    (get|post|put|patch|delete):\s*$)");
+    std::string current;
+    for (std::string line; std::getline(in, line);) {
+        std::smatch m;
+        if (std::regex_match(line, m, path_line)) {
+            current = m[1];
+        } else if (std::regex_match(line, m, method_line) && !current.empty()) {
+            std::string method = m[1];
+            std::ranges::transform(method, method.begin(), [](unsigned char c) { return std::toupper(c); });
+            documented.insert({method, current});
+        }
+    }
+    const auto routes = f.api.routes();
+    for (const auto& route : routes) {
+        INFO(route.first << " " << route.second);
+        CHECK(documented.contains(route));
+    }
+    for (const auto& [method, path] : documented) {
+        if (path.starts_with("/api")) {
+            INFO("documented but not implemented: " << method << " " << path);
+            CHECK(std::ranges::find(routes, std::pair{method, path}) != routes.end());
+        }
+    }
+}

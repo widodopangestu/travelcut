@@ -25,6 +25,8 @@
 #define TC_STDIN_FD STDIN_FILENO
 #endif
 
+#include "app/Pipeline.hpp"
+#include "app/Projects.hpp"
 #include "core/Backup.hpp"
 #include "core/ClipOrder.hpp"
 #include "core/Document.hpp"
@@ -87,26 +89,6 @@ std::optional<models::Theme> parse_theme(const std::string& text) {
     return std::nullopt;
 }
 
-std::vector<std::unique_ptr<IStage>> make_stages(IProcessRunner& process, const ISystemProbe& system,
-                                                 const Paths& paths, const Config& config, LlmProviders& llm,
-                                                 GpuScheduler& gpu, const RenderOptions& render,
-                                                 const QualityThresholds& footage) {
-    std::vector<std::unique_ptr<IStage>> stages;
-    stages.push_back(std::make_unique<IngestStage>(process, system));
-    const fs::path model = paths.models_dir() / config.whisper.model;
-    stages.push_back(std::make_unique<TranscribeStage>(process, [model] { return make_whisper_engine(model); }, &gpu));
-    stages.push_back(
-        std::make_unique<AnalyzeStage>(process, [&llm](std::string_view task) { return llm.for_task(task); }, footage));
-    stages.push_back(std::make_unique<PlanStage>([&llm](std::string_view task) { return llm.for_task(task); }));
-    stages.push_back(std::make_unique<MusicStage>(process, render.format));
-    stages.push_back(std::make_unique<RenderStage>(process, system, &gpu, render));
-    const auto for_task = [&llm](std::string_view task) { return llm.for_task(task); };
-    stages.push_back(std::make_unique<ThumbnailStage>(process, for_task, render.format));
-    stages.push_back(std::make_unique<MetadataStage>(for_task, render.format));
-    stages.push_back(std::make_unique<QualityStage>(process, QualityOptions{render.preview, render.format}));
-    return stages;
-}
-
 // Prints progress on one line in a terminal, or a line per 10% step otherwise.
 class ProgressPrinter {
 public:
@@ -157,7 +139,7 @@ private:
 }  // namespace
 
 std::vector<std::string> pipeline_stage_names() {
-    return {"ingest", "transcribe", "analyze", "plan", "music", "render", "thumbnail", "metadata", "check"};
+    return tc::pipeline_stage_names();
 }
 
 int cmd_new(const Paths& paths, const NewArgs& args) {
@@ -229,18 +211,6 @@ int run_pipeline(const Paths& paths, const Config& config, const std::string& pr
     args.project = project_id;
     auto log = project_logger(paths, args.project);
     log->set_level(verbose ? spdlog::level::debug : spdlog::level::info);
-    ReprocProcessRunner process;
-    const SystemProbe system;
-    CprHttpClient http;
-    LlmProviders llm(config, http);
-    GpuScheduler gpu(&llm.model_releaser());
-    auto standard =
-        load_quality_standard(paths.quality_file(), render.format.empty() ? project->format : render.format);
-    if (!standard) {
-        print_error(standard.error());
-        return kExitProblem;
-    }
-    StageRunner runner(make_stages(process, system, paths, config, llm, gpu, render, standard->footage));
 
     std::stop_source stop;
     g_interrupted.store(false);
@@ -256,10 +226,10 @@ int run_pipeline(const Paths& paths, const Config& config, const std::string& pr
     });
 
     ProgressPrinter printer;
-    StageContext ctx{paths,           config, args.project, *log, [&printer](const StageProgress& p) { printer(p); },
-                     stop.get_token()};
     const auto started = std::chrono::steady_clock::now();
-    auto summary = runner.run(ctx, options);
+    auto summary = tc::run_pipeline(
+        paths, config, PipelineRequest{args.project, options, render}, *log,
+        [&printer](const StageProgress& p) { printer(p); }, stop.get_token());
     printer.end_line();
     watcher.request_stop();
     (void)std::signal(SIGINT, previous);
@@ -365,6 +335,11 @@ int cmd_check(const Paths& paths, const Config& config, const CheckArgs& args, b
     auto project = load_project(paths, args.project);
     if (!project) {
         print_error(project.error());
+        return kExitProblem;
+    }
+    auto lock = lock_project(paths, args.project);
+    if (!lock) {
+        print_error(lock.error());
         return kExitProblem;
     }
     auto log = project_logger(paths, args.project);
@@ -711,47 +686,22 @@ int cmd_status(const Paths& paths, const std::string& project_id, const std::str
         print_error(project.error());
         return kExitProblem;
     }
-    const auto name = [](models::ProjectStatus s) { return nlohmann::json(s).get<std::string>(); };
     if (status.empty()) {
-        std::cout << "Status proyek " << project_id << ": " << name(project->status) << "\n";
+        std::cout << "Status proyek " << project_id << ": " << nlohmann::json(project->status).get<std::string>()
+                  << "\n";
         return kExitOk;
     }
-    const std::array all = {models::ProjectStatus::Planned,   models::ProjectStatus::Recorded,
-                            models::ProjectStatus::Edited,    models::ProjectStatus::ReadyToUpload,
-                            models::ProjectStatus::Scheduled, models::ProjectStatus::Published};
-    const auto* const it = std::ranges::find_if(all, [&](auto s) { return name(s) == status; });
-    if (it == all.end()) {
-        std::cerr << "Kesalahan: status \"" << status
-                  << "\" tidak dikenal. Pilihan: rencana, direkam, diedit, siap_upload, terjadwal, tayang.\n";
+    const auto parsed = parse_project_status(status);
+    if (!parsed) {
+        print_error(parsed.error());
         return kExitUsage;
     }
-    if (*it == models::ProjectStatus::ReadyToUpload || *it == models::ProjectStatus::Scheduled) {
-        // Only a video that passed the quality check of its final render may be uploaded.
-        auto report = load_document<models::QualityReport>(
-            paths.project_file(project_id, models::DocumentTraits<models::QualityReport>::file_name));
-        if (!report || report->preview || report->format != project->format ||
-            !quality_report_current(paths, project_id, project->format, false)) {
-            std::cerr << "Status " << status
-                      << " butuh hasil pemeriksa kualitas terbaru untuk video akhir. Jalankan dulu: travelcut check "
-                      << project_id << "\n";
-            return kExitProblem;
-        }
-        if (const auto c = count_findings(report->findings); c.red > 0) {
-            std::cerr << "Status " << status << " ditolak: pemeriksa kualitas masih menemukan " << c.red
-                      << " temuan merah. Lihat dan perbaiki dengan: travelcut check " << project_id << "\n";
-            return kExitProblem;
-        }
-    }
-    project->status = *it;
-    if (*it == models::ProjectStatus::Published && !project->upload_date) {
-        project->upload_date = today_utc();
-    }
-    if (auto saved = save_project(paths, *project); !saved) {
-        print_error(saved.error());
+    if (auto changed = change_project_status(paths, project_id, *parsed); !changed) {
+        print_error(changed.error());
         return kExitProblem;
     }
     std::cout << "✔ Status proyek " << project_id << " sekarang: " << status << "\n";
-    if (*it == models::ProjectStatus::Published) {
+    if (*parsed == models::ProjectStatus::Published) {
         std::cout << "Setelah video aman di YouTube, file sementara bisa dibersihkan: travelcut clean " << project_id
                   << "\n";
     }

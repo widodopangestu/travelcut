@@ -54,6 +54,14 @@ RedactionRules RedactionRules::for_paths(const Paths& paths, const fs::path& hom
         rules.replacements.emplace_back(home.string(), "~");
     }
     add_family_names(paths, rules);
+    // The LAN token of travelcut-server must never leave the computer.
+    if (auto token = read_text_file(paths.server_dir() / "token")) {
+        std::string t = *token;
+        std::erase_if(t, [](char c) { return c == '\n' || c == '\r' || c == ' '; });
+        if (!t.empty()) {
+            rules.replacements.emplace_back(t, "<TOKEN>");
+        }
+    }
     return rules;
 }
 

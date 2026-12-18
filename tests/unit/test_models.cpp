@@ -206,16 +206,49 @@ KidsRating sample(KidsRating* /*tag*/) {
     return KidsRating{1, {{"Kakak", {5, 4, 5, 2}, "Ombaknya kayak ngajak main!"}}};
 }
 JobList sample(JobList* /*tag*/) {
-    Job j{"job-1",
-          "pantai-contoh-2026",
-          "ingest",
-          JobStatus::Running,
-          "2026-12-05T21:00:00Z",
-          "2026-12-05T21:00:01Z",
-          std::nullopt,
-          42.5,
-          "Membuat proxy 3/10"};
-    return JobList{1, {j}};
+    Job j;
+    j.id = "job-1";
+    j.project = "pantai-contoh-2026";
+    j.stage = "ingest";
+    j.status = JobStatus::Running;
+    j.created_at = "2026-12-05T21:00:00Z";
+    j.started_at = "2026-12-05T21:00:01Z";
+    j.percent = 42.5;
+    j.message = "Membuat proxy 3/10";
+    j.current_stage = "ingest";
+    j.format = "panduan_keluarga";
+    Job backup;
+    backup.id = "job-2";
+    backup.project = "pantai-contoh-2026";
+    backup.stage = "backup";
+    backup.status = JobStatus::Failed;
+    backup.created_at = "2026-12-05T21:10:00Z";
+    backup.target = "/media/disk/cadangan";
+    backup.verify = true;
+    backup.error_detail = "disk penuh";
+    return JobList{1, {j, backup}};
+}
+FeedbackList sample(FeedbackList* /*tag*/) {
+    return FeedbackList{1,
+                        {{"fb-1", "judul", FeedbackRating::Dislike, "Terlalu panjang", "2026-12-05T21:00:00Z",
+                          "panduan_keluarga", "3", "qwen2.5:14b"}}};
+}
+FewShotSet sample(FewShotSet* /*tag*/) {
+    return FewShotSet{1,
+                      "youtube_metadata",
+                      {{"ex-1", "2026-12-05T21:00:00Z", "pantai-contoh-2026", "Judul favorit",
+                        json{{"titles", json::array({"Pantai Contoh"})}}}}};
+}
+EvalHistory sample(EvalHistory* /*tag*/) {
+    return EvalHistory{1,
+                       {{"run-1",
+                         "2026-12-05T21:00:00Z",
+                         "story_plan",
+                         3,
+                         "ollama",
+                         "qwen2.5:14b",
+                         87.5,
+                         {{"json_valid", 100.0}, {"durasi", 75.0}}}}};
 }
 
 template <class T>
@@ -232,7 +265,7 @@ const tc::SchemaRegistry& schemas() {
 TEMPLATE_TEST_CASE("model round-trips through JSON and matches its schema", "[models]", Project, Brief, ShotList,
                    ClipList, Transcript, SceneList, GapReport, EditPlan, MusicPlan, MusicLibrary, MusicHistory,
                    RenderInfo, ThumbnailSet, YoutubeMetadata, QualityReport, BackupStatus, WorkLog, Costs, KidsRating,
-                   JobList) {
+                   JobList, FeedbackList, FewShotSet, EvalHistory) {
     const TestType original = sample_of<TestType>();
     const json first = original;
     const auto kind = DocumentTraits<TestType>::kind;
@@ -254,7 +287,7 @@ TEMPLATE_TEST_CASE("model round-trips through JSON and matches its schema", "[mo
 TEMPLATE_TEST_CASE("schema rejects documents without schema_version or with unknown keys", "[models]", Project, Brief,
                    ShotList, ClipList, Transcript, SceneList, GapReport, EditPlan, MusicPlan, MusicLibrary,
                    MusicHistory, RenderInfo, ThumbnailSet, YoutubeMetadata, QualityReport, BackupStatus, WorkLog, Costs,
-                   KidsRating, JobList) {
+                   KidsRating, JobList, FeedbackList, FewShotSet, EvalHistory) {
     const auto kind = DocumentTraits<TestType>::kind;
     json doc = sample_of<TestType>();
 

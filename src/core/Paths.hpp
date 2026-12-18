@@ -53,6 +53,14 @@ public:
     [[nodiscard]] std::filesystem::path work_dir() const { return root_ / "work"; }
     // Archived projects (travelcut archive): <DATA>/archive/<project>/
     [[nodiscard]] std::filesystem::path archive_dir() const { return root_ / "archive"; }
+    // Projects deleted from the GUI, restorable: <DATA>/trash/<project>--<time>/
+    [[nodiscard]] std::filesystem::path trash_dir() const { return root_ / "trash"; }
+    // Server state: token, TLS certificates (Fase 7A).
+    [[nodiscard]] std::filesystem::path server_dir() const { return root_ / "server"; }
+    // Shared by every TravelCut process so GPU work never overlaps.
+    [[nodiscard]] std::filesystem::path gpu_lock_file() const { return root_ / "gpu.lock"; }
+    [[nodiscard]] std::filesystem::path fewshot_dir() const { return data_dir() / "fewshot"; }
+    [[nodiscard]] std::filesystem::path eval_history_file() const { return data_dir() / "eval_history.json"; }
 
     // Callers must validate `project` with validate_project_id() first.
     [[nodiscard]] std::filesystem::path project_dir(std::string_view project) const;

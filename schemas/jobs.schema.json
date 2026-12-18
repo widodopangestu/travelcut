@@ -49,6 +49,28 @@
           },
           "message": {
             "type": "string"
+          },
+          "current_stage": {
+            "type": "string"
+          },
+          "rerun": {
+            "type": "boolean"
+          },
+          "preview": {
+            "type": "boolean"
+          },
+          "format": {
+            "$ref": "common.schema.json#/definitions/id"
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1
+          },
+          "verify": {
+            "type": "boolean"
+          },
+          "error_detail": {
+            "type": "string"
           }
         },
         "additionalProperties": false,
