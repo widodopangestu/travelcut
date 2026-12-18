@@ -2,8 +2,10 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <optional>
 #include <random>
@@ -60,9 +62,37 @@ public:
     // Optional per-first-argument override, e.g. {"ffmpeg -encoders", ...}.
     std::map<std::string, ProcessResult> by_command;
     std::vector<std::vector<std::string>> calls;
+    // Optional handler tried first; return std::nullopt to fall through to the tables.
+    std::function<std::optional<Result<ProcessResult>>(const std::vector<std::string>&)> handler;
 
-    Result<ProcessResult> run(const std::vector<std::string>& argv, const ProcessOptions& /*options*/) override {
+    Result<ProcessResult> run(const std::vector<std::string>& argv, const ProcessOptions& options) override {
         calls.push_back(argv);
+        if (options.stop.stop_requested()) {
+            return make_error(ErrorCode::Cancelled, "cancelled", argv.front());
+        }
+        auto result = lookup(argv);
+        if (result && options.on_stdout_line) {
+            std::size_t start = 0;
+            const std::string& out = result->out;
+            while (start < out.size()) {
+                auto nl = out.find('\n', start);
+                if (nl == std::string::npos) {
+                    nl = out.size();
+                }
+                options.on_stdout_line(std::string_view(out).substr(start, nl - start));
+                start = nl + 1;
+            }
+        }
+        return result;
+    }
+
+private:
+    Result<ProcessResult> lookup(const std::vector<std::string>& argv) {
+        if (handler) {
+            if (auto handled = handler(argv)) {
+                return *handled;
+            }
+        }
         std::string key = argv.front();
         for (std::size_t i = 1; i < argv.size(); ++i) {
             if (auto it = by_command.find(argv.front() + " " + argv[i]); it != by_command.end()) {
@@ -98,6 +128,28 @@ public:
         return disk;
     }
 };
+
+// Compares an argument list with tests/golden/<name>.args (one argument per line).
+// Run the tests with TC_UPDATE_GOLDEN=1 to (re)write the golden file after an intended change.
+inline std::string golden_mismatch(const std::string& name, const std::vector<std::string>& args) {
+    std::string actual;
+    for (const auto& a : args) {
+        actual += a + "\n";
+    }
+    const std::filesystem::path file = std::filesystem::path(TC_GOLDEN_DIR) / (name + ".args");
+    if (const char* update = std::getenv("TC_UPDATE_GOLDEN"); update != nullptr && std::string(update) == "1") {
+        write_file(file, actual);
+        return {};
+    }
+    if (!std::filesystem::exists(file)) {
+        return "golden file " + file.string() + " belum ada; jalankan test dengan TC_UPDATE_GOLDEN=1";
+    }
+    const std::string expected = read_file(file);
+    if (expected == actual) {
+        return {};
+    }
+    return "berbeda dari " + file.string() + "\n--- diharapkan\n" + expected + "--- hasil\n" + actual;
+}
 
 inline constexpr std::uint64_t kGiB = 1024ULL * 1024ULL * 1024ULL;
 

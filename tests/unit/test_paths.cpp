@@ -45,8 +45,8 @@ TEST_CASE("missing environment gives an actionable error", "[paths]") {
 
 TEST_CASE("data folder resolution order", "[paths]") {
     const auto env = env_of({{"HOME", "/home/a"}, {"TRAVELCUT_DATA_DIR", "/env/data"}});
-    CHECK(*resolve_data_dir(fs::path("/cli/data"), Platform::Linux, env) == fs::path("/cli/data"));
-    CHECK(*resolve_data_dir(std::nullopt, Platform::Linux, env) == fs::path("/env/data"));
+    CHECK(*resolve_data_dir(fs::path("/cli/data"), Platform::Linux, env) == fs::absolute("/cli/data"));
+    CHECK(*resolve_data_dir(std::nullopt, Platform::Linux, env) == fs::absolute("/env/data"));
     CHECK(*resolve_data_dir(fs::path(), Platform::Linux, env_of({{"HOME", "/h"}})) ==
           fs::path("/h/.local/share/travelcut"));
     CHECK(resolve_data_dir(fs::path("relatif"), Platform::Linux, env)->is_absolute());

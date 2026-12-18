@@ -159,11 +159,15 @@ struct GpsPoint {
 };
 TC_DEFINE_JSON(GpsPoint, lat, lon)
 
+enum class TimeSource { Metadata, FileTime };
+NLOHMANN_JSON_SERIALIZE_ENUM(TimeSource, {{TimeSource::Metadata, "metadata"}, {TimeSource::FileTime, "waktu_file"}})
+
 struct Clip {
     std::string id;
     std::string source_path;  // original file in the read-only input folder
     std::string device;
-    std::optional<std::string> recorded_at;            // from metadata
+    std::optional<std::string> recorded_at;  // from metadata (or the file time, see time_source)
+    TimeSource time_source{TimeSource::Metadata};
     std::optional<std::string> recorded_at_corrected;  // after camera clock offset
     double duration_s{0.0};
     int width{0};
@@ -173,17 +177,24 @@ struct Clip {
     bool has_audio{false};
     std::string video_codec;
     std::optional<GpsPoint> gps;
-    std::optional<std::string> proxy_path;
+    std::optional<std::string> proxy_path;  // relative to work/<project>/
     std::uint64_t size_bytes{0};
 };
-TC_DEFINE_JSON(Clip, id, source_path, device, recorded_at, recorded_at_corrected, duration_s, width, height, fps,
-               rotation, has_audio, video_codec, gps, proxy_path, size_bytes)
+TC_DEFINE_JSON(Clip, id, source_path, device, recorded_at, time_source, recorded_at_corrected, duration_s, width,
+               height, fps, rotation, has_audio, video_codec, gps, proxy_path, size_bytes)
+
+struct SkippedFile {
+    std::string source_path;
+    std::string reason;  // Indonesian, shown to the user
+};
+TC_DEFINE_JSON(SkippedFile, source_path, reason)
 
 struct ClipList {
     int schema_version{1};
-    std::vector<Clip> clips;
+    std::vector<Clip> clips;  // chronological, after camera clock offsets
+    std::vector<SkippedFile> skipped;
 };
-TC_DEFINE_JSON(ClipList, schema_version, clips)
+TC_DEFINE_JSON(ClipList, schema_version, clips, skipped)
 
 // ---------------------------------------------------------------- transcript.json
 

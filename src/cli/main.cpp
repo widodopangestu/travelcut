@@ -20,6 +20,7 @@
 #endif
 
 #include "cli/CliText.hpp"
+#include "cli/Commands.hpp"
 #include "core/Config.hpp"
 #include "core/Diagnose.hpp"
 #include "core/Doctor.hpp"
@@ -129,6 +130,52 @@ int main(int argc, char** argv) {
     diagnose->add_option("-o,--out", diagnose_out, "File .zip tujuan, misalnya ~/diagnosis-travelcut.zip")->required();
     tc::cli::localize(*diagnose);
 
+    tc::cli::NewArgs new_args;
+    auto* new_cmd = app.add_subcommand("new",
+                                       "Buat proyek baru dari folder footage satu trip. Folder footage hanya "
+                                       "dibaca dan tidak pernah diubah");
+    new_cmd->group("PERINTAH");
+    new_cmd->add_option("project", new_args.project, "ID proyek: huruf kecil, angka, - atau _, misalnya pantai-2026-07")
+        ->required();
+    new_cmd->add_option("-i,--input", new_args.inputs, "Folder footage (boleh lebih dari satu)")->required();
+    new_cmd->add_option("--nama", new_args.name, "Nama proyek yang mudah dibaca, misalnya \"Pantai Juli 2026\"");
+    new_cmd->add_option("--format", new_args.format, "Format video utama")->capture_default_str();
+    new_cmd->add_option("--tema", new_args.theme, "Tema trip: pantai, pegunungan, atau lainnya")->capture_default_str();
+    new_cmd->add_flag("--santai", new_args.casual, "Trip santai (tanpa syuting penuh)");
+    tc::cli::localize(*new_cmd);
+
+    tc::cli::RunArgs run_args;
+    std::string stage_list;
+    for (const auto& s : tc::cli::pipeline_stage_names()) {
+        stage_list += (stage_list.empty() ? "" : ", ") + s;
+    }
+    auto* run_cmd = app.add_subcommand(
+        "run",
+        "Jalankan pipeline proyek. Tahap yang sudah selesai dilewati; tekan Ctrl+C untuk berhenti dengan aman "
+        "lalu lanjutkan nanti. Tahap saat ini: " +
+            stage_list);
+    run_cmd->group("PERINTAH");
+    run_cmd->add_option("project", run_args.project, "ID proyek")->required();
+    run_cmd->add_option("--from", run_args.from, "Ulangi mulai dari tahap ini walaupun sudah selesai");
+    run_cmd->add_option("--to", run_args.to, "Berhenti setelah tahap ini");
+    tc::cli::localize(*run_cmd);
+
+    tc::cli::ClockArgs clock_args;
+    auto* clock_cmd = app.add_subcommand(
+        "clock", "Lihat dan atur selisih jam tiap kamera agar urutan klip dari beberapa perangkat benar");
+    clock_cmd->group("PERINTAH");
+    clock_cmd->add_option("project", clock_args.project, "ID proyek")->required();
+    clock_cmd->add_option(
+        "--set", clock_args.set,
+        "Atur selisih jam satu perangkat: \"<perangkat>=<selisih>\", misalnya \"GoPro HERO9=+1:00:00\" "
+        "(jam GoPro 1 jam terlambat) atau \"GoPro HERO9=-90\" (detik)");
+    clock_cmd
+        ->add_option("--match", clock_args.match,
+                     "Samakan satu momen yang terekam dua kamera: <klip acuan>@<detik> <klip lain>@<detik>. "
+                     "Selisih jam perangkat klip kedua dihitung otomatis")
+        ->expected(2);
+    tc::cli::localize(*clock_cmd);
+
     try {
         app.parse(argc, argv);
     } catch (const CLI::CallForHelp&) {
@@ -168,6 +215,16 @@ int main(int argc, char** argv) {
             std::cout << report.to_text(TC_ISATTY(TC_STDOUT_FD) != 0);
         }
         return report.has_failures() ? kExitProblem : kExitOk;
+    }
+
+    if (new_cmd->parsed()) {
+        return tc::cli::cmd_new(*paths, new_args);
+    }
+    if (run_cmd->parsed()) {
+        return tc::cli::cmd_run(*paths, *config, run_args, verbose);
+    }
+    if (clock_cmd->parsed()) {
+        return tc::cli::cmd_clock(*paths, clock_args);
     }
 
     if (diagnose->parsed()) {

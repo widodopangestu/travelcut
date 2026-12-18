@@ -1,0 +1,4 @@
+{
+  "streams": [{"index": 0, "codec_name": "aac", "codec_type": "audio"}],
+  "format": {"duration": "30.000000"}
+}

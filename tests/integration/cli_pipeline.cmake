@@ -1,0 +1,74 @@
+# End-to-end CLI: travelcut new -> run --to ingest -> clock, on synthetic footage.
+# Run with -DTRAVELCUT=<travelcut> -DWORK=<scratch folder>.
+
+function(run_ok)
+  execute_process(COMMAND ${ARGN} OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
+  if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "Perintah gagal (${rc}): ${ARGN}\n${out}\n${err}")
+  endif()
+  set(out "${out}${err}" PARENT_SCOPE)
+endfunction()
+
+function(expect_contains output needle what)
+  string(FIND "${output}" "${needle}" pos)
+  if(pos EQUAL -1)
+    message(FATAL_ERROR "${what}: \"${needle}\" tidak ditemukan dalam:\n${output}")
+  endif()
+endfunction()
+
+file(REMOVE_RECURSE "${WORK}")
+file(MAKE_DIRECTORY "${WORK}/footage")
+set(data "${WORK}/data")
+run_ok(ffmpeg -hide_banner -nostdin -y -loglevel error -f lavfi -i testsrc=size=320x240:rate=25
+       -f lavfi -i sine=frequency=440 -t 1 -c:v libx264 -pix_fmt yuv420p -c:a aac
+       -movflags use_metadata_tags -metadata creation_time=2026-07-01T02:00:00Z -metadata make=Contoh -metadata model=Ponsel
+       "${WORK}/footage/IMG_0001.MP4")
+run_ok(ffmpeg -hide_banner -nostdin -y -loglevel error -f lavfi -i testsrc2=size=320x240:rate=25 -t 1
+       -c:v libx264 -pix_fmt yuv420p -movflags use_metadata_tags -metadata creation_time=2026-07-01T02:30:00Z
+       -metadata make=ContohCam -metadata "model=ContohCam X9" "${WORK}/footage/GX010001.MP4")
+
+run_ok("${TRAVELCUT}" --data-dir "${data}" new uji-cli --input "${WORK}/footage" --tema pantai --nama "Uji CLI")
+expect_contains("${out}" "Langkah berikutnya: travelcut run uji-cli" "new")
+
+execute_process(COMMAND "${TRAVELCUT}" --data-dir "${data}" new uji-cli --input "${WORK}/footage"
+                ERROR_VARIABLE err RESULT_VARIABLE rc)
+if(rc EQUAL 0)
+  message(FATAL_ERROR "proyek ganda seharusnya ditolak")
+endif()
+expect_contains("${err}" "sudah ada" "new ganda")
+
+execute_process(COMMAND "${TRAVELCUT}" --data-dir "${data}" new tema-salah --input "${WORK}/footage" --tema hutan
+                ERROR_VARIABLE err RESULT_VARIABLE rc)
+expect_contains("${err}" "pantai, pegunungan, atau lainnya" "tema salah")
+
+run_ok("${TRAVELCUT}" --data-dir "${data}" run uji-cli --to ingest)
+expect_contains("${out}" "✔ ingest" "run")
+if(NOT EXISTS "${data}/work/uji-cli/clips.json")
+  message(FATAL_ERROR "clips.json tidak dibuat")
+endif()
+
+run_ok("${TRAVELCUT}" --data-dir "${data}" run uji-cli --to ingest)
+expect_contains("${out}" "ingest: sudah selesai sebelumnya, dilewati" "run ulang")
+
+execute_process(COMMAND "${TRAVELCUT}" --data-dir "${data}" run uji-cli --to analisis
+                ERROR_VARIABLE err RESULT_VARIABLE rc)
+expect_contains("${err}" "tidak dikenal" "tahap salah")
+
+# The action cam clock runs 40 minutes fast: after -0:40 its clip comes before the phone clip.
+run_ok("${TRAVELCUT}" --data-dir "${data}" clock uji-cli)
+expect_contains("${out}" "ContohCam X9: 1 klip" "clock")
+run_ok("${TRAVELCUT}" --data-dir "${data}" clock uji-cli --set "ContohCam X9=-0:40")
+expect_contains("${out}" "-0:40:00" "clock --set")
+file(READ "${data}/work/uji-cli/clips.json" clips)
+string(FIND "${clips}" "gx010001" pos_gopro)
+string(FIND "${clips}" "img-0001" pos_phone)
+if(pos_gopro GREATER pos_phone)
+  message(FATAL_ERROR "urutan klip tidak dihitung ulang setelah --set:\n${clips}")
+endif()
+
+execute_process(COMMAND "${TRAVELCUT}" --data-dir "${data}" clock uji-cli --set "tanpa-sama-dengan"
+                ERROR_VARIABLE err RESULT_VARIABLE rc)
+expect_contains("${err}" "<perangkat>=<selisih>" "clock --set salah")
+
+execute_process(COMMAND "${TRAVELCUT}" --data-dir "${data}" run belum-ada ERROR_VARIABLE err RESULT_VARIABLE rc)
+expect_contains("${err}" "travelcut new belum-ada" "run proyek tidak ada")

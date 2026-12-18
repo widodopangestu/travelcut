@@ -2,8 +2,11 @@
 
 #include <chrono>
 #include <filesystem>
+#include <functional>
 #include <optional>
+#include <stop_token>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/Error.hpp"
@@ -19,6 +22,17 @@ struct ProcessResult {
 struct ProcessOptions {
     std::chrono::milliseconds timeout{std::chrono::seconds(30)};
     std::optional<std::filesystem::path> working_dir;
+    // Called for every complete stdout line (without the line ending) while the program runs,
+    // e.g. to follow ffmpeg -progress pipe:1. stdout is still collected in ProcessResult::out.
+    std::function<void(std::string_view)> on_stdout_line;
+    // When stop is requested the program is terminated and ErrorCode::Cancelled returned.
+    std::stop_token stop;
+
+    static ProcessOptions with_timeout(std::chrono::milliseconds limit) {
+        ProcessOptions options;
+        options.timeout = limit;
+        return options;
+    }
 };
 
 // Runs an external program. Arguments are always a vector, never a shell string.

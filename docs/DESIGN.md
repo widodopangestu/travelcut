@@ -231,6 +231,7 @@ Langkah opsional **evaluasi footage** berjalan setelah analyze: mencocokkan scen
 travelcut doctor                                               # Fase 1
 travelcut new <project> --input <folder> [--format panduan_keluarga] [--tema pantai]
 travelcut run <project> [--from <tahap>] [--to <tahap>]
+travelcut clock <project> [--set <perangkat>=<selisih>] [--match <klip>@<detik> <klip>@<detik>]  # Fase 2
 travelcut diagnose [<project>] --out <file.zip>                # paket diagnosis, Fase 1
 travelcut plan-edit <project>                                  # Fase 4
 travelcut render <project> [--preview] [--format shorts]       # Fase 5
@@ -1175,3 +1176,17 @@ Bagian ini diisi oleh Claude Code selama pengembangan: keputusan yang menyimpang
 9. **`travelcut diagnose [<project>]`**: proyek opsional. Zip ditulis dengan penulis ZIP sederhana (tanpa kompresi) di `core/Zip`, jadi tidak perlu library kompresi. Isi disensor dengan `RedactionRules` (path rumah, folder data, nama keluarga dari `data/glossary.yaml` kunci `family: [{name, role}]`, e-mail).
 10. **Deteksi GPU di `doctor`:** pengecekan GPU memakai `nvidia-smi` lalu `vulkaninfo`; GPU Direct3D12 di WSL (dzn) dilaporkan kuning "eksperimental". Tanpa GPU dan tanpa NVENC hasilnya kuning, bukan merah, karena program tetap jalan di CPU.
 11. **`StageRunner`**: tahap yang sudah selesai dilewati, kecuali tahap mulai dari `--from` yang selalu dijalankan ulang; durasi dan status (`berhasil`/`gagal`/`dibatalkan`) dicatat di `worklog.json`.
+
+**2026-12-18 – Fase 2 (ingest & transkripsi).**
+
+1. **whisper.cpp lewat port vcpkg `whisper-cpp`**, bukan submodule/FetchContent: versinya terkunci oleh baseline vcpkg, ikut binary cache CI, dan backend dipilih dengan fitur manifest (`vulkan` untuk rilis utama, `cuda` untuk varian `-cuda`; tanpa fitur = CPU). Build pengembangan dan CI memakai CPU.
+2. **VAD berbasis energi** (`core/Speech`) sebagai pengganti model VAD Silero bawaan whisper.cpp, supaya tidak perlu mengunduh model tambahan dan bisa diuji dengan audio sintetis. Ambang = lantai noise klip + 10 dB, dibatasi −50…−35 dBFS sehingga klip yang berisi suara dari awal sampai akhir tidak terlewat. Hanya bagian bersuara yang dikirim ke whisper; waktu hasil digeser kembali ke waktu klip.
+3. **Audio untuk whisper** diambil ffmpeg sebagai float 32-bit mentah 16 kHz mono ke `work/<proyek>/tmp/`, lalu langsung dihapus setelah klip ditranskripsi.
+4. **ID klip** = nama file yang diringkas + hash 8 digit dari path sumber (`img-0001-9e145f33`), stabil walaupun urutan klip berubah karena koreksi jam kamera, sehingga transkrip dan rencana edit tetap menunjuk klip yang sama.
+5. **Waktu rekam**: `com.apple.quicktime.creationdate` (dengan zona waktu kamera) diutamakan, lalu `creation_time`; disimpan dalam UTC. Tahun sebelum 1980 dianggap jam kamera belum diatur. Tanpa metadata waktu (sering pada `.MTS`), dipakai tanggal file dan ditandai `time_source: waktu_file`. Kolom baru di `clips.json`: `time_source` dan `skipped` (file yang dilewati beserta alasannya); keduanya tambahan opsional, jadi `schema_version` tetap 1.
+6. **Selisih jam kamera** disimpan per perangkat di `project.json` (`camera_offsets_s`, kunci = merek + model dari metadata, atau "Kamera tanpa nama (.EXT)"). `travelcut clock` mengubahnya dan langsung mengurutkan ulang `clips.json` tanpa membaca ulang footage. `--match` menghitung selisih dari satu momen yang terekam dua kamera.
+7. **Lebar/tinggi klip** di `clips.json` adalah ukuran tampil (setelah rotasi), karena itu yang dipakai untuk orientasi dan render; nilai rotasi asli tetap disimpan.
+8. **`data/glossary.yaml`** punya JSON schema (`schemas/glossary.schema.json`) dan template kosong di `defaults/data/`. Koreksi otomatis: huruf besar/kecil, kata terpisah/tergabung, salah ketik kecil hanya untuk nama ≥ 6 huruf dengan jumlah kata yang sama (supaya kata biasa seperti "bagus" tidak berubah menjadi nama), dan `corrections` eksplisit.
+9. **Subtitle per klip** di `work/<proyek>/subtitles/<klip>.srt` (maks. baris dan huruf dari `style.yaml`, maks. 6 detik per tampilan, min. 0,8 detik tanpa menimpa subtitle berikutnya). Subtitle untuk video hasil render dibuat ulang dari transkrip di Fase 5.
+10. **Kriteria "samples/ menghasilkan SRT yang terbaca benar"** butuh footage nyata berbahasa Indonesia; test otomatis memakai video sintetis dan mesin suara palsu, ditambah test `slow` yang memuat model whisper sungguhan.
+

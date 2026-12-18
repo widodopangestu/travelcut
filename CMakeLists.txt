@@ -25,6 +25,7 @@ find_package(nlohmann_json_schema_validator CONFIG REQUIRED)
 find_package(reproc++ CONFIG REQUIRED)
 find_package(spdlog CONFIG REQUIRED)
 find_package(tl-expected CONFIG REQUIRED)
+find_package(whisper CONFIG REQUIRED)
 find_package(yaml-cpp CONFIG REQUIRED)
 
 add_subdirectory(src)

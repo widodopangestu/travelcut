@@ -1,0 +1,21 @@
+{
+  "streams": [
+    {"index": 0, "codec_name": "hevc", "codec_type": "video", "width": 1920, "height": 1080,
+     "r_frame_rate": "30/1", "avg_frame_rate": "30000/1001", "duration": "12.345000",
+     "disposition": {"attached_pic": 0},
+     "side_data_list": [{"side_data_type": "Display Matrix", "rotation": -90}],
+     "tags": {"creation_time": "2026-07-01T02:15:22.000000Z"}},
+    {"index": 1, "codec_name": "aac", "codec_type": "audio", "sample_rate": "44100", "channels": 2},
+    {"index": 2, "codec_name": "none", "codec_type": "data"}
+  ],
+  "format": {
+    "filename": "/footage/IMG_0001.MOV", "format_name": "mov,mp4,m4a,3gp,3g2,mj2", "duration": "12.345000",
+    "tags": {
+      "creation_time": "2026-07-01T02:15:22.000000Z",
+      "com.apple.quicktime.creationdate": "2026-07-01T09:15:22+0700",
+      "com.apple.quicktime.make": "Apple",
+      "com.apple.quicktime.model": "iPhone 13",
+      "com.apple.quicktime.location.ISO6709": "-08.0234+110.3456+005.000/"
+    }
+  }
+}
