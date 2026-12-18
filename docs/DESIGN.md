@@ -1,0 +1,1159 @@
+# Rancangan TravelCut: editor video otomatis untuk channel YouTube liburan keluarga
+
+Dec 18, 2026 · @Widodo Pangestu
+
+## Ringkasan
+
+TravelCut adalah aplikasi C++ lokal dengan antarmuka web. Masukannya footage mentah liburan keluarga, keluarannya video YouTube siap upload: video, Shorts, subtitle, thumbnail, dan metadata. Semua AI berjalan di komputer sendiri lewat Ollama dan whisper.cpp, tanpa API berbayar.
+
+**Tujuan channel tahap awal:** liburan keluarga ke alam pegunungan dan pantai dekat rumah, trip setiap akhir pekan, upload 1 video panjang per 1–2 minggu ditambah 2–3 Shorts per minggu.
+
+**Target program:** beban kerja manual per video turun ke 2–4 jam, dari footage masuk sampai siap upload.
+
+**Prinsip rancangan:**
+
+- Lokal dan privat: footage keluarga tidak pernah keluar dari komputer.
+- Manusia tetap memutuskan: AI menyusun rencana edit, Anda meninjau dan mengoreksinya sebelum render.
+- Bertahap dan bisa dilanjutkan: tiap tahap pipeline menyimpan hasil ke disk, jadi bisa diulang atau dilanjutkan tanpa mengulang dari awal.
+- Semua bisa diatur tanpa compile ulang: prompt LLM, template shot, format video, dan gaya channel disimpan sebagai file teks/YAML.
+- Liburan tetap nomor satu: fitur kalender dan shot list dibuat untuk mengurangi beban, bukan menambah tekanan.
+
+## Ukuran keberhasilan
+
+Program dinilai dari dua hal: seberapa ringan kerja Anda, dan seberapa baik video yang dihasilkan. Angka di bawah adalah target awal; setelah 5 video pertama, ganti dengan angka nyata Anda.
+
+| Ukuran | Target awal | Diukur dari |
+| --- | --- | --- |
+| Jam kerja manual per video panjang | ≤ 4 jam | Pencatatan waktu kerja otomatis (Fase 10) |
+| Rencana edit AI yang dipakai tanpa diubah | ≥ 60% segmen | Selisih edit\_plan awal dan final |
+| Video lolos pemeriksa kualitas tanpa perbaikan | ≥ 80% | Laporan pemeriksa kualitas (Fase 6B) |
+| Shot wajib terpenuhi per trip | ≥ 85% | Laporan kekurangan footage |
+| Jadwal upload terpenuhi | Semua jadwal dalam 3 bulan | Kalender konten |
+| Penonton yang bertahan di 30 detik pertama | Naik dari video ke video | Impor CSV YouTube Studio (Fase 14) |
+| Rasio klik thumbnail (CTR) | Naik dari video ke video | Impor CSV YouTube Studio |
+| Keluarga masih menikmati | “Ya” di setiap evaluasi 3 bulanan | Catatan evaluasi keluarga |
+
+Ukuran channel sengaja dinilai dari **tren**, bukan angka mutlak, karena angka yang wajar berbeda untuk tiap niche dan ukuran channel.
+
+## Arsitektur dan stack teknologi
+
+Program terdiri dari tiga lapisan: library inti C++ (`travelcut_core`), dua program yang memakainya (CLI dan server web), dan frontend React yang dibuka di browser. Pekerjaan berat dijalankan oleh FFmpeg, whisper.cpp, Ollama, dan ImageMagick. Kode C++ hanya mengatur alurnya.
+
+*Diagram: Semua proses berjalan di komputer sendiri; C++ hanya mengatur alurnya (arsitektur TravelCut · 4 lapisan)*
+
+Browser dan HP hanya bicara dengan server; CLI dan server memakai library inti yang sama, dan library inti memanggil lima alat yang melakukan pekerjaan berat.
+
+| Kebutuhan | Pilihan | Catatan |
+| --- | --- | --- |
+| Bahasa & build | C++20, CMake ≥ 3.24, vcpkg (manifest mode) | Kembangkan dulu di Linux/WSL2, port ke Windows belakangan |
+| Transkripsi | whisper.cpp sebagai library | Model `ggml-large-v3-turbo` (GPU) atau `medium` (CPU), bahasa `id`; backend Vulkan (utama) atau CUDA (varian `-cuda`) |
+| LLM teks | Ollama REST API, `qwen2.5:7b` | Naikkan ke `qwen2.5:14b` untuk tahap plan jika JSON sering kacau |
+| LLM vision | Ollama, `qwen2.5vl:7b` (alternatif `gemma3`, `llava`) | Gambar dikirim base64, diperkecil ke 768 px |
+| HTTP ke Ollama | cpr | Structured output lewat field `format` (JSON schema) |
+| Video & audio | FFmpeg/ffprobe sebagai proses eksternal lewat reproc | Argumen berupa vector, bukan string shell |
+| Analisis gambar | OpenCV | Deteksi scene, blur, goyang, eksposur, crop 9:16, resize keyframe, ukur kontras thumbnail |
+| Grafis | ImageMagick 7 (`magick`) sebagai proses eksternal lewat reproc | Thumbnail, teks lokasi, kartu biaya; argumen diuji dengan golden file seperti FFmpeg |
+| Data & config | nlohmann-json, json-schema-validator, yaml-cpp |  |
+| CLI & log | CLI11, spdlog |  |
+| Server web | Drogon | REST, WebSocket, file statis, HTTP Range |
+| Frontend | React + Vite + TypeScript + Tailwind + TanStack Query | PWA untuk mode offline di HP |
+| Komponen UI | wavesurfer.js, dnd-kit, Leaflet, Dexie | Waveform, drag-and-drop timeline, peta, penyimpanan offline |
+| Test | Catch2 (C++), Vitest (frontend) |  |
+
+**Perangkat yang disarankan:** GPU dengan VRAM ≥ 8 GB (NVIDIA disarankan karena render memakai NVENC; GPU AMD/Intel tetap bisa dipakai whisper.cpp lewat Vulkan, render memakai libx264), RAM 16–32 GB, SSD dengan ruang kosong ≥ 200 GB untuk footage dan file kerja. Tanpa GPU program tetap jalan, hanya jauh lebih lambat.
+
+**Catatan VRAM:** `qwen2.5:14b` (q4) butuh sekitar 9–10 GB, jadi tidak muat penuh di GPU 8 GB dan sebagian berjalan di CPU (lambat). Dengan VRAM 8 GB, `doctor` menyarankan fallback `qwen2.5:7b`; model 14B nyaman dipakai mulai VRAM 12 GB.
+
+## Pembagian LLM: lokal dan Claude
+
+Tugas yang banyak dan berulang memakai Ollama di komputer sendiri. Hanya 5–8 tugas per video yang menentukan kualitas cerita dan judul memakai Claude, dan Claude tidak pernah menerima gambar, video, atau suara, hanya ringkasan teks.
+
+| Tugas | Frekuensi per video | Dikerjakan oleh |
+| --- | --- | --- |
+| Transkripsi, cek kualitas klip | Semua klip | Lokal tanpa LLM (whisper.cpp, OpenCV, FFmpeg) |
+| Deskripsi keyframe (vision) | 100–400 gambar | Ollama |
+| Klasifikasi jenis shot, pencocokan ke shot list | Ratusan scene | Ollama |
+| Ringkasan per klip (tahap map) | Puluhan klip | Ollama |
+| Label mood lagu | Per lagu baru | Ollama |
+| Rencana edit (tahap reduce) | 1–3 | Claude |
+| Shot list dari brief trip | 1 | Claude |
+| Laporan kekurangan + saran untuk besok | 1 per malam | Claude |
+| Judul, deskripsi, tag, chapter | 1 | Claude |
+| Teks thumbnail | 1 | Claude |
+
+**Mode saat ini: tempel manual.** Untuk tugas Claude, program berhenti dengan status “menunggu jawaban” dan menampilkan paket prompt (instruksi, JSON schema, data ringkas). Anda menyalinnya ke chat Claude dengan langganan bulanan, lalu menempel jawabannya kembali. Program memvalidasi JSON dan melanjutkan pipeline. Tidak ada API key dan tidak ada tagihan tambahan.
+
+**Aturan untuk semua tugas Claude:**
+
+- Nama anggota keluarga diganti peran (“Kakak”, “Adik”) di paket prompt, lalu dikembalikan setelah jawaban diterima. Daftar nama dan perannya diambil dari `data/glossary.yaml` (ada sejak Fase 2), ditambah anggota di brief trip jika ada (Fase 8).
+- Data dikirim sebagai JSON ringkas, bukan transkrip mentah.
+- Jawaban yang tidak valid ditolak dengan pesan yang menjelaskan kesalahannya, supaya bisa ditempel ulang.
+- Jika Anda melewati sebuah tugas, program memakai Ollama (`qwen2.5:14b`) sebagai pengganti.
+
+```yaml
+llm:
+  premium_provider: manual        # manual | none  (nanti: claude_code | anthropic_api)
+  fallback: ollama:qwen2.5:14b
+  anonymize_names: true
+  routing:
+    vision_keyframe:  ollama:qwen2.5vl:7b
+    clip_summary:     ollama:qwen2.5:7b
+    shot_classify:    ollama:qwen2.5:7b
+    shot_match:       ollama:qwen2.5:7b
+    music_tagging:    ollama:qwen2.5:7b
+    story_plan:       premium
+    shot_plan:        premium
+    gap_report:       premium
+    youtube_metadata: premium
+    thumbnail_text:   premium
+```
+
+**Sebelum Fase 12:** tugas yang nanti bertanda `premium` (rencana edit, metadata, teks thumbnail) dikerjakan Ollama. Sejak Fase 3, semua tugas LLM sudah memanggil interface `ILlmProvider` (dengan `OllamaProvider` sebagai satu-satunya implementasi), sehingga Fase 12 cukup menambah `LlmRouter` dan `ManualProvider` tanpa mengubah tahap pipeline.
+
+**Rencana setelah channel menghasilkan:** tambahkan provider `anthropic_api` (Sonnet untuk rencana edit dan shot list, Haiku untuk metadata dan teks thumbnail) dengan saldo prabayar, isi ulang otomatis dimatikan, batas token per proyek dan per bulan, prompt caching, dan cache jawaban di disk. Karena routing sudah memakai kata `premium`, perpindahannya cukup dengan mengubah `premium_provider`.
+
+## Menjaga kualitas hasil AI
+
+Kualitas AI dijaga dengan data, bukan perasaan: setiap perubahan prompt atau model diuji pada kumpulan proyek contoh yang sama, dan setiap koreksi Anda dicatat sebagai umpan balik.
+
+- **Golden set:** 3–5 proyek contoh di `tests/golden_projects/` (satu pantai, satu pegunungan, satu trip pendek) berisi ringkasan klip dan jawaban yang dianggap bagus. Ukuran file kecil karena hanya berisi JSON, bukan video.
+- **Evaluasi otomatis:** perintah `travelcut eval` menjalankan semua prompt pada golden set dan menilai hasilnya dengan aturan yang bisa dihitung: JSON valid, struktur format terpenuhi, durasi sesuai target, shot wajib masuk, tidak ada fakta lokasi karangan, panjang judul sesuai. Skornya dibandingkan dengan versi sebelumnya.
+- **Versi prompt:** setiap file di `prompts/` punya nomor versi di bagian atasnya; hasil AI mencatat versi prompt dan model yang dipakai.
+- **Umpan balik di GUI:** tombol suka/tidak suka dan kolom catatan pada rencana edit, shot list, judul, dan thumbnail. Selisih antara rencana AI dan hasil akhir Anda dicatat otomatis.
+- **Contoh terbaik masuk prompt:** 2–3 hasil yang paling Anda sukai disimpan sebagai contoh di prompt berikutnya (few-shot), sehingga gaya AI makin mirip gaya channel Anda.
+- **Tinjauan bulanan:** halaman “Kualitas AI” menampilkan persentase segmen AI yang dipakai tanpa diubah, alasan koreksi yang paling sering, dan skor eval per versi prompt.
+
+Aturan untuk Claude Code: prompt hanya boleh diubah jika skor `travelcut eval` tidak turun. Aturan ini berlaku mulai Fase 15, saat `travelcut eval` tersedia; sebelumnya prompt boleh diubah bebas, tapi nomor versinya tetap dinaikkan di setiap perubahan.
+
+**Data untuk evaluasi dikumpulkan sejak awal:** rencana pertama dari AI disimpan sebagai `edit_plan.<format>.ai.json` sejak Fase 4, dan jam kerja manual dicatat dengan `travelcut worklog` sejak Fase 6. Dengan begitu, video-video pertama sudah punya angka nyata untuk tabel Ukuran keberhasilan, walaupun halaman Kualitas AI dan kalender baru dibuat belakangan.
+
+## Struktur repo dan model data
+
+Repo dipisah menjadi library inti dan program yang memakainya, supaya CLI dan server web berbagi kode yang sama.
+
+```
+travelcut/                    # repo GitHub (private) — TANPA data pribadi
+├── CLAUDE.md                 # instruksi tetap untuk Claude Code
+├── docs/DESIGN.md            # dokumen ini (ekspor Markdown)
+├── docs/openapi.yaml         # spesifikasi API server
+├── docs/panduan/*.md         # panduan pengguna, tampil di GUI
+├── .github/workflows/        # ci.yml (setiap push), release.yml (tag v*)
+├── .gitignore, LICENSE, CHANGELOG.md
+├── CMakeLists.txt, CMakePresets.json, vcpkg.json
+├── src/
+│   ├── core/                 # Config, Project, Models (+ to_json/from_json), Paths
+│   ├── stages/               # IStage + tahap pipeline
+│   ├── services/             # OllamaClient, WhisperEngine, FFmpegRunner,
+│   │                         # ImageRenderer, SceneDetector, FootageQuality, SunCalc
+│   ├── cli/main.cpp          # travelcut
+│   └── server/               # travelcut-server (Drogon), JobManager
+├── web/                      # frontend React (PWA)
+├── prompts/*.md              # semua prompt LLM, dibaca saat runtime
+├── defaults/                 # nilai bawaan yang aman untuk dipublikasikan,
+│   │                         # disalin 1:1 ke <DATA> saat pertama jalan
+│   ├── config.yaml, style.yaml
+│   └── data/
+│       ├── quality.yaml, safe_zones.yaml
+│       ├── shot_templates/*.yaml # pantai, pegunungan, kuliner, ...
+│       └── formats/*.yaml        # panduan_keluarga, shorts, ...
+├── packaging/                # AppImage, installer Windows, (opsional) macOS
+└── tests/                    # termasuk golden/, golden_projects/, dan
+                              # generator media sintetis (data fiktif)
+
+<DATA>/                       # folder data pengguna, di luar repo
+├── config.yaml, style.yaml   # salinan defaults/ yang sudah Anda ubah
+├── data/                     # quality.yaml, safe_zones.yaml, formats/, shot_templates/
+│                             # (dari defaults/data/), locations.json, glossary.yaml,
+│                             # shot_history.json, music_history.json,
+│                             # eval_history.json, llm_usage.json
+├── music/
+│   ├── inbox/                # lagu baru yang belum diproses (Fase 11)
+│   ├── library/              # lagu yang sudah diproses
+│   └── music_library.json
+├── brand/                    # logo, intro/outro, font
+├── models/                   # model whisper, model deteksi orang (Fase 9)
+└── work/<project>/           # hasil tiap tahap per proyek
+```
+
+Karena struktur `defaults/` sama dengan `<DATA>`, setiap path `data/...` di dokumen ini berlaku untuk keduanya: program membaca dari `<DATA>`, dan `defaults/` hanya sumber salinan awal. File di `defaults/` yang belum ada di `<DATA>` disalin otomatis saat update, tanpa menimpa file yang sudah Anda ubah.
+
+File hasil kerja per proyek di `work/<project>/`:
+
+| File | Dibuat oleh | Isi utama |
+| --- | --- | --- |
+| `project.json` | new | nama, folder input, format, tema, status (`rencana`, `direkam`, `diedit`, `siap_upload`, `terjadwal`, `tayang`; ada sejak Fase 1), tanggal trip & upload |
+| `brief.json` | Rencana Rekam | destinasi, hari, anggota keluarga, aktivitas, peralatan, catatan lokasi |
+| `shotlist.json` | ShotPlanner | item shot: hari, bagian cerita, kategori, prioritas, durasi minimal, tips, status, klip yang cocok |
+| `clips.json` | ingest | durasi, waktu rekam, GPS, resolusi, fps, rotasi, path proxy |
+| `transcript.json` + `*.srt` | transcribe | segmen dan kata dengan timestamp |
+| `scenes.json` | analyze | keyframe, deskripsi AI, kategori shot, skor, masalah kualitas |
+| `gap_report.json/.md` | evaluasi | shot terpenuhi, perlu diulang, belum ada, saran untuk besok |
+| `edit_plan.<format>.json` | plan, editor | segmen (klip, start, end, alasan), bagian cerita, judul bab, teks lokasi, mood musik, area blur (Fase 7C), segmen narasi (Fase 13) |
+| `edit_plan.<format>.ai.json` | plan | salinan rencana pertama dari AI, tidak pernah ditimpa (untuk ukuran “dipakai tanpa diubah”) |
+| `music.json` | music | lagu per bagian, volume, ducking |
+| `output/` | render, thumbnail | video final, preview, Shorts, 3 thumbnail |
+| `youtube.json/.txt` | metadata | 3 opsi judul, deskripsi, tag, chapter, kredit musik |
+| `quality_report.json` | check | temuan hijau/kuning/merah dengan detik/bagian bermasalah |
+| `backup.json` | backup | daftar salinan footage, checksum SHA-256, tanggal verifikasi |
+| `worklog.json` | worklog, server | durasi tiap tahap (mesin) dan jam kerja manual per langkah |
+| `costs.json` | Fase 9 | rincian biaya perjalanan untuk kartu rekap |
+| `kids_rating.json` | Fase 9 | Nilai dari Anak-Anak: skor per anak dan kutipan |
+| `narration/` | Fase 13 | rekaman narasi mentah dan hasil pengurangan noise |
+| `analytics/` | Fase 14 | CSV YouTube Studio yang diimpor dan hasil parsingnya |
+| `manual/<tugas>.prompt.md`, `.answer.json` | Fase 12 | paket prompt mode tempel manual dan jawaban yang ditempel |
+| `logs/` | semua | log per proyek |
+| `jobs.json` | server | status job yang sedang/selesai berjalan |
+
+Setiap file JSON di atas punya `schema_version` dan JSON schema di repo.
+
+**Folder data pengguna (`<DATA>`):** `~/.local/share/travelcut` di Linux, `%APPDATA%\TravelCut` di Windows, `~/Library/Application Support/TravelCut` di macOS, dan bisa dipindah ke disk lain lewat pengaturan. Setiap path `data/...`, `music/...`, `brand/...`, dan `work/...` di dokumen ini berada di dalam `<DATA>`, bukan di repo. Saat pertama dijalankan, program menyalin isi `defaults/` ke `<DATA>`; repo hanya berisi nilai bawaan, template, dan data contoh fiktif. File global di `<DATA>`: `music/music_library.json` (file, judul, artis, mood, bpm, durasi, sumber, lisensi, teks kredit), `data/music_history.json` (lagu yang dipakai per proyek), `data/shot_history.json`, `data/locations.json`, dan `data/glossary.yaml` (nama tempat, anggota keluarga beserta perannya untuk anonimisasi, istilah lokal).
+
+## Pipeline 8 tahap
+
+Setiap tahap adalah kelas yang mengimplementasikan `IStage`, menerima callback progress dan token pembatalan, lalu menyimpan hasilnya ke `work/<project>/`. Tahap yang sudah selesai dilewati kecuali diminta ulang (`--from`).
+
+1. **ingest**: memindai folder input, membaca metadata dengan ffprobe, mengurutkan klip secara kronologis, dan membuat proxy 540p H.264 untuk preview di browser (termasuk HEVC dari iPhone dan file .MOV/.MTS). Menangani rotasi video HP dan klip tanpa audio.
+2. **transcribe**: whisper.cpp per klip, bahasa Indonesia, timestamp per kata, VAD untuk melewati bagian hening.
+3. **analyze**: deteksi scene (OpenCV), 1–3 keyframe per scene, cek kualitas tanpa LLM (blur, goyang, eksposur, audio angin/pecah, durasi, orientasi), lalu model vision memberi deskripsi, kategori shot, dan skor (keindahan, ada keluarga, momen menarik). Frame blur tidak dikirim ke LLM.
+4. **plan**: LLM membaca ringkasan klip, transkrip, scene, format video, dan `style.yaml`, lalu menyusun `edit_plan`. Memakai map-reduce: ringkas tiap klip dulu, baru susun cerita. Validasi: timestamp di dalam durasi klip, total durasi ±15% dari target, porsi tiap bagian ±20% dari porsi di format, segmen ≥ 1,5 detik, tidak memotong di tengah kalimat, semua bagian format terisi, 20 detik terakhir disisakan untuk end screen. Jika tidak valid, error dikirim balik ke LLM, maksimal 3 kali. Rencana pertama yang lolos validasi disimpan juga sebagai `edit_plan.<format>.ai.json`.
+5. **music**: memilih lagu per bagian berdasarkan mood dan durasi, menghindari lagu yang baru dipakai.
+6. **render**: normalisasi ke 1920×1080 30 fps (klip vertikal diberi latar blur), potong segmen ke file sementara, gabung dengan `xfade`, overlay teks lokasi, subtitle opsional, intro/outro, preset warna per tema, ducking musik dengan `sidechaincompress`, `loudnorm` 2-pass ke −14 LUFS. NVENC jika tersedia, fallback libx264. Mode `--preview` 640×360.
+7. **thumbnail**: 3 frame dengan skor tertinggi menjadi 3 varian thumbnail 1280×720 lewat ImageMagick (`magick`).
+8. **metadata**: 3 opsi judul, deskripsi SEO bahasa Indonesia, tag, chapter dari timestamp render sebenarnya, dan blok kredit musik.
+
+Langkah opsional **evaluasi footage** berjalan setelah analyze: mencocokkan scene dengan shot list dan membuat laporan kekurangan (lihat bagian Saran pengambilan footage).
+
+**Perintah CLI:**
+
+```
+travelcut doctor                                               # Fase 1
+travelcut new <project> --input <folder> [--format panduan_keluarga] [--tema pantai]
+travelcut run <project> [--from <tahap>] [--to <tahap>]
+travelcut diagnose <project> --out <file.zip>                  # paket diagnosis, Fase 1
+travelcut plan-edit <project>                                  # Fase 4
+travelcut render <project> [--preview] [--format shorts]       # Fase 5
+travelcut backup <project> --to <folder>                       # Fase 6
+travelcut clean <project> | travelcut archive <project>        # Fase 6
+travelcut worklog <project> <langkah> <menit>                  # Fase 6, diotomatiskan di Fase 10
+travelcut check <project>                                      # Fase 6B
+travelcut answer <project> <tugas> <file>                      # Fase 12
+travelcut eval [--prompt <nama>] [--provider ollama|manual-fixture]  # Fase 15
+travelcut shotlist <project>                                   # Fase 8
+travelcut gaps <project>                                       # Fase 8
+travelcut setup [--non-interactive]                            # Fase 16
+```
+
+## Server web dan frontend
+
+`travelcut-server` menjalankan API dan menyajikan frontend dari satu binary. Anda membukanya di `http://localhost:8080`, atau dari HP di Wi-Fi yang sama jika mode LAN diaktifkan.
+
+**Aturan server:**
+
+- Default hanya mendengarkan `127.0.0.1`. Mode LAN wajib memakai token yang dibuat acak saat pertama jalan.
+- Mode LAN wajib HTTPS. Browser hanya mengizinkan Service Worker (PWA offline), mikrofon (rekam narasi), dan notifikasi di *secure context*, yaitu `https://` atau `localhost`; `http://192.168.x.x` tidak termasuk. Server membuat CA lokal dan sertifikat saat mode LAN diaktifkan, dan halaman Pengaturan menampilkan QR untuk memasang sertifikat CA di HP beserta panduannya. Alternatif yang didukung: Tailscale dengan HTTPS.
+- JobManager: satu worker untuk tugas berat, status disimpan ke `jobs.json`, bisa dibatalkan, dan pulih setelah server restart.
+- WebSocket `/ws` mengirim progress `{type, project, job_id, stage, percent, message, timestamp}`.
+- `/media/...` melayani video dengan HTTP Range supaya bisa di-seek, dan menolak path traversal.
+- Frontend hasil build bisa di-embed ke binary (opsi CMake `EMBED_WEB=ON`).
+
+**Endpoint utama:**
+
+| Kelompok | Endpoint | Fase |
+| --- | --- | --- |
+| Proyek | `GET/POST /api/projects`, `GET/DELETE /api/projects/{id}`, `PATCH /api/projects/{id}/status` | 7A |
+| Data proyek | `GET /api/projects/{id}/clips`, `/scenes`, `/transcript` | 7A |
+| Rencana edit | `GET/PUT /api/projects/{id}/plan` (PUT memvalidasi), `GET /api/projects/{id}/plan/history` | 7A |
+| Menjalankan tahap | `POST /api/projects/{id}/stages/{stage}/run` → `job_id` | 7A |
+| Job | `GET /api/jobs?project={id}`, `POST /api/jobs/{id}/cancel` | 7A |
+| Metadata | `GET/PUT /api/projects/{id}/metadata` | 7A |
+| Pemeriksa kualitas | `POST/GET /api/projects/{id}/quality-report` | 7A |
+| Backup & diagnosis | `GET/POST /api/projects/{id}/backup`, `POST /api/projects/{id}/diagnose` | 7A |
+| Lain-lain | `GET /api/music`, `GET/PUT /api/settings`, `GET /api/fs/browse?path=`, `GET /api/system/doctor` | 7A |
+| Kamus & subtitle | `GET/PUT /api/glossary`, `GET/PUT /api/projects/{id}/subtitles` | 7C |
+| Mode tempel manual | `GET /api/projects/{id}/manual`, `GET /api/projects/{id}/manual/{tugas}/prompt`, `POST /api/projects/{id}/manual/{tugas}/answer`, `POST /api/projects/{id}/manual/{tugas}/skip` | 12 (API di 7A) |
+| Evaluasi AI | `GET /api/eval/history`, `POST /api/feedback`, `GET/POST/DELETE /api/fewshot/{prompt}` | 15 (API di 7A) |
+| Shot list | `POST /brief`, `GET/PUT /shotlist`, `POST /shotlist/generate`, `PATCH /shotlist/items/{itemId}`, `POST /shotlist/sync`, `GET /shotlist/export` | 8 |
+| Evaluasi footage | `POST/GET /api/projects/{id}/gap-report` | 8 |
+| Lokasi, biaya, nilai anak | `GET/PUT /api/locations`, `GET/PUT /api/projects/{id}/costs`, `GET/PUT /api/projects/{id}/kids-rating`, `GET /api/sun?lat=&lon=&date=` | 9 |
+| Kalender & waktu kerja | `GET /api/calendar`, `GET/POST /api/projects/{id}/worklog`, `GET/POST /api/reviews` | 10 |
+| Bank musik | `GET/PATCH /api/music/{id}`, `POST /api/music/upload`, `GET /api/music/report` | 11 |
+| Narasi | `POST /api/projects/{id}/narration` | 13 |
+| Data penonton & upload | `POST /api/projects/{id}/analytics/import`, `GET /api/projects/{id}/analytics`, `GET/PATCH /api/projects/{id}/upload-checklist` | 14 |
+
+Semua endpoint dicatat di `docs/openapi.yaml`; fase yang menambah endpoint juga memperbarui file itu.
+
+**Halaman frontend:**
+
+1. Dashboard proyek dan kalender konten
+2. Rencana Rekam: brief trip dan shot list
+3. Di Lokasi: checklist offline untuk HP (PWA)
+4. Pipeline: 8 tahap, progress, dan log
+5. Klip & Scene: grid keyframe, skor, transkrip yang bisa diklik
+6. Evaluasi Footage: shot terpenuhi atau kurang, kualitas klip, saran untuk besok
+7. Editor Rencana Edit: timeline per bagian cerita, drag-and-drop, waveform untuk start/end, preview urutan, undo/redo
+8. Musik: lagu per bagian, cuplikan, volume dan ducking
+9. Render: preview dan final, progress, unduh
+10. Publikasi: pilih thumbnail, edit judul/deskripsi/tag/chapter, tombol salin
+11. Perpustakaan Lokasi: daftar dan peta tempat favorit
+12. Pengaturan: model, style, library musik, template format
+
+**Standar UX:**
+
+- Simpan otomatis setiap perubahan, dengan undo/redo di editor dan riwayat versi edit plan.
+- Pintasan keyboard ala editor video: Spasi (putar/jeda), J/K/L (mundur/jeda/maju), I/O (titik masuk/keluar), S (potong), Ctrl+Z (undo); daftar pintasan di panel Bantuan.
+- Tidak ada aksi yang merusak tanpa konfirmasi; menghapus segmen atau proyek bisa dibatalkan.
+- Proses panjang selalu menampilkan progress, perkiraan sisa waktu, dan tombol batal; Anda boleh menutup browser tanpa menghentikan proses.
+- Tampilan nyaman di laptop 1366×768 dan HP 375 px, tema terang/gelap, ukuran teks bisa diperbesar.
+- Kontras warna dan ukuran tombol memenuhi pedoman aksesibilitas WCAG AA.
+- Semua teks antarmuka berbahasa Indonesia sederhana, tanpa istilah teknis yang tidak dijelaskan di glosarium.
+
+## Saran pengambilan footage
+
+Fitur ini memandu perekaman di tiga waktu: sebelum berangkat, di lokasi, dan setiap malam selama trip. Kualitas edit otomatis bergantung pada stok footage, jadi fitur ini menaikkan kualitas semua tahap sesudahnya.
+
+**1. Sebelum berangkat: shot list.** Anda mengisi brief (destinasi, tanggal, jumlah hari, anggota keluarga dan usia, aktivitas, peralatan, catatan lokasi). ShotPlanner memilih template bawaan sesuai tema, lalu LLM menyesuaikannya. Setiap item berisi hari, bagian cerita, kategori, prioritas (wajib/bagus/opsional), durasi minimal, orientasi, dan tips. Kategori shot: establishing, detail/B-roll, reaksi, bicara ke kamera, perjalanan, kuliner, transisi, timelapse, drone, dan penutup.
+
+**2. Di lokasi: checklist di HP.** PWA yang tetap jalan tanpa sinyal (data di IndexedDB), tombol besar untuk dicentang, filter “hari ini” dan “wajib”, kartu tips cepat, dan sinkronisasi otomatis saat kembali tersambung.
+
+**3. Setiap malam: evaluasi dan laporan kekurangan.** Setelah ingest dan analyze, scene dicocokkan dengan item shot list. Laporannya menyebut shot yang sudah ada, yang perlu diulang beserta alasannya, yang belum ada, ketidakseimbangan jenis shot, dan saran konkret untuk besok.
+
+| Masalah kualitas | Cara deteksi (tanpa LLM) |
+| --- | --- |
+| Goyang | Optical flow OpenCV dari frame sampel |
+| Blur / tidak fokus | Variance of Laplacian |
+| Terlalu gelap atau terang | Histogram luminans dan persentase piksel terpotong |
+| Suara angin, ombak, air terjun, audio pecah | ffmpeg `astats`/`volumedetect`, energi frekuensi rendah dan broadband |
+| Terlalu pendek | Durasi < 3 detik |
+| Orientasi vertikal | Metadata rotasi / resolusi |
+
+**4. Belajar dari video sebelumnya.** Kategori shot yang dipakai di edit final dicatat ke `shot_history.json` dan dipakai ShotPlanner untuk trip berikutnya.
+
+**Batas LLM lokal:** model tidak punya akses internet dan bisa salah tentang tempat wisata. Prompt melarang LLM mengarang fakta lokasi (jam buka, harga, nama spot) kecuali tertulis di catatan Anda. LLM fokus pada teknik, cerita, dan momen keluarga.
+
+## Format video dan tema pantai/pegunungan
+
+Format utama channel adalah **panduan keluarga** dengan sentuhan **petualangan keluarga**. Formatnya mudah ditemukan lewat pencarian, sementara unsur keluarga membuat penonton berlangganan. Dari satu trip lahir 1 video panjang dan 3–5 Shorts.
+
+Setiap format disimpan di `data/formats/*.yaml`: target durasi, rasio, bagian cerita dengan porsi durasi, aturan editing, pola judul, gaya thumbnail, dan shot wajib tambahan.
+
+| Format | Durasi | Dipakai untuk |
+| --- | --- | --- |
+| `panduan_keluarga` | 10–15 menit | Video utama: info praktis, biaya, reaksi keluarga |
+| `petualangan_keluarga` | 12–20 menit | Trip yang ceritanya kuat (camping, sunrise) |
+| `shorts` | 30–60 detik, 9:16 | 3–5 per trip, crop otomatis mengikuti posisi orang |
+| `sinematik` | 2–5 menit | Opsional, film tanpa narasi |
+| `peringkat_versi_anak` | 8–12 menit | Kompilasi beberapa trip, nilai dari anak-anak |
+
+**Struktur `panduan_keluarga` (±12 menit):**
+
+| Waktu | Bagian |
+| --- | --- |
+| 0:00–0:30 | Hook: momen terbaik + janji isi video |
+| 0:30–1:30 | Perjalanan dan transportasi (biaya, durasi, tips bawa anak) |
+| 1:30–3:00 | Penginapan atau persiapan |
+| 3:00–9:00 | 3–5 spot: establishing, aktivitas, reaksi anak, info tiket/jam, tips |
+| 9:00–10:30 | Kuliner |
+| 10:30–11:30 | Rekap total biaya (kartu di layar) |
+| 11:30–12:00 | Kesan keluarga + nilai dari anak-anak |
+
+**Tema awal: digilir tiap siklus 2 minggu.**
+
+|  | Pantai | Pegunungan |
+| --- | --- | --- |
+| Sub-tipe | pasir putih, tebing, muara | kebun teh, curug, danau, camping, bukit sunrise, kawah |
+| Shot khas | anak lari ke ombak, jejak kaki, kerang, istana pasir, sunset & siluet | kabut tersingkap, jalan berkelok, embun, napas beruap, api unggun, sunrise |
+| Waktu rekam terbaik | 07–09 dan 15.30–sunset | pagi (kabut, sunrise) |
+| Audio | angin dan ombak: mic dengan penutup bulu | air terjun keras: bicara agak jauh dari curug |
+| Kamera | lindungi dari pasir dan air asin | lensa berembun saat pindah suhu |
+| Preset warna | `pantai_cerah` | `gunung_sejuk` |
+| Mood musik | `pantai_ceria`, `tropis_santai` | `gunung_tenang`, `petualangan_hutan` |
+
+**Fitur pendukung tema:**
+
+- Kalkulator matahari offline (algoritma NOAA): sunrise, sunset, golden hour, dan blue hour dari koordinat dan tanggal.
+- Perpustakaan Lokasi: tempat favorit dengan koordinat, waktu tempuh, tiket, fasilitas, ramah anak/stroller, catatan keselamatan, dan nilai anak-anak, ditampilkan di peta. Data cuaca dan gelombang diisi manual.
+- Nilai dari Anak-Anak: skor 1–5 per anak (seru, makanan, pemandangan, capek) dan kutipan lucu, ditampilkan sebagai kartu di akhir video.
+
+**Contoh judul:** “Pantai Tersembunyi Dekat {Kota} – Total Biaya Cuma Rp…”, “Curug Ramah Anak di {Daerah}: Jalurnya Berapa Lama?”, “Kejar Sunrise di Bukit {Nama} Bawa Balita, Kuat Nggak?”
+
+## Standar kualitas video dan pemeriksa otomatis
+
+Setiap video harus lolos pemeriksa kualitas otomatis sebelum berstatus “siap upload”. Standar disimpan di `data/quality.yaml` dan bisa diubah per format, sehingga AI dan Anda memakai ukuran yang sama.
+
+| Aspek | Standar awal |
+| --- | --- |
+| Hook | Momen terkuat dalam 15 detik pertama; logo channel ≤ 3 detik dan muncul sesudah hook |
+| Ritme | B-roll 3–8 detik per segmen; tidak ada gambar tanpa perubahan visual > 20 detik kecuali bicara ke kamera |
+| Audio | −14 LUFS terintegrasi, true peak ≤ −1 dBTP; musik turun saat ada suara bicara; tidak ada hening tak sengaja > 2 detik |
+| Gambar | Tidak ada frame hitam atau beku yang tak disengaja; resolusi dan fps sesuai format; klip vertikal diberi latar blur |
+| Teks di layar | Di dalam area aman (tidak tertutup tombol YouTube, terutama di Shorts), maksimal 2 baris, tampil ≥ 2 detik, terbaca di layar HP |
+| Subtitle | Maksimal 42 karakter per baris dan 2 baris, tidak tumpang tindih, nama tempat sesuai kamus istilah |
+| Thumbnail | 1280×720, ≤ 4 kata, kontras tinggi, tetap terbaca saat diperkecil seukuran daftar video di HP, gaya konsisten antar video |
+| Judul | Kata kunci utama di awal karena judul sering terpotong di HP |
+| Chapter | Dimulai di 00:00, minimal 3 bab, tiap bab minimal 10 detik |
+| Akhir video | 20 detik terakhir disisakan untuk end screen (video berikutnya + tombol subscribe) |
+| Hak & privasi | Semua lagu punya lisensi lengkap, metadata GPS terhapus, area blur sudah diterapkan |
+
+**Cara pemeriksa bekerja (tanpa LLM):** filter ffmpeg `ebur128`, `blackdetect`, `freezedetect`, dan `silencedetect` membaca file hasil render; posisi teks dicek dari koordinat overlay terhadap peta area aman; subtitle, chapter, judul, dan lisensi dicek dari file proyek; keterbacaan thumbnail dicek dengan memperkecil gambar lalu mengukur kontras teks (OpenCV).
+
+**Aturan yang fiturnya belum ada:** aturan yang bergantung pada fitur fase berikutnya (misalnya “area blur sudah diterapkan” sebelum alat blur Fase 7C, atau lisensi lengkap sebelum Bank Musik Fase 11) dilaporkan sebagai “belum berlaku” dan tidak dihitung merah. Aturan itu otomatis aktif setelah datanya tersedia.
+
+Hasilnya laporan berwarna: hijau (lolos), kuning (peringatan, boleh lanjut), merah (harus diperbaiki). Setiap temuan punya tombol yang membawa Anda ke detik atau bagian yang bermasalah di editor.
+
+## Membangun channel di luar editing
+
+Video yang bagus perlu “rumah” yang rapi agar penonton baru menemukan video berikutnya dan berlangganan. Sebagian besar langkah ini dikerjakan sekali di YouTube Studio; program membantu menjaganya tetap konsisten.
+
+**Sekali di awal (sebelum video pertama tayang):**
+
+- [ ] Nama channel, foto profil, dan banner dengan gaya yang sama seperti thumbnail
+- [ ] Deskripsi channel berisi siapa kalian, tema (pantai dan pegunungan dekat {kota}), dan jadwal upload
+- [ ] Playlist per tema: “Pantai Dekat {Kota}”, “Pegunungan & Curug Ramah Anak”, “Total Biaya Liburan”, “Shorts”
+- [ ] Trailer channel 30–60 detik (bisa dibuat dari footage trip latihan)
+- [ ] Template deskripsi video: ringkasan, info lokasi, biaya, chapter, kredit musik, ajakan menonton video lain
+- [ ] Pengaturan default upload: bahasa, kategori Travel & Events, pernyataan “dibuat untuk anak” sesuai kebijakan YouTube
+- [ ] 3–4 video di bank video sebelum video pertama tayang
+
+**Setiap video (dibantu program):**
+
+| Kebiasaan | Bantuan program |
+| --- | --- |
+| Riset kata kunci sederhana: ketik nama tempat di kolom pencarian YouTube dan catat saran yang muncul | Kolom “Kata kunci dari pencarian” di halaman Publikasi, dipakai LLM saat menyusun judul dan deskripsi |
+| Video masuk playlist yang tepat | Saran playlist berdasarkan tema dan format |
+| End screen ke video berikutnya | 20 detik terakhir disiapkan otomatis dengan latar yang cocok untuk end screen |
+| Shorts mengarah ke video panjang | Setiap Short dicatat dengan video panjang asalnya, dan checklist upload mengingatkan untuk menautkannya |
+| Komentar pertama yang di-pin (pertanyaan untuk penonton) | Saran 3 pertanyaan dari LLM di halaman Publikasi |
+| Membalas komentar di 24 jam pertama | Pengingat di checklist upload |
+| Konsistensi gaya thumbnail | Template thumbnail dari folder brand, dan pratinjau berdampingan dengan 5 thumbnail sebelumnya |
+
+**Ide konten turunan dari arsip:** video peringkat “versi anak-anak” setiap 5–6 trip, kompilasi “5 pantai termurah”, dan video tahunan “Setahun liburan dekat rumah”. Semuanya memakai footage yang sudah ada, jadi tidak menambah beban trip.
+
+## Kalender konten dan ritme anti-burnout
+
+Ritmenya siklus 2 minggu: satu trip “syuting penuh” dan satu trip “santai” (Shorts saja atau tanpa kamera). Sebelum upload pertama, kumpulkan dulu 3–4 video jadi sebagai bank video.
+
+| Hari | Minggu 1 | Minggu 2 |
+| --- | --- | --- |
+| Sabtu–Minggu | Trip syuting penuh | Trip santai |
+| Minggu malam | Copy footage, ingest + evaluasi | — |
+| Senin–Rabu | 30 menit/malam: tinjau rencana edit | Upload 2 Shorts |
+| Kamis | Render dan tonton sekali | Upload 1 Short |
+| Jumat | Thumbnail dan judul | Rencana trip berikutnya + shot list |
+| Sabtu pagi | Upload video panjang | — |
+
+**Fitur di program:**
+
+- Status proyek: rencana, direkam, diedit, siap upload, terjadwal, tayang. Tampil sebagai kalender bulanan dan papan kanban.
+- Target ritme diatur sendiri. Dashboard menampilkan jumlah video di bank dan peringatan lembut jika bank < 2 atau ada footage > 3 minggu belum diproses.
+- Tipe trip “syuting penuh” atau “santai”. Trip santai hanya mendapat shot list ringkas untuk Shorts.
+- Pencatatan otomatis waktu kerja per tahap, dan grafik rata-rata jam kerja per video.
+- Evaluasi 3 bulanan: ringkasan video tayang, jam kerja, dan catatan keluarga (masih menyenangkan? apa yang mau diubah?).
+- Notifikasi PWA opsional dengan bahasa yang ramah dan tidak menekan.
+
+**Aturan keluarga:** kamera maksimal sekitar 2 jam per hari, anak yang sedang tidak mau direkam tidak dipaksa, dan target berupa proses (misalnya 26 video setahun), bukan jumlah subscriber.
+
+## Alur kerja pengguna dari trip sampai tayang
+
+Satu video panjang melewati 10 langkah. Kotak “Langkah berikutnya” di Dashboard selalu menunjuk langkah yang sedang aktif, sehingga Anda tidak perlu mengingat urutannya.
+
+1. **Rencana Rekam (H-3, ±20 menit):** pilih lokasi dari Perpustakaan Lokasi, isi brief, buat shot list (paket prompt ditempel ke Claude), lalu buka checklist di HP.
+2. **Di lokasi:** rekam sambil mencentang shot list; tidak perlu laptop.
+3. **Malam hari (±15 menit aktif):** salin footage ke laptop, jalankan backup, lalu ingest, transkripsi, analisis, dan evaluasi. Proses panjang berjalan sendiri; baca “Saran untuk besok” sebelum tidur.
+4. **Setelah pulang – Klip & Scene (±20 menit):** cek klip bermasalah, koreksi nama tempat di kamus istilah, beri tanda bintang pada momen favorit.
+5. **Rencana edit (±30 menit):** tempel paket prompt cerita ke Claude, lalu tinjau timeline, pangkas, dan susun ulang segmen.
+6. **Narasi & musik (±30 menit):** rekam intro dan rekap biaya, isi tabel biaya, cek lagu per bagian.
+7. **Render preview (±20 menit menonton):** tonton sekali di HP, catat perbaikan, lalu perbaiki di editor.
+8. **Render final + pemeriksa kualitas:** perbaiki semua temuan merah.
+9. **Publikasi (±30 menit):** pilih thumbnail, rapikan judul, deskripsi, dan chapter; ikuti checklist upload; jadwalkan tayang.
+10. **Sesudah tayang:** balas komentar di 24 jam pertama; seminggu kemudian impor CSV YouTube Studio dan baca grafik retensi per bagian.
+
+Total waktu aktif sekitar 3–4 jam per video, tersebar di beberapa malam. Shorts dibuat dari proyek yang sama di langkah 7–9 dan menambah sekitar 30 menit.
+
+## Panduan pengguna di GUI
+
+Setiap fase wajib menghasilkan panduan pengguna berbahasa Indonesia untuk fitur yang dibuatnya. Panduan ditulis sekali di `docs/panduan/*.md`, lalu ditampilkan di GUI dan bisa dicetak sebagai satu dokumen, sehingga isinya selalu sama.
+
+**Bentuk panduan di GUI:**
+
+- **Tur pertama:** saat pertama dibuka, wizard memandu cek sistem (`doctor`), memilih folder musik, dan membuat proyek contoh. Proyek contoh memakai klip sintetis fiktif yang dibuat program dengan ffmpeg (`testsrc`, `sine`), karena folder `samples/` berisi footage pribadi dan tidak ikut di repo maupun di paket rilis. Jika folder `samples/` ada, wizard menawarkan memakainya.
+- **Panel Bantuan per halaman:** tombol `?` di setiap halaman membuka panduan untuk halaman itu (bagian yang relevan dari `docs/panduan/`).
+- **Tooltip** di setiap tombol, kolom, dan skor, dengan penjelasan satu kalimat.
+- **Empty state yang memandu:** halaman kosong selalu menyebut langkah berikutnya, misalnya “Belum ada klip. Pilih folder footage untuk mulai.”
+- **Pesan error yang bisa ditindaklanjuti:** apa yang terjadi, kenapa, dan apa yang harus dilakukan.
+- **Kotak “Langkah berikutnya”** di Dashboard, mengikuti status proyek.
+- **Glosarium:** istilah seperti proxy, B-roll, establishing shot, ducking, LUFS, dan golden hour.
+- **Panduan mode Di Lokasi** dibuat sangat ringkas, bisa dibaca sekilas di HP.
+
+Nama file panduan: `docs/panduan/<nn>[a-c]-<topik>.md`, dengan `<nn>` nomor fase dua digit dan huruf kecil untuk sub-fase, misalnya `01-instalasi.md`, `06b-pemeriksa-kualitas.md`, `07a-server.md`.
+
+| Fase | Panduan yang dibuat |
+| --- | --- |
+| 1. Fondasi | Instalasi, unduh model, membaca hasil `doctor` |
+| 2. Ingest & transkripsi | Menyiapkan dan mengimpor footage, format yang didukung |
+| 3. Analisis | Membaca deskripsi, kategori, skor, dan masalah kualitas klip |
+| 4. Perencanaan | Meninjau dan mengoreksi rencana edit |
+| 5. Musik & render | Memilih lagu, preview vs render final, mengatur volume |
+| 6. Thumbnail & metadata | Memilih thumbnail, merapikan judul dan deskripsi, alur upload |
+| 7A. Server | Menjalankan server, membuka dari HP, mode LAN dan token |
+| 7B. Frontend dasar | Tur GUI, halaman Pipeline, Klip & Scene, Pengaturan |
+| 7C. Editor | Editor timeline, memangkas segmen, preview urutan, publikasi |
+| 8. Saran footage | Membuat shot list, memasang PWA, mode Di Lokasi, evaluasi malam hari |
+| 9. Format & tema | Memilih format, biaya perjalanan, perpustakaan lokasi, Shorts |
+| 10. Kalender | Kalender, bank video, evaluasi 3 bulanan |
+| 11. Bank Musik | Mengimpor lagu, mengisi lisensi, membaca saran lagu |
+| 12. Pembagian LLM | Langkah demi langkah mode tempel manual ke chat Claude |
+| 13. Audio, warna & brand | Merekam narasi, menyamakan warna kamera, menyiapkan logo dan font berlisensi |
+| 14. Data penonton & upload | Mengekspor CSV dari YouTube Studio, membaca grafik retensi, checklist upload |
+| 6B. Pemeriksa kualitas | Membaca laporan hijau/kuning/merah, arti tiap standar, cara memperbaiki temuan |
+| 15. Evaluasi AI | Memberi umpan balik, menandai contoh terbaik, membaca halaman Kualitas AI |
+| 16. GitHub & rilis | Mengunduh dari Releases, memilih varian Vulkan atau CUDA, instalasi per OS, wizard pertama kali, update |
+
+## QA dan unit testing
+
+Setiap fase wajib menyertakan test otomatis, dan sebuah fase baru dianggap selesai jika semua test lulus. Unit test berjalan cepat tanpa GPU, internet, atau Ollama, sehingga bisa dijalankan setiap kali ada perubahan.
+
+| Lapisan | Alat | Dijalankan |
+| --- | --- | --- |
+| Unit test C++ (label `unit`) | Catch2, mock untuk Ollama/whisper/FFmpeg | Setiap perubahan, target < 1 menit |
+| Integrasi C++ (label `integration`) | Video & audio sintetis dari ffmpeg `testsrc`/`sine`, server HTTP palsu untuk Ollama | Setiap fase selesai dan di CI |
+| Uji nyata (label `slow`) | whisper.cpp model kecil, Ollama sungguhan, folder `samples/` | Manual sebelum rilis |
+| API server | Klien HTTP Drogon di test | Setiap perubahan server |
+| Frontend unit | Vitest + React Testing Library | Setiap perubahan frontend |
+| End-to-end | Playwright (alur proyek baru sampai render preview, viewport desktop dan 375 px) | Setiap fase GUI selesai |
+
+**Aturan QA:**
+
+- Cakupan kode minimal 80% baris untuk `travelcut_core` (llvm-cov/gcov) dan 70% untuk frontend.
+- Builder argumen FFmpeg/ImageMagick diuji dengan *golden file*: daftar argumen yang diharapkan disimpan di `tests/golden/`.
+- Setiap JSON (model data, jawaban LLM, config) diuji terhadap JSON schema-nya, termasuk contoh yang sengaja salah.
+- Setiap prompt LLM punya test dengan jawaban contoh (valid, tidak valid, berisi teks tambahan).
+- Build debug memakai AddressSanitizer dan UndefinedBehaviorSanitizer; clang-tidy dan clang-format wajib bersih.
+- Setiap bug yang diperbaiki mendapat test regresi lebih dulu.
+- CI (GitHub Actions) di setiap push: build Linux, test `unit` + `integration`, lint, build frontend, test frontend.
+
+| Fase | Test wajib |
+| --- | --- |
+| 1. Fondasi | Serialisasi semua model (bolak-balik JSON), loader config, `doctor` dengan alat yang hilang |
+| 2. Ingest & transkripsi | Parsing ffprobe (rotasi, tanpa audio, .MOV/.MTS), urutan kronologis, pembuatan proxy, format SRT |
+| 3. Analisis | Skor blur/goyang/eksposur/angin pada video sintetis, deteksi scene, retry OllamaClient |
+| 4. Perencanaan | Validator rencana edit (durasi, segmen pendek, potong kalimat), loop perbaikan dengan mock LLM |
+| 5. Musik & render | Pemilihan lagu dan riwayat, golden file filter graph, render preview pendek, loudness ≈ −14 LUFS |
+| 6. Thumbnail & metadata | Ukuran 1280×720, chapter cocok dengan timestamp render, blok kredit musik |
+| 7A. Server | Semua endpoint, path traversal, HTTP Range, token mode LAN, pemulihan job setelah restart |
+| 7B. Frontend dasar | Komponen halaman, hook WebSocket (reconnect), E2E proyek baru sampai pipeline jalan |
+| 7C. Editor | Drag-and-drop urutan, start/end, undo/redo, validasi simpan, E2E edit sampai render |
+| 8. Saran footage | Pemilihan template, validasi shot list, matcher, sinkron offline dan konflik, E2E mode offline |
+| 9. Format & tema | Validator struktur format, porsi durasi, kalkulator matahari (dibandingkan nilai referensi), crop 9:16 |
+| 10. Kalender | Status proyek, hitungan bank video, peringatan ritme |
+| 11. Bank Musik | Analisis BPM pada audio sintetis, blokir lagu tanpa lisensi, peringatan NC/ND |
+| 12. Pembagian LLM | Routing, fallback, anonimisasi bolak-balik, ekstraksi JSON dari jawaban yang ditempel |
+| 13. Audio, warna & brand | Filter noise dan level narasi pada audio sintetis, penyamaan warna pada gambar uji, penolakan font tanpa lisensi |
+| 14. Data penonton & upload | Parser CSV (kolom berubah, file rusak), pemetaan retensi ke bagian edit plan, perubahan status dari checklist |
+| 6B. Pemeriksa kualitas | Satu video sintetis per aturan yang dilanggar (loudness, frame hitam/beku, hening, teks di luar area aman, chapter, GPS, lisensi), plus satu video yang lolos semua |
+| 15. Evaluasi AI | Aturan penilaian eval, perbandingan skor antar versi, few-shot maksimal 3, perhitungan selisih edit plan awal vs final |
+| 16. GitHub & rilis | Modul Paths per OS, pemeriksa file terlarang, perbandingan versi, migrasi dengan backup, instalasi di VM bersih |
+
+**Definition of Done tiap fase:**
+
+- [ ] Semua test baru dan lama lulus (`ctest` dan `npm test`), cakupan tidak turun
+- [ ] Panduan pengguna fase ini ditulis di `docs/panduan/` dan tampil di panel Bantuan (fase GUI)
+- [ ] Tooltip, empty state, dan pesan error fitur baru berbahasa Indonesia
+- [ ] Kriteria “Selesai bila” di tabel roadmap terpenuhi
+- [ ] Ringkasan fase dan catatan implementasi diperbarui
+
+## Data, privasi, dan perangkat
+
+Lima hal ini masuk sebelum MVP karena menyangkut footage yang tidak bisa direkam ulang dan keamanan keluarga. Semuanya disisipkan ke Fase 2, 5, 6, dan 7C.
+
+| Hal | Isi | Fase |
+| --- | --- | --- |
+| Backup & disk | Pola 3-2-1 (laptop, HDD eksternal, salinan di tempat lain); salin footage dengan checksum (SHA-256) dan verifikasi; status backup per proyek; pengingat jika footage belum punya 2 salinan; cek ruang disk sebelum ingest dan render; pembersihan file sementara dan proxy setelah tayang; arsip proyek lama | 2 (cek disk), 6 (backup, arsip) |
+| Kamus istilah & subtitle | `data/glossary.yaml` berisi nama tempat, anggota keluarga, dan istilah lokal; dipakai sebagai petunjuk awal (initial prompt) whisper.cpp dan untuk koreksi otomatis; editor subtitle di GUI yang menyimpan koreksi kembali ke kamus | 2 (kamus), 7C (editor) |
+| Privasi video hasil | Semua metadata (termasuk GPS) dihapus dari file output; alat blur area di editor (kotak blur dengan durasi, dipakai untuk wajah orang asing, pelat nomor, seragam sekolah); peringatan jika teks overlay atau judul menyebut lokasi rumah; aturan upload setelah pulang | 5 (metadata), 7C (blur) |
+| Sinkron jam kamera | Selisih waktu per perangkat (HP, action cam, drone) dideteksi dari model kamera di metadata; pengguna bisa mengatur selisihnya, misalnya dengan menyamakan satu momen yang terekam dua kamera; urutan klip dihitung ulang | 2 |
+| Manajemen GPU | JobManager menjalankan tugas GPU satu per satu; Ollama diminta melepas model (`keep_alive: 0`) sebelum transkripsi dan render; pengecekan VRAM di `doctor`; fallback ke CPU jika VRAM tidak cukup | 5 |
+
+## Kualitas channel lanjutan
+
+Lima fitur ini menaikkan kualitas setelah channel berjalan, dan dikerjakan sebagai Fase 13 dan 14.
+
+- **Rekam narasi (Fase 13):** rekam voiceover langsung di GUI untuk intro, rekap biaya, dan penutup; pengurangan noise dengan filter ffmpeg `afftdn` atau `arnndn`; level suara otomatis disamakan dengan audio klip.
+- **Penyamaan warna antar kamera (Fase 13):** profil warna per perangkat; klip dari kamera berbeda disamakan ke satu acuan sebelum preset tema diterapkan; preview sebelum dan sesudah.
+- **Aset brand (Fase 13):** folder `brand/` berisi logo, intro/outro, palet warna, dan font. Hanya font berlisensi bebas (misalnya OFL) yang boleh dipakai, dan lisensinya disimpan di samping file font.
+- **Belajar dari data penonton (Fase 14):** impor CSV ekspor YouTube Studio (retensi, CTR, sumber trafik) tanpa API; grafik retensi ditumpuk dengan bagian-bagian edit plan, sehingga terlihat bagian mana yang membuat penonton pergi; saran perubahan porsi durasi di template format.
+- **Checklist upload (Fase 14):** daftar langkah upload manual (file video, judul, deskripsi, tag, thumbnail, file SRT, pengaturan “dibuat untuk anak”, jadwal tayang, playlist) yang bisa dicentang; status proyek berubah menjadi “terjadwal” atau “tayang”. YouTube Data API bisa ditambahkan nanti.
+
+## GitHub, rilis, dan distribusi
+
+Kode disimpan di repo GitHub **private**. Setiap tag versi (`v0.3.0`) otomatis menghasilkan binary untuk tiap OS di halaman Releases, dan data pribadi keluarga tidak pernah masuk ke repo.
+
+**Isi rilis:**
+
+| OS | File | Catatan |
+| --- | --- | --- |
+| Linux | `TravelCut-<versi>-x86_64.AppImage`, `.tar.gz` | Target utama |
+| Windows | Installer `.exe` dan `.zip` portable | Belum ditandatangani: SmartScreen menampilkan peringatan, pilih “Run anyway” |
+| macOS (opsional) | `.dmg` | Whisper memakai Metal, render memakai VideoToolbox |
+| Varian CUDA | File berakhiran `-cuda` (Linux & Windows) | Untuk GPU NVIDIA; rilis utama memakai backend Vulkan whisper.cpp yang jalan di GPU NVIDIA, AMD, dan Intel |
+
+Setiap rilis menyertakan `SHA256SUMS.txt`, catatan rilis dari `CHANGELOG.md`, dan lisensi pihak ketiga. Satu paket berisi dua program, `travelcut` (CLI) dan `travelcut-server` (dengan GUI web yang di-embed), yang memakai library inti yang sama.
+
+**Yang tidak ada di paket** dan disiapkan oleh wizard saat pertama dibuka: Ollama (diinstal dari situs resminya), model whisper, model Ollama, dan model deteksi orang OpenCV DNN untuk crop Shorts (diunduh dengan progress dan checksum), serta FFmpeg dan ImageMagick 7 (dicek; jika belum ada, wizard menunjukkan cara instal untuk OS tersebut, dan paket Windows boleh menyertakan keduanya).
+
+**Alur kerja GitHub:**
+
+- Cabang `main` selalu bisa di-build; fitur dikerjakan di cabang `fase-NN-nama`, lalu digabung lewat pull request setelah CI hijau.
+- `ci.yml` di setiap push dan pull request: build Linux (release, debug dengan ASan + UBSan, coverage) dan Windows, test `unit` + `integration`, clang-tidy, clang-format, build dan test frontend, cek cakupan, dan pemeriksa file terlarang. Job Windows ditandai `continue-on-error` (tidak memblokir merge) sampai Fase 16, karena build vcpkg untuk OpenCV, Drogon, dan whisper.cpp di Windows berat dan pengembangan dimulai di Linux/WSL2.
+- `release.yml` saat tag `v*`: build semua OS dan varian, jalankan test, buat paket, hitung checksum, unggah ke Releases.
+- Pemeriksa file terlarang menolak commit yang berisi video, audio, model, file > 5 MB, `.env`, atau file dari folder data pengguna.
+- Versi mengikuti semantic versioning: angka kedua naik untuk fitur baru, angka ketiga untuk perbaikan; `schema_version` data naik jika format file berubah.
+- Program mengecek halaman Releases (bisa dimatikan) dan memberi tahu jika ada versi baru; pembaruan tidak pernah dipasang tanpa persetujuan Anda.
+- Runner GitHub tidak punya GPU: kode GPU di-compile di CI, tapi test label `slow` dijalankan di komputer Anda sebelum membuat tag rilis.
+
+**Jika suatu saat repo dibuat public:** pilih lisensi (misalnya MIT atau Apache-2.0), periksa ulang seluruh riwayat commit dari data pribadi, dan pastikan contoh di `tests/` dan `defaults/` memakai nama dan lokasi fiktif.
+
+## Roadmap fase dan kriteria selesai
+
+Titik penting pertama adalah akhir Fase 6: satu video utuh berhasil dibuat lewat CLI. Web, shot list, format, dan kalender dibangun di atas fondasi itu. Jangan lanjut ke fase berikutnya sebelum kriteria fase sekarang terpenuhi, termasuk Definition of Done di bagian QA dan unit testing: semua test lulus dan panduan pengguna fase itu sudah ditulis.
+
+| Fase | Isi | Selesai bila |
+| --- | --- | --- |
+| 0. Persiapan | Instal alat, unduh model, siapkan 15–20 lagu + `music_library.json`, folder `samples/` berisi 5–10 klip pendek | `ffmpeg`, `magick -version` (ImageMagick 7), `ollama list` jalan, model whisper ada |
+| 1. Fondasi | CMake, vcpkg, Models, Config, perintah `doctor` | Build sukses di Linux/WSL2, `travelcut doctor` semua hijau |
+| 2. Ingest & transkripsi | FFmpegRunner, proxy, WhisperEngine | `samples/` menghasilkan `clips.json`, proxy, dan SRT yang terbaca benar |
+| 3. Analisis | SceneDetector, FootageQuality, OllamaClient, vision | `scenes.json` berisi deskripsi, kategori, skor, dan masalah kualitas |
+| 4. Perencanaan | Map-reduce, validator, loop perbaikan | `edit_plan.panduan_keluarga.json` valid untuk `samples/` tanpa koreksi manual, dan `edit_plan.panduan_keluarga.ai.json` tersimpan |
+| 5. Musik & render | Pemilihan musik, render, ducking, loudnorm | Preview dan final terputar normal, loudness ≈ −14 LUFS |
+| 6. Thumbnail & metadata | Thumbnail lewat `magick`, generator metadata, backup/clean/archive, worklog manual | **MVP:** satu video lengkap dari footage trip latihan (lalu lanjut ke 6B) |
+| 6B. Pemeriksa kualitas | data/quality.yaml, pemeriksaan audio/gambar/teks/subtitle/chapter/thumbnail/lisensi, ruang end screen | Perintah travelcut check memberi laporan hijau/kuning/merah; video dengan temuan merah tidak bisa berstatus siap upload |
+| 7A. Server | Drogon, JobManager, API, media Range, HTTPS untuk mode LAN | Semua endpoint bertanda 7A lulus test dan contoh curl; HP di Wi-Fi yang sama bisa membuka GUI lewat HTTPS |
+| 7B. Frontend dasar | Dashboard, Pipeline, Klip & Scene, Pengaturan | Pipeline penuh bisa dijalankan dan dipantau dari browser |
+| 7C. Editor | Timeline, musik, render, publikasi | Rencana edit bisa dikoreksi dan dirender tanpa menyentuh file JSON |
+| 8. Saran footage | Brief, ShotPlanner, checklist PWA offline, evaluasi | Shot list dipakai di trip nyata, laporan kekurangan muncul malam harinya |
+| 9. Format & tema | Template format, tema pantai/pegunungan, kalkulator matahari, lokasi, biaya, Shorts 9:16 | Satu trip menghasilkan video panduan + 3 Shorts |
+| 10. Kalender | Kalender, bank video, catatan waktu kerja, evaluasi 3 bulanan | Dashboard menampilkan bank video dan jadwal upload |
+| 11. Bank Musik | Folder inbox, analisis audio, label mood oleh LLM, lisensi wajib, laporan kekurangan lagu | Lagu tanpa lisensi lengkap tidak bisa dipakai render; halaman Bank Musik menampilkan stok per mood |
+| 12. Pembagian LLM | LlmRouter, routing per tugas, mode tempel manual, anonimisasi nama (boleh dikerjakan setelah Fase 6) | Rencana edit dan metadata satu video dibuat lewat paket prompt yang ditempel ke Claude, tanpa API key |
+| 13. Audio, warna & brand | Rekam narasi + pengurangan noise, penyamaan warna antar kamera, folder brand dengan font berlisensi | Video dengan narasi dan footage dua kamera tampil seragam, memakai logo dan font channel |
+| 14. Data penonton & upload | Impor CSV YouTube Studio, grafik retensi per bagian, saran template, checklist upload | Retensi video yang sudah tayang terbaca per bagian, dan upload dicentang dari checklist |
+| 15. Evaluasi AI | Golden set, perintah travelcut eval, versi prompt, umpan balik di GUI, contoh terbaik ke prompt, halaman Kualitas AI | Skor eval tercatat per versi prompt, dan perubahan prompt yang menurunkan skor ditolak |
+| 16. GitHub & rilis | Workflow rilis, paket AppImage/installer Windows, varian Vulkan & CUDA, wizard pertama kali, cek versi baru | Tag v0.x menghasilkan binary di Releases yang bisa diinstal di komputer bersih dan lolos wizard sampai proyek contoh |
+
+Sambil menunggu Fase 8, shot list untuk trip pertama bisa dibuat manual dari tabel tema di bagian Format video. Trip pertama anggap sebagai latihan: uji kamera, mic, dan pipeline, tanpa kewajiban upload.
+
+**Urutan pengerjaan yang disarankan** tidak sama dengan nomor fase. Nomor fase dipertahankan agar prompt mudah dirujuk, tapi kerjakan dalam lima tahap ini:
+
+| Tahap | Fase | Hasil |
+| --- | --- | --- |
+| M1. MVP CLI | 0, 1, 2, 3, 4, 5, 6, 6B | Satu video lolos pemeriksa kualitas dari footage trip latihan |
+| M2. AI terkendali | 12, 15 | Mode tempel manual jalan dan kualitas prompt terukur |
+| M3. GUI lengkap | 7A, 7B, 7C, 16 | Seluruh alur dikerjakan dari browser, termasuk panduan pengguna |
+| M4. Siap launching channel | 8, 9, 11 | Shot list di lokasi, format panduan keluarga, bank musik; launching setelah 3–4 video di bank |
+| M5. Pertumbuhan | 10, 13, 14 | Kalender, narasi dan brand, belajar dari data penonton |
+
+## Cara eksekusi dengan Claude Code
+
+Dokumen ini menjadi sumber kebenaran di repo. `CLAUDE.md` memberi aturan tetap, dan setiap fase dijalankan dengan satu prompt pendek yang merujuk ke dokumen ini.
+
+**Persiapan repo:**
+
+1. Buat folder `travelcut`, lalu jalankan `git init`.
+2. Ekspor dokumen ini sebagai Markdown dan simpan sebagai `docs/DESIGN.md`.
+3. Buat file `CLAUDE.md` di root repo dengan isi blok di bawah.
+4. Jalankan `claude` di folder itu, lalu kirim prompt fase satu per satu.
+5. Setelah tiap fase: periksa hasil, jalankan sendiri dengan `samples/`, lalu `git commit`. Mulai sesi baru (`/clear`) sebelum fase berikutnya agar konteks tetap ringan.
+
+**Menghubungkan ke GitHub:** buat repo baru berstatus **private** di github.com tanpa README, lalu di folder `travelcut` jalankan `git remote add origin <url-repo>`, `git add . && git commit -m "Rancangan awal"`, dan `git push -u origin main`. Setelah Fase 1, setiap push otomatis dicek oleh CI.
+
+### Isi CLAUDE.md
+
+```markdown
+# TravelCut
+
+Editor video otomatis untuk channel YouTube liburan keluarga (pantai & pegunungan).
+Sumber kebenaran rancangan: docs/DESIGN.md. Baca bagian yang relevan sebelum
+mengerjakan sebuah fase. Jika implementasi harus menyimpang dari rancangan,
+jelaskan alasannya dan tambahkan catatan di bagian "Catatan implementasi"
+di akhir docs/DESIGN.md (baca juga keputusan yang sudah tercatat di sana).
+
+## Stack
+- C++20, CMake >= 3.24, vcpkg manifest mode; preset linux-release, linux-debug (ASan + UBSan),
+  linux-coverage, dan windows-release
+- whisper.cpp (submodule/FetchContent): backend GGML_VULKAN (rilis utama) atau GGML_CUDA
+  (varian -cuda), fallback CPU; Ollama via REST (cpr)
+- FFmpeg/ffprobe & ImageMagick 7 (`magick`) sebagai proses eksternal lewat reproc;
+  pengolahan gambar internal (resize, skor, kontras) lewat OpenCV
+- OpenCV, nlohmann-json, json-schema-validator, yaml-cpp, CLI11, spdlog, Drogon, Catch2
+- Frontend: web/ (React + Vite + TypeScript + Tailwind + TanStack Query, PWA)
+
+## Aturan kode
+- Nama kode & komentar dalam bahasa Inggris; semua pesan untuk pengguna dalam bahasa Indonesia.
+- RAII, tanpa raw new/delete, std::filesystem, std::expected (atau tl::expected) untuk error.
+- Perintah eksternal selalu vector<string>, tidak pernah string shell; catat di log saat --verbose.
+- Setiap stage mengimplementasikan IStage, menerima callback progress dan std::stop_token,
+  dan menyimpan hasil ke work/<project>/ agar bisa dilanjutkan.
+- Semua path lewat modul Paths; isi defaults/ disalin 1:1 ke <DATA> saat pertama jalan.
+- Prompt LLM hanya di prompts/*.md; output LLM selalu structured (JSON schema) + validasi + retry maks 3x.
+- Semua panggilan LLM lewat interface ILlmProvider, tidak pernah memanggil OllamaClient langsung dari stage.
+- LLM tidak boleh mengarang fakta lokasi (jam buka, harga, nama spot) di luar catatan pengguna.
+- Folder footage input bersifat read-only: jangan pernah mengubah, memindahkan, atau menghapus file pengguna.
+
+## Panduan pengguna (wajib tiap fase)
+- Tulis/perbarui docs/panduan/<nn>[a-c]-<topik>.md (mis. 02-ingest.md, 06b-pemeriksa-kualitas.md)
+  dalam bahasa Indonesia sederhana untuk fitur fase ini.
+- Fase GUI: panel Bantuan (tombol ?) per halaman membaca file itu, plus tooltip, empty state
+  dengan langkah berikutnya, dan pesan error yang menyebut apa yang harus dilakukan.
+- Fase CLI: `--help` setiap perintah berbahasa Indonesia dan sesuai dengan panduan.
+
+## QA & unit test (wajib tiap fase)
+- Tulis test untuk setiap fitur baru sesuai tabel "Test wajib" di docs/DESIGN.md (bagian QA).
+- Label ctest: unit (cepat, tanpa GPU/internet/Ollama), integration (ffmpeg, media sintetis),
+  slow (model sungguhan, dijalankan manual).
+- Cakupan minimal 80% untuk travelcut_core dan 70% untuk frontend; jangan sampai turun
+  (diukur dengan preset linux-coverage).
+- Golden file untuk builder argumen ffmpeg/magick; JSON schema test untuk semua JSON.
+- Bug diperbaiki dengan menulis test regresi lebih dulu.
+- Preset linux-debug memakai ASan + UBSan; clang-tidy dan clang-format harus bersih.
+
+## Kualitas hasil
+- Standar video ada di data/quality.yaml; render baru dianggap selesai jika lolos
+  `travelcut check` tanpa temuan merah (mulai Fase 6B).
+- Naikkan nomor versi prompt setiap perubahan. Mulai Fase 15, prompt di prompts/ hanya
+  boleh diubah jika skor `travelcut eval` tidak turun.
+- Rencana edit pertama dari AI disimpan sebagai edit_plan.<format>.ai.json dan tidak pernah
+  ditimpa, untuk mengukur selisih AI vs hasil akhir.
+- Sebelum menyatakan fase selesai, cek ulang bagian "Ukuran keberhasilan" dan
+  "Alur kerja pengguna" di docs/DESIGN.md: fitur baru harus mempercepat alur itu.
+
+## Teknis jangka panjang
+- Setiap file JSON punya schema_version; sediakan migrasi otomatis dari versi lama
+  (dengan backup file lama) dan test migrasi.
+- Log per proyek di work/<project>/logs/ dan perintah/tombol "paket diagnosis"
+  (log + config + versi alat, TANPA footage atau data pribadi) untuk debugging.
+- Siapkan paket instal (AppImage Linux, installer Windows), cara update, dan opsi
+  menjalankan server otomatis saat komputer menyala.
+- Catat durasi tiap tahap untuk perkiraan waktu proses; sediakan benchmark dengan
+  footage 4K panjang (label slow).
+
+## GitHub & data pribadi
+- Repo hanya berisi kode, defaults/, prompts/, docs/, dan data contoh FIKTIF.
+- Semua data pengguna (lokasi, nama keluarga, kamus istilah, riwayat, musik, brand,
+  model, work/) disimpan di folder data pengguna <DATA> lewat modul Paths, tidak
+  pernah di folder repo. Jangan pernah meng-commit footage, audio, model, atau .env.
+- Kerjakan tiap fase di cabang fase-NN-nama; CI harus hijau sebelum digabung ke main
+  (job Windows boleh gagal tanpa memblokir sampai Fase 16).
+- Perbarui CHANGELOG.md di setiap fase.
+
+## Alur kerja
+- Kerjakan satu fase per sesi, sesuai prompt fase. Di awal, tulis rencana singkat dulu.
+- Setelah perubahan: build (cmake --build --preset linux-release) dan jalankan test (ctest).
+  Perbaiki semua error sebelum menyatakan selesai.
+- Test tidak boleh membutuhkan GPU, internet, atau Ollama (pakai mock / video sintetis ffmpeg testsrc).
+- Di akhir fase: ringkas apa yang dibuat, cara mencobanya, dan kriteria selesai yang sudah/belum terpenuhi.
+- Jangan commit work/, music/, models/, samples/, web/dist, atau file *:Zone.Identifier.
+```
+
+### Prompt per fase
+
+Kirim satu blok per sesi. Setiap prompt diakhiri permintaan untuk berhenti, supaya Anda bisa memeriksa hasilnya dulu.
+
+**Fase 0 – Persiapan** (dikerjakan sendiri, Claude Code hanya membantu mengecek)
+
+```
+Bantu saya mengecek kesiapan Fase 0 sesuai tabel roadmap di docs/DESIGN.md, tanpa
+mengubah file apa pun: versi ffmpeg/ffprobe, `magick -version` (harus ImageMagick 7),
+`ollama list` (qwen2.5:7b, qwen2.5vl:7b, dan qwen2.5:14b jika VRAM >= 12 GB), model
+whisper di folder models, GPU dan VRAM (nvidia-smi atau vulkaninfo), cmake >= 3.24,
+compiler C++20, vcpkg, Node.js LTS, dan ruang disk kosong. Laporkan dalam tabel
+siap/belum beserta cara memperbaikinya, lalu berhenti.
+```
+
+**Fase 1 – Fondasi**
+
+```
+Baca CLAUDE.md dan docs/DESIGN.md (Ringkasan, Arsitektur, Struktur repo, Pipeline,
+Catatan implementasi). Kerjakan Fase 1: buat struktur repo, CMakeLists.txt,
+CMakePresets.json (linux-release, linux-debug dengan ASan + UBSan, linux-coverage,
+windows-release), vcpkg.json, .clang-format, .clang-tidy, library travelcut_core,
+src/core/Models (semua struct untuk file di tabel "File hasil kerja" + schema_version +
+serialisasi JSON + JSON schema; status proyek sebagai enum), Config loader (config.yaml,
+style.yaml contoh), interface IStage, interface ILlmProvider (kosong, diisi Fase 3),
+pencatatan durasi tahap ke worklog.json, log per proyek, perintah `travelcut diagnose`,
+dan perintah `travelcut doctor` (cek ffmpeg, ffprobe, magick versi 7, Ollama hidup,
+model Ollama & whisper tersedia, GPU Vulkan/CUDA, NVENC, VRAM). Siapkan juga repo
+GitHub: .gitignore ketat (footage, audio, model, work/, build/, web/dist, .env,
+*:Zone.Identifier), modul Paths (folder data pengguna <DATA> per OS, salin defaults/
+1:1 saat pertama jalan tanpa menimpa file yang sudah diubah; tidak ada data pribadi di
+repo), ci.yml dasar (build + test Linux release/debug/coverage, clang-tidy,
+clang-format; Windows continue-on-error), dan pemeriksa file terlarang. Tulis rencana
+dulu, lalu implementasi, build, test, dan berhenti.
+```
+
+**Fase 2 – Ingest & transkripsi**
+
+```
+Kerjakan Fase 2 sesuai docs/DESIGN.md: FFmpegRunner (reproc, progress dari
+`-progress pipe:1`), tahap ingest (ffprobe, rotasi HP, .MOV/.MP4/.MTS, klip tanpa audio,
+proxy 540p H.264 faststart) dan WhisperEngine + tahap transcribe (whisper.cpp sebagai
+library, bahasa id, timestamp kata, VAD). Tambahkan juga (bagian "Data, privasi, dan perangkat"):
+- cek ruang disk sebelum ingest, dengan perkiraan kebutuhan (proxy + file kerja)
+- sinkron jam kamera: selisih waktu per perangkat (dikenali dari model kamera di
+  metadata), bisa diatur pengguna, lalu urutan klip dihitung ulang
+- data/glossary.yaml (nama tempat, anggota keluarga, istilah lokal) dipakai sebagai
+  initial prompt whisper.cpp dan untuk koreksi otomatis transkrip
+Uji dengan folder samples/. Build, test, berhenti.
+```
+
+**Fase 3 – Analisis & kualitas**
+
+```
+Kerjakan Fase 3: SceneDetector (OpenCV), FootageQuality (goyang, blur, eksposur, audio
+angin/ombak/pecah, durasi, orientasi — lihat tabel di bagian Saran pengambilan footage),
+OllamaClient (cpr, structured output, retry), OllamaProvider yang mengimplementasikan
+ILlmProvider (stage hanya memanggil ILlmProvider), dan tahap analyze dengan model vision
+(deskripsi, kategori shot, skor). Keyframe diperkecil ke 768 px dengan OpenCV; frame blur
+tidak dikirim ke LLM. Test kualitas memakai video sintetis ffmpeg. Build, test, berhenti.
+```
+
+**Fase 4 – Perencanaan edit**
+
+```
+Kerjakan Fase 4: tahap plan dengan prompts/summarize_clip.md dan prompts/plan_story.md
+(gaya vlog keluarga yang hangat, bahasa Indonesia), map-reduce, validator lengkap sesuai
+bagian Pipeline (termasuk porsi bagian ±20% dan 20 detik end screen), dan loop perbaikan
+ke LLM. Simpan rencana pertama yang valid sebagai edit_plan.<format>.ai.json (tidak pernah
+ditimpa). Tambahkan `travelcut plan-edit <project>` yang membuka edit_plan.<format>.json
+di $EDITOR lalu memvalidasinya. Build, test, berhenti.
+```
+
+**Fase 5 – Musik & render**
+
+```
+Kerjakan Fase 5: tahap music (mood, durasi, riwayat lagu) dan render sesuai bagian
+Pipeline (normalisasi, latar blur untuk klip vertikal, file sementara per segmen, xfade,
+overlay PNG teks lokasi, subtitle opsional, sidechaincompress, loudnorm 2-pass -14 LUFS,
+NVENC dengan fallback libx264, mode --preview). Overlay teks lokasi dibuat sebagai PNG
+lewat `magick` (argumen diuji golden file). Laporkan progress.
+Tambahkan juga: hapus semua metadata termasuk GPS dari file output (-map_metadata -1,
+verifikasi dengan ffprobe di test), cek ruang disk sebelum render, dan manajemen GPU
+(tugas GPU satu per satu, minta Ollama melepas model dengan keep_alive 0 sebelum
+render/transkripsi, cek VRAM di doctor, fallback CPU). Build, test, berhenti.
+```
+
+**Fase 6 – Thumbnail, metadata, MVP**
+
+```
+Kerjakan Fase 6: tahap thumbnail (`magick` lewat reproc, 3 varian 1280x720, gaya dari
+style.yaml) dan metadata (3 judul, deskripsi, tag, chapter dari timestamp render, kredit
+musik). Tambahkan `travelcut worklog <project> <langkah> <menit>` untuk mencatat jam kerja
+manual ke worklog.json sampai pencatatan otomatis Fase 10 tersedia. Perbarui
+README: instalasi di Linux/WSL2 & Windows, build dengan CUDA, unduh model, pull model
+Ollama, alur kerja lengkap. Tambahkan juga backup: perintah `travelcut backup <project> --to <folder>` yang menyalin
+footage asli dengan checksum SHA-256 dan verifikasi, status backup per proyek (jumlah
+salinan), peringatan jika footage belum punya 2 salinan, perintah `travelcut clean`
+(hapus file sementara & proxy proyek yang sudah tayang, dengan konfirmasi) dan
+`travelcut archive`. Footage asli tidak pernah dihapus oleh program.
+Jalankan pipeline penuh pada samples/. Build, test, berhenti.
+```
+
+**Fase 6B – Pemeriksa kualitas**
+
+```
+Kerjakan Fase 6B sesuai bagian "Standar kualitas video dan pemeriksa otomatis" di
+docs/DESIGN.md.
+1. data/quality.yaml berisi semua standar di tabel, bisa ditimpa per format.
+2. QualityChecker (tanpa LLM): ebur128 (LUFS & true peak), blackdetect, freezedetect,
+   silencedetect pada file render; posisi teks overlay terhadap peta area aman
+   (16:9 dan 9:16, disimpan di data/safe_zones.yaml); aturan subtitle; aturan chapter
+   (00:00, minimal 3, tiap bab >= 10 detik); panjang judul; keterbacaan thumbnail
+   (diperkecil lalu ukur kontras teks); lisensi musik lengkap; metadata GPS kosong;
+   area blur diterapkan; 20 detik terakhir tersedia untuk end screen.
+3. Tahap plan dan render menyisakan 20 detik akhir untuk end screen (latar dari brand).
+4. `travelcut check <project>` mencetak laporan hijau/kuning/merah dengan detik/bagian
+   bermasalah; simpan ke work/<project>/quality_report.json. Status "siap upload"
+   ditolak jika ada temuan merah.
+5. Aturan yang fiturnya belum ada (area blur sebelum Fase 7C, lisensi lengkap sebelum
+   Fase 11) dilaporkan "belum berlaku", bukan merah.
+6. Test dengan video sintetis yang sengaja melanggar setiap aturan.
+Test, panduan pengguna, build, berhenti. (Tampilan laporan di GUI dikerjakan di Fase 7C.)
+```
+
+**Fase 7A – Server**
+
+```
+Kerjakan Fase 7A sesuai bagian Server web dan frontend: target travelcut-server (Drogon),
+JobManager (1 worker, jobs.json, cancel, pulih saat restart), WebSocket /ws, semua endpoint
+bertanda 7A di tabel endpoint (termasuk API untuk mode tempel manual dan evaluasi AI dari
+Fase 12 dan 15), /media dengan HTTP Range dan pencegahan path traversal, mode LAN dengan
+token dan HTTPS (CA lokal + sertifikat dibuat otomatis, QR untuk memasang CA di HP),
+opsi EMBED_WEB, docs/openapi.yaml. Test endpoint, path traversal, token, dan HTTPS;
+beri contoh curl. Berhenti.
+```
+
+**Fase 7B – Frontend dasar**
+
+```
+Kerjakan Fase 7B: frontend di web/ (React + Vite + TypeScript + Tailwind + TanStack Query +
+React Router), klien API dari docs/openapi.yaml (openapi-typescript), hook useJobEvents
+(WebSocket, reconnect), halaman Dashboard, Pipeline, Klip & Scene, Pengaturan. UI bahasa
+Indonesia, tema terang/gelap, responsif. Vite proxy ke :8080; target CMake `web`.
+Bangun juga sistem panduan pengguna sesuai bagian "Panduan pengguna di GUI":
+tur pertama, panel Bantuan per halaman yang membaca docs/panduan/*.md (render markdown),
+tooltip, empty state, kotak Langkah berikutnya, dan glosarium. Tambahkan Vitest + React
+Testing Library dan Playwright (E2E desktop & 375 px) ke CI.
+Build, uji alur dengan samples/, berhenti.
+```
+
+**Fase 7C – Editor, musik, render, publikasi**
+
+```
+Kerjakan Fase 7C: Editor Rencana Edit (timeline per bagian cerita, dnd-kit, panel segmen
+dengan proxy + wavesurfer.js regions untuk start/end, kata transkrip, peringatan potong
+kalimat, tambah/hapus segmen, preview urutan, undo/redo, total durasi vs target), halaman
+Musik, Render, dan Publikasi (pilih thumbnail, edit metadata, tombol salin, peringatan
+panjang judul > 100 dan deskripsi > 5000 karakter). Tambahkan juga: editor subtitle (koreksi teks per baris dengan preview, koreksi
+disimpan ke data/glossary.yaml) dan alat blur area (gambar kotak di preview, atur
+durasi, render memakai filter boxblur; untuk wajah orang asing, pelat nomor, seragam
+sekolah), serta peringatan jika teks overlay/judul menyebut lokasi rumah.
+Tambahkan juga halaman laporan pemeriksa kualitas (temuan bisa diklik menuju detik
+bermasalah di editor) dan halaman "Kualitas AI" (data dari Fase 15, tombol suka/tidak
+suka di setiap hasil AI). Terapkan semua poin "Standar UX" di docs/DESIGN.md.
+Uji alur penuh, berhenti.
+```
+
+**Fase 8 – Saran pengambilan footage**
+
+```
+Kerjakan Fase 8 sesuai bagian Saran pengambilan footage: model TripBrief/ShotItem/ShotList,
+template data/shot_templates/*.yaml (minimal pantai dan pegunungan dengan sub-tipe
+kebun_teh, curug, danau, camping, bukit_sunrise, kawah, termasuk tips teknis dan checklist
+keselamatan), ShotPlanner (prompts/shot_plan.md), ShotClassifier, ShotMatcher, GapReport
+(prompts/gap_report.md), ShotStats, endpoint shot list & evaluasi, CLI `shotlist` dan `gaps`.
+Frontend: halaman Rencana Rekam, mode Di Lokasi (PWA offline dengan Dexie + sinkronisasi),
+dan Evaluasi Footage. Pastikan Service Worker terpasang lewat HTTPS mode LAN. Uji di
+viewport 375 px dan offline. Build, test, berhenti.
+```
+
+**Fase 9 – Format video & tema**
+
+```
+Kerjakan Fase 9 sesuai bagian Format video dan tema pantai/pegunungan: data/formats/*.yaml
+untuk semua format di tabel, validator struktur, total durasi (±15%) & porsi tiap bagian
+(±20%), multi-output (edit_plan.<format>.json), Shorts 9:16 dengan crop mengikuti orang
+(OpenCV DNN; model disimpan di <DATA>/models, dicek oleh doctor, fallback crop tengah
+jika model tidak ada), halaman
+Biaya Perjalanan + kartu rekap biaya, kalkulator matahari offline (NOAA), Perpustakaan
+Lokasi dengan peta Leaflet, preset warna pantai_cerah & gunung_sejuk, Nilai dari Anak-Anak,
+mood musik baru, dan editor template di Pengaturan. Build, test, berhenti.
+```
+
+**Fase 10 – Kalender konten**
+
+```
+Kerjakan Fase 10 sesuai bagian Kalender konten dan ritme anti-burnout: status proyek,
+kalender bulanan + kanban, target ritme, bank video dan peringatan lembut, tipe trip
+syuting penuh/santai, pencatatan waktu kerja per tahap + grafik, halaman Evaluasi
+3 Bulanan, notifikasi PWA opsional dengan bahasa yang ramah. Build, test, berhenti.
+```
+
+**Fase 11 – Bank Musik**
+
+```
+Kerjakan Fase 11 sesuai lampiran Musik bebas royalti di docs/DESIGN.md: fitur Bank Musik
+(core, API, frontend).
+1. Folder music/inbox/: file baru dideteksi, dipindah ke music/library/ setelah diproses,
+   dan dicatat di music_library.json.
+2. Analisis audio tanpa LLM: BPM, energi rata-rata dan variasinya, loudness (LUFS), deteksi
+   vokal sederhana, durasi, titik awal/akhir yang bagus untuk fade (aubio atau ffmpeg
+   ebur128/astats).
+3. LLM (prompts/music_tagging.md, structured output) memberi label mood dari daftar tetap
+   di config (pantai_ceria, tropis_santai, gunung_tenang, petualangan_hutan, haru, epik),
+   bagian cerita yang cocok, dan alasan singkat. Pengguna bisa mengoreksi.
+4. Lisensi wajib: sumber (YouTube Audio Library, NCS, Pixabay, FMA, Incompetech, lainnya),
+   jenis lisensi, URL halaman sumber, file bukti, teks kredit. Lagu berstatus "belum
+   lengkap" tidak boleh dipilih tahap music/render. Peringatan jika lisensi CC mengandung
+   NC atau ND.
+5. Laporan kekurangan bank: jumlah lagu per mood, frekuensi pemakaian (data/music_history.json), dan
+   saran pencarian dari LLM (mood, BPM, instrumen, kata kunci).
+6. Frontend: halaman Bank Musik (tabel dengan filter mood/BPM/status lisensi, pemutar
+   cuplikan + waveform, form lisensi, kartu "Saran lagu yang perlu dicari").
+Jangan menambahkan fitur pengunduhan dari YouTube atau situs lain; semua lagu masuk lewat
+folder inbox atau upload manual. Build, test, berhenti.
+```
+
+**Fase 12 – Pembagian LLM (mode tempel manual)**
+
+```
+Kerjakan Fase 12 sesuai bagian "Pembagian LLM: lokal dan Claude" di docs/DESIGN.md.
+1. Lengkapi interface ILlmProvider yang sudah ada sejak Fase 1/3 (chat, structured output
+   JSON schema, gambar opsional) dan buat LlmRouter yang membaca llm.routing di
+   config.yaml. Semua tugas LLM yang sudah ada dipindah memakai router. Nilai "premium"
+   diarahkan ke llm.premium_provider.
+2. Provider yang diimplementasikan sekarang: OllamaProvider (yang sudah ada) dan
+   ManualProvider. Mode "none" = semua tugas premium memakai llm.fallback.
+   Siapkan tempat untuk provider claude_code dan anthropic_api nanti, tapi JANGAN
+   implementasikan dan jangan tambahkan dependensi API apa pun sekarang.
+3. ManualProvider: tugas premium berhenti dengan status "menunggu jawaban" dan
+   menyimpan work/<project>/manual/<tugas>.prompt.md berisi instruksi, JSON schema,
+   data ringkas, dan contoh format jawaban, dirancang agar mudah ditempel ke chat
+   Claude. Jawaban ditempel di frontend atau disimpan sebagai <tugas>.answer.json
+   (CLI: `travelcut answer <project> <tugas> <file>`). Ekstrak JSON dari teks jawaban
+   (abaikan teks di luar blok JSON), validasi, tampilkan error yang jelas jika gagal,
+   lalu lanjutkan pipeline. Tombol "Lewati, pakai model lokal" memakai llm.fallback.
+4. Anonimisasi: nama anggota keluarga dari data/glossary.yaml (dan dari brief jika sudah
+   ada, Fase 8) diganti peran sebelum masuk paket prompt, lalu dikembalikan di jawaban.
+5. Validasi config: tugas yang mengirim gambar tidak boleh diarahkan ke premium.
+6. Frontend: kartu "Menunggu jawaban Claude" di halaman Pipeline (tombol Salin prompt,
+   kotak tempel jawaban, status validasi, tombol Lewati) dan halaman Pengaturan > AI
+   untuk melihat routing dan memilih premium_provider (manual/none).
+7. Test: router, anonimisasi bolak-balik, ekstraksi & validasi JSON dari jawaban
+   yang berisi teks tambahan. Build, test, berhenti.
+```
+
+**Fase 13 – Audio, warna & brand**
+
+```
+Kerjakan Fase 13 sesuai bagian "Kualitas channel lanjutan" di docs/DESIGN.md:
+1. Rekam narasi di GUI (MediaRecorder di browser, upload ke server), pengurangan noise
+   dengan ffmpeg afftdn/arnndn (bisa dipilih), penyamaan level ke audio klip, dan
+   penempatan narasi sebagai segmen di editor (intro, rekap biaya, penutup).
+2. Profil warna per perangkat dan penyamaan warna antar kamera ke satu acuan sebelum
+   preset tema; preview sebelum/sesudah di frontend.
+3. Folder brand/ (logo, intro/outro, palet, font) yang dipakai render, thumbnail, dan
+   overlay. Tolak font tanpa file lisensi; sertakan panduan memilih font OFL.
+Test, panduan pengguna, build, berhenti.
+```
+
+**Fase 14 – Data penonton & checklist upload**
+
+```
+Kerjakan Fase 14 sesuai bagian "Kualitas channel lanjutan" di docs/DESIGN.md:
+0. Sebelum menulis kode, minta saya mengekspor CSV nyata dari YouTube Studio dan cek
+   kolom yang benar-benar tersedia (terutama kurva retensi). Sesuaikan rancangan dan
+   catat di "Catatan implementasi" jika data yang dibutuhkan tidak ada.
+1. Impor CSV ekspor YouTube Studio (retensi penonton, CTR, sumber trafik) per video,
+   tanpa API; parser toleran terhadap perubahan nama kolom, disertai contoh file test
+   (fiktif).
+2. Grafik retensi ditumpuk dengan pita bagian dari edit_plan final; tandai penurunan
+   tajam dan bagian penyebabnya.
+3. Saran perubahan porsi durasi dan pola judul di template format, dibuat dari data
+   beberapa video (LLM premium lewat mode tempel manual, data diringkas dulu).
+4. Checklist upload yang bisa dicentang (video, judul, deskripsi, tag, thumbnail, SRT,
+   pengaturan dibuat untuk anak, jadwal tayang, playlist) yang mengubah status proyek.
+5. Alat channel di halaman Publikasi: kolom kata kunci dari pencarian YouTube (dipakai
+   LLM untuk judul/deskripsi), saran playlist, 3 saran komentar pin, pratinjau
+   thumbnail berdampingan dengan 5 thumbnail sebelumnya, tautan Short ke video panjang
+   asalnya, dan pengingat membalas komentar 24 jam pertama.
+Test, panduan pengguna, build, berhenti.
+```
+
+**Fase 15 – Evaluasi AI** (dikerjakan setelah Fase 12, sebelum GUI)
+
+```
+Kerjakan Fase 15 sesuai bagian "Menjaga kualitas hasil AI" di docs/DESIGN.md.
+1. tests/golden_projects/ berisi 3 proyek contoh (pantai, pegunungan, trip pendek)
+   dalam bentuk JSON ringkas + jawaban acuan; tanpa file video.
+2. `travelcut eval [--prompt <nama>] [--provider ollama|manual-fixture]`: jalankan
+   prompt pada golden set, nilai dengan aturan terukur (JSON valid, struktur format,
+   durasi, shot wajib, tidak ada fakta lokasi di luar catatan, panjang judul), simpan
+   skor per versi prompt & model ke data/eval_history.json, bandingkan dengan versi
+   sebelumnya. Mode manual-fixture memakai jawaban tersimpan agar bisa jalan di CI.
+3. Nomor versi di bagian atas setiap file prompts/*.md; setiap hasil AI mencatat versi
+   prompt dan model.
+4. Umpan balik: simpan suka/tidak suka + catatan per hasil AI, dan hitung selisih
+   edit_plan awal vs final (segmen dipakai, diubah, dihapus, ditambah).
+5. Few-shot: pengguna bisa menandai hasil terbaik sebagai contoh; maksimal 3 contoh
+   per prompt disisipkan otomatis.
+6. Endpoint API untuk data di atas (halaman "Kualitas AI" dibuat di Fase 7B/7C).
+Test, panduan pengguna, build, berhenti.
+```
+
+**Fase 16 – GitHub, rilis & distribusi** (setelah Fase 7C)
+
+```
+Kerjakan Fase 16 sesuai bagian "GitHub, rilis, dan distribusi" di docs/DESIGN.md.
+1. .github/workflows/release.yml (tag v*): build Linux & Windows (opsional macOS),
+   varian whisper.cpp Vulkan (utama) dan CUDA (-cuda), jalankan test unit+integration,
+   paket AppImage + tar.gz (Linux), installer .exe (NSIS atau Inno Setup) + zip
+   (Windows), SHA256SUMS.txt, catatan rilis dari CHANGELOG.md, lisensi pihak ketiga.
+2. Wizard pertama kali (GUI + CLI `travelcut setup`): pilih lokasi <DATA>, salin
+   defaults/, cek & panduan instal FFmpeg, ImageMagick 7, dan Ollama, unduh model
+   whisper dan model deteksi orang dengan progress + checksum, pull model Ollama
+   (sesuai VRAM), cek GPU/VRAM, buat proyek contoh dari klip sintetis fiktif.
+3. Cek versi baru dari GitHub Releases (bisa dimatikan di Pengaturan), tampilkan
+   catatan rilis, tidak memasang otomatis; migrasi data berdasarkan schema_version
+   dengan backup otomatis.
+4. Uji paket di container/VM bersih (Ubuntu LTS & Windows) lewat job CI terpisah:
+   instal, jalankan `travelcut doctor` dan `travelcut setup --non-interactive`
+   dengan model dummy.
+Test, panduan pengguna (cara mengunduh dari Releases, instal, update), build, berhenti.
+```
+
+**Tips:** jika Claude Code tersesat atau build terus gagal, mulai sesi baru, minta dia membaca `docs/DESIGN.md` dan `git diff`, lalu lanjutkan dari kriteria selesai yang belum terpenuhi.
+
+## Lampiran
+
+### Musik bebas royalti
+
+Sumber yang umum dipakai: YouTube Audio Library (paling aman untuk YouTube), Pixabay Music, Free Music Archive (cek jenis lisensi CC tiap lagu), dan Incompetech (CC-BY, wajib kredit). Syarat lisensi bisa berubah, jadi baca ulang syaratnya saat mengunduh.
+
+- Simpan bukti lisensi tiap lagu (tangkapan layar halaman atau file lisensi) di samping file lagunya.
+- Lagu “no copyright” dari pihak ketiga tetap bisa terkena klaim Content ID. Bukti lisensi dipakai untuk mengajukan sengketa.
+- Isi kolom `teks_kredit` agar kredit masuk ke deskripsi video secara otomatis.
+
+**Bank Musik (Fase 11):** lagu diunduh manual dari tombol unduh resmi tiap sumber, lalu ditaruh di `music/inbox/`. Program menganalisis audionya, LLM memberi label mood, dan lagu baru bisa dipakai setelah data lisensinya lengkap. LLM juga memberi saran lagu yang perlu dicari berdasarkan stok per mood.
+
+Lagu tidak diambil dari video YouTube dengan youtube-dl/yt-dlp. Cara itu melanggar Ketentuan Layanan YouTube, bukti lisensinya lemah saat ada klaim Content ID, dan kualitas audionya sudah turun karena kompresi.
+
+### Keselamatan dan privasi keluarga
+
+- Pantai: waspadai arus balik (rip current). Anak selalu dalam jangkauan tangan orang dewasa saat di air. Pilih pantai yang ada penjaga atau bendera tanda aman, dan cek prakiraan gelombang dan cuaca BMKG sebelum berangkat.
+- Pegunungan: curug bisa banjir bandang saat hujan di hulu. Hindari saat langit gelap atau musim hujan deras. Bawa jaket dan obat-obatan, dan pilih jalur sesuai kemampuan anak terkecil.
+- Orang dewasa yang merekam bukan orang yang menjaga anak di air.
+- Cek aturan drone dan larangan merekam di setiap lokasi, terutama kawasan konservasi.
+- Jangan tampilkan nama sekolah, seragam, alamat rumah, atau pelat nomor kendaraan.
+- Saat upload, YouTube meminta pernyataan apakah video dibuat untuk anak-anak. Vlog keluarga biasanya bukan konten untuk anak walaupun ada anak di dalamnya.
+
+### Risiko dan mitigasi
+
+| Risiko | Mitigasi |
+| --- | --- |
+| LLM 7B menghasilkan JSON atau rencana yang kacau | Structured output + validator + retry; model 14B khusus tahap plan; koreksi manual di editor |
+| LLM mengarang fakta tempat wisata | Larangan di prompt; fakta lokasi hanya dari catatan pengguna dan Perpustakaan Lokasi |
+| Render lambat atau gagal tanpa GPU | Mode preview, NVENC dengan fallback, file sementara per segmen agar bisa dilanjutkan |
+| Browser tidak bisa memutar file HEVC/.MOV | Proxy 540p H.264 dibuat saat ingest |
+| Build C++ sulit di Windows | Kembangkan di Linux/WSL2 dulu, vcpkg + preset untuk Windows belakangan |
+| Klaim hak cipta musik | Library lokal dengan bukti lisensi dan kredit otomatis |
+| Footage keluarga bocor | Semua proses lokal, server default hanya 127.0.0.1, mode LAN wajib token dan HTTPS |
+| PWA offline atau rekam narasi tidak jalan di HP | Mode LAN memakai HTTPS dengan CA lokal (secure context), alternatif Tailscale HTTPS |
+| Ekspor CSV YouTube Studio tidak memuat data yang dibutuhkan | Cek dengan ekspor nyata sebelum Fase 14; parser toleran terhadap kolom yang berubah |
+| Burnout keluarga | Siklus 2 minggu, trip santai, bank video, evaluasi 3 bulanan |
+| Footage keluarga hilang karena disk rusak | Backup 3-2-1 dengan checksum, peringatan jika belum ada 2 salinan, program tidak pernah menghapus footage asli |
+| Lokasi rumah bocor lewat video | Metadata GPS dihapus dari output, peringatan teks lokasi rumah, upload setelah pulang |
+| VRAM habis saat Whisper, Ollama, dan render berjalan bersamaan | Tugas GPU satu per satu, Ollama melepas model sebelum render, fallback CPU |
+| Proyek lama tidak terbuka setelah program diperbarui | schema\_version di setiap JSON dan migrasi otomatis dengan test |
+| Data pribadi keluarga ikut ter-commit ke GitHub | Folder data pengguna terpisah dari repo, .gitignore ketat, pemeriksa file terlarang di CI, repo private |
+
+### Catatan implementasi
+
+Bagian ini diisi oleh Claude Code selama pengembangan: keputusan yang menyimpang dari rancangan, beserta alasannya.
+
+**2026-12-18 – Revisi rancangan sebelum Fase 1.** Hasil telaah `CLAUDE.md` dan dokumen ini; semua perubahan sudah diterapkan di bagian terkait di atas.
+
+1. **HTTPS untuk mode LAN.** Service Worker, mikrofon, dan notifikasi hanya jalan di secure context, jadi PWA offline (Fase 8) dan rekam narasi (Fase 13) tidak akan jalan dari HP lewat `http://<ip-lan>`. Mode LAN kini wajib HTTPS dengan CA lokal (Fase 7A); alternatif Tailscale.
+2. **ImageMagick lewat CLI `magick`, bukan Magick++.** Sama seperti FFmpeg: argumen bisa diuji dengan golden file (sesuai aturan QA), `doctor` cukup mengecek satu executable, dan kita tidak bergantung pada ketersediaan ImageMagick 7 di vcpkg (terutama Windows). Pengolahan gambar internal (resize keyframe, kontras thumbnail) memakai OpenCV.
+3. **Struktur `defaults/` dibuat sama dengan `<DATA>`** (`defaults/data/quality.yaml`, `defaults/data/formats/`, dst.), sehingga semua path `data/...` di dokumen berlaku dan penyalinan cukup 1:1. Musik: `music/inbox/`, `music/library/`, `music/music_library.json`; riwayat lagu diganti nama menjadi `data/music_history.json`.
+4. **Backend whisper.cpp:** Vulkan untuk rilis utama, CUDA untuk varian `-cuda`. `doctor` mengecek Vulkan/CUDA, NVENC, dan VRAM. Render tetap NVENC dengan fallback libx264.
+5. **VRAM:** `qwen2.5:14b` tidak muat penuh di 8 GB; dengan VRAM < 12 GB, fallback disarankan `qwen2.5:7b`.
+6. **Data ukuran keberhasilan dikumpulkan sejak M1:** snapshot `edit_plan.<format>.ai.json` sejak Fase 4 dan `travelcut worklog` sejak Fase 6, supaya video pertama sudah punya angka nyata.
+7. **`ILlmProvider` sejak Fase 1/3.** Tahap pipeline tidak memanggil Ollama langsung, sehingga Fase 12 hanya menambah router dan `ManualProvider`.
+8. **Sumber nama untuk anonimisasi** adalah `data/glossary.yaml` (Fase 2), karena Fase 12 (M2) dikerjakan sebelum brief Fase 8 (M4).
+9. **Status proyek sebagai enum di `project.json` sejak Fase 1,** karena Fase 6B sudah menolak status `siap_upload`; kalender dan kanban tetap di Fase 10.
+10. **Aturan pemeriksa kualitas yang fiturnya belum ada** (blur, lisensi Bank Musik) dilaporkan “belum berlaku”, bukan merah.
+11. **Aturan eval prompt berlaku mulai Fase 15;** sebelumnya hanya kewajiban menaikkan nomor versi.
+12. **Toleransi durasi:** total ±15% dari target, porsi tiap bagian ±20% (sebelumnya terlihat bertentangan).
+13. **CI Windows `continue-on-error` sampai Fase 16;** preset `linux-debug` (ASan + UBSan) dan `linux-coverage` dibuat di Fase 1.
+14. **Proyek contoh wizard memakai klip sintetis fiktif,** karena `samples/` berisi footage pribadi dan tidak ikut di repo/paket.
+15. **Model deteksi orang (OpenCV DNN) untuk crop Shorts** diunduh oleh wizard dan dicek `doctor`; tanpa model, crop jatuh ke tengah.
+16. **Daftar CLI, tabel endpoint (dengan kolom fase), dan tabel file proyek dilengkapi;** nama panduan `docs/panduan/<nn>[a-c]-<topik>.md`; prompt Fase 0 ditambahkan.
+17. **Ekspor CSV YouTube Studio perlu dicek dengan file nyata** sebelum Fase 14, karena belum pasti kurva retensi tersedia di ekspor.
