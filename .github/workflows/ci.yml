@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [main]  # branches are checked through their pull request, not twice
   pull_request:
   workflow_dispatch:  # manual run, e.g. to check Windows before merging
 

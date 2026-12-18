@@ -27,6 +27,8 @@ semantic versioning.
 - Perbaikan: golden file test dikunci ke akhir baris LF (job Windows gagal karena CRLF).
 - CI: job Windows hanya berjalan setelah merge ke `main` atau dijalankan manual, untuk menghemat
   menit GitHub Actions.
+- CI: pemicu `push` hanya untuk `main`; cabang fase diuji lewat pull request (sebelumnya CI
+  berjalan dua kali per push).
 - Panduan `docs/panduan/03-analisis.md`; panduan instalasi diperbarui untuk Ollama di Windows
   (WSL mode mirrored) dan alamat unduhan ImageMagick 7 yang baru.
 

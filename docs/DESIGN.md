@@ -1206,3 +1206,4 @@ Bagian ini diisi oleh Claude Code selama pengembangan: keputusan yang menyimpang
 12. **Batas paralel build**: preset build memakai `jobs: 6` dan clang-tidy `-j 4`, karena WSL 10 GB sempat kehabisan memori saat build debug, coverage, dan clang-tidy berjalan bersamaan.
 13. **Golden file** dikunci ke akhir baris LF lewat `.gitattributes` (job Windows gagal karena checkout CRLF).
 14. **Job Windows di CI hanya berjalan setelah merge ke `main`** atau saat dijalankan manual (Actions → CI → Run workflow, `workflow_dispatch`), tidak di setiap PR, karena menit Windows dihitung dua kali lipat dan kuota Actions repo private terbatas. Job ini tetap belum wajib sampai Fase 16.
+15. **Pemicu `push` CI dibatasi ke `main`.** Cabang fase diuji lewat event `pull_request`; sebelumnya setiap push ke cabang ber-PR menjalankan CI dua kali (push + pull_request). Push ke cabang tanpa PR tidak lagi memicu CI; jalankan manual lewat `workflow_dispatch` jika perlu.
