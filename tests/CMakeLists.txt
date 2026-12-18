@@ -10,6 +10,7 @@ add_executable(travelcut_unit_tests
   unit/test_document.cpp
   unit/test_ffmpeg.cpp
   unit/test_footage_quality.cpp
+  unit/test_format.cpp
   unit/test_frame_analysis.cpp
   unit/test_glossary.cpp
   unit/test_ingest_stage.cpp
@@ -18,12 +19,15 @@ add_executable(travelcut_unit_tests
   unit/test_models.cpp
   unit/test_ollama.cpp
   unit/test_paths.cpp
+  unit/test_plan_stage.cpp
+  unit/test_plan_validator.cpp
   unit/test_project_store.cpp
   unit/test_prompt.cpp
   unit/test_redact.cpp
   unit/test_schema.cpp
   unit/test_speech.cpp
   unit/test_stage_runner.cpp
+  unit/test_story_input.cpp
   unit/test_subtitles.cpp
   unit/test_transcribe_stage.cpp
   unit/test_yaml.cpp

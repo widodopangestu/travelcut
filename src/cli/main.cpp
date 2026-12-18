@@ -177,6 +177,15 @@ int main(int argc, char** argv) {
         ->expected(2);
     tc::cli::localize(*clock_cmd);
 
+    tc::cli::PlanEditArgs plan_edit_args;
+    auto* plan_edit_cmd = app.add_subcommand(
+        "plan-edit",
+        "Buka rencana edit (edit_plan.<format>.json) di editor teks ($EDITOR), lalu periksa apakah masih valid");
+    plan_edit_cmd->group("PERINTAH");
+    plan_edit_cmd->add_option("project", plan_edit_args.project, "ID proyek")->required();
+    plan_edit_cmd->add_flag("--cek", plan_edit_args.check_only, "Hanya periksa rencana, tanpa membuka editor");
+    tc::cli::localize(*plan_edit_cmd);
+
     try {
         app.parse(argc, argv);
     } catch (const CLI::CallForHelp&) {
@@ -226,6 +235,9 @@ int main(int argc, char** argv) {
     }
     if (clock_cmd->parsed()) {
         return tc::cli::cmd_clock(*paths, clock_args);
+    }
+    if (plan_edit_cmd->parsed()) {
+        return tc::cli::cmd_plan_edit(*paths, plan_edit_args);
     }
 
     if (diagnose->parsed()) {

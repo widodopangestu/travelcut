@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/clip_summaries.schema.json",
+  "title": "Ringkasan klip (tahap plan, langkah map)",
+  "type": "object",
+  "properties": {
+    "schema_version": {"$ref": "common.schema.json#/definitions/schema_version"},
+    "format": {"type": "string"},
+    "clips": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "clip_id": {"$ref": "common.schema.json#/definitions/id"},
+          "summary": {"type": "string"},
+          "suggested_section": {"type": "string"},
+          "highlights": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start_s": {"type": "number", "minimum": 0},
+                "end_s": {"type": "number", "minimum": 0},
+                "why": {"type": "string"}
+              },
+              "additionalProperties": false,
+              "required": ["start_s", "end_s", "why"]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": ["clip_id", "summary", "suggested_section", "highlights"]
+      }
+    },
+    "generated_by": {"$ref": "common.schema.json#/definitions/generated_by"}
+  },
+  "additionalProperties": false,
+  "required": ["schema_version", "format", "clips"]
+}

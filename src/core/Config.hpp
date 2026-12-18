@@ -24,8 +24,9 @@ TC_DEFINE_JSON(ToolsConfig, ffmpeg, ffprobe, magick)
 struct OllamaConfig {
     std::string url{"http://127.0.0.1:11434"};
     int timeout_s{300};
+    int num_ctx{12288};
 };
-TC_DEFINE_JSON(OllamaConfig, url, timeout_s)
+TC_DEFINE_JSON(OllamaConfig, url, timeout_s, num_ctx)
 
 struct WhisperConfig {
     std::string model;

@@ -25,18 +25,21 @@ struct OllamaChatRequest {
 // for the user: Ollama not running, model not pulled, too slow.
 class OllamaClient {
 public:
-    OllamaClient(IHttpClient& http, std::string base_url, std::chrono::milliseconds timeout);
+    // num_ctx: context length asked from Ollama (its own default is too small for long prompts);
+    // 0 keeps Ollama's default.
+    OllamaClient(IHttpClient& http, std::string base_url, std::chrono::milliseconds timeout, int num_ctx = 0);
 
     // Returns message.content of the answer.
     Result<std::string> chat(const OllamaChatRequest& request, std::stop_token stop);
 
-    [[nodiscard]] static nlohmann::json chat_body(const OllamaChatRequest& request);
+    [[nodiscard]] static nlohmann::json chat_body(const OllamaChatRequest& request, int num_ctx = 0);
     [[nodiscard]] const std::string& base_url() const { return base_url_; }
 
 private:
     IHttpClient& http_;
     std::string base_url_;
     std::chrono::milliseconds timeout_;
+    int num_ctx_;
 };
 
 }  // namespace tc

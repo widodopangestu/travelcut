@@ -1,0 +1,46 @@
+# Format video utama: panduan keluarga (±12 menit, 16:9).
+# share = porsi durasi tiap bagian (jumlahnya 1). Bagian "optional: true" boleh kosong jika
+# tidak ada footage-nya; porsi bagian yang ada lalu dihitung ulang.
+schema_version: 1
+id: panduan_keluarga
+name: Panduan keluarga
+aspect: "16:9"
+target_duration_s: 720
+min_duration_s: 60          # rencana lebih pendek dari ini ditolak
+end_screen_s: 20            # 20 detik terakhir disisakan untuk end screen
+min_segment_s: 1.5
+max_footage_use: 0.6        # target dibatasi 60% dari footage yang layak pakai
+sections:
+  - id: hook
+    title: Hook
+    share: 0.042
+    description: "Momen terbaik dan janji isi video, dalam 15 detik pertama."
+  - id: perjalanan
+    title: Perjalanan
+    share: 0.083
+    optional: true
+    description: "Perjalanan dan transportasi: kendaraan, jalan, tips bawa anak."
+  - id: penginapan
+    title: Penginapan dan persiapan
+    share: 0.125
+    optional: true
+    description: "Penginapan atau persiapan sebelum ke lokasi."
+  - id: spot
+    title: Spot wisata
+    share: 0.5
+    description: "3–5 spot: establishing, aktivitas, reaksi anak, tips."
+  - id: kuliner
+    title: Kuliner
+    share: 0.125
+    optional: true
+    description: "Makanan dan suasana makan."
+  - id: rekap
+    title: Rekap
+    share: 0.083
+    optional: true
+    description: "Rekap trip; nanti dilengkapi kartu total biaya (Fase 9)."
+  - id: penutup
+    title: Kesan keluarga
+    share: 0.042
+    description: "Kesan keluarga, nilai dari anak-anak, suasana akhir. Di bawah end screen."
+music_moods: [pantai_ceria, tropis_santai, gunung_tenang, petualangan_hutan, hangat_keluarga, santai]

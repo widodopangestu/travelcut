@@ -100,7 +100,8 @@ struct LlmProviders::Impl {
 
 LlmProviders::LlmProviders(const Config& config, IHttpClient& http)
     : impl_(std::make_unique<Impl>(
-          Impl{config, OllamaClient(http, config.ollama.url, std::chrono::seconds(config.ollama.timeout_s))})) {}
+          Impl{config, OllamaClient(http, config.ollama.url, std::chrono::seconds(config.ollama.timeout_s),
+                                    config.ollama.num_ctx)})) {}
 
 LlmProviders::~LlmProviders() = default;
 

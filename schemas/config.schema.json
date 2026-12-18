@@ -40,6 +40,10 @@
         "timeout_s": {
           "type": "integer",
           "minimum": 1
+        },
+        "num_ctx": {
+          "type": "integer",
+          "minimum": 2048
         }
       },
       "additionalProperties": false,

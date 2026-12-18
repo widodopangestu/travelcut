@@ -343,6 +343,32 @@ struct EditPlan {
 };
 TC_DEFINE_JSON(EditPlan, schema_version, format, target_duration_s, end_screen_s, sections, generated_by)
 
+// ---------------------------------------------------------------- clip_summaries.json
+
+struct ClipHighlight {
+    double start_s{0.0};
+    double end_s{0.0};
+    std::string why;
+};
+TC_DEFINE_JSON(ClipHighlight, start_s, end_s, why)
+
+// Map step of the plan stage: what one clip is about, from its scenes and speech.
+struct ClipSummary {
+    std::string clip_id;
+    std::string summary;
+    std::string suggested_section;
+    std::vector<ClipHighlight> highlights;
+};
+TC_DEFINE_JSON(ClipSummary, clip_id, summary, suggested_section, highlights)
+
+struct ClipSummaryList {
+    int schema_version{1};
+    std::string format;
+    std::vector<ClipSummary> clips;
+    std::optional<GeneratedBy> generated_by;
+};
+TC_DEFINE_JSON(ClipSummaryList, schema_version, format, clips, generated_by)
+
 // ---------------------------------------------------------------- music.json
 
 struct MusicCue {
@@ -555,6 +581,7 @@ TC_DOCUMENT(Transcript, "transcript", "transcript.json", 1)
 TC_DOCUMENT(SceneList, "scenes", "scenes.json", 1)
 TC_DOCUMENT(GapReport, "gap_report", "gap_report.json", 1)
 TC_DOCUMENT(EditPlan, "edit_plan", "edit_plan.json", 1)
+TC_DOCUMENT(ClipSummaryList, "clip_summaries", "clip_summaries.json", 1)
 TC_DOCUMENT(MusicPlan, "music", "music.json", 1)
 TC_DOCUMENT(YoutubeMetadata, "youtube", "youtube.json", 1)
 TC_DOCUMENT(QualityReport, "quality_report", "quality_report.json", 1)
