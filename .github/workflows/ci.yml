@@ -3,6 +3,7 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:  # manual run, e.g. to check Windows before merging
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -71,6 +72,9 @@ jobs:
 
   windows:
     name: Windows (belum wajib sampai Fase 16)
+    # Windows minutes count double: run only after merging to main, or when started by hand
+    # (Actions -> CI -> Run workflow).
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     runs-on: windows-2022
     continue-on-error: true
     steps:

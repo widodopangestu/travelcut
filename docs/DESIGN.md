@@ -1205,3 +1205,4 @@ Bagian ini diisi oleh Claude Code selama pengembangan: keputusan yang menyimpang
 11. **Ollama di Windows**: pengguna memasang Ollama langsung di Windows; TravelCut di WSL menjangkaunya lewat jaringan WSL mode *mirrored* (`ollama.url` bawaan tetap) atau alamat host Windows. Panduan `01-instalasi.md` diperbarui; tidak ada perubahan kode.
 12. **Batas paralel build**: preset build memakai `jobs: 6` dan clang-tidy `-j 4`, karena WSL 10 GB sempat kehabisan memori saat build debug, coverage, dan clang-tidy berjalan bersamaan.
 13. **Golden file** dikunci ke akhir baris LF lewat `.gitattributes` (job Windows gagal karena checkout CRLF).
+14. **Job Windows di CI hanya berjalan setelah merge ke `main`** atau saat dijalankan manual (Actions → CI → Run workflow, `workflow_dispatch`), tidak di setiap PR, karena menit Windows dihitung dua kali lipat dan kuota Actions repo private terbatas. Job ini tetap belum wajib sampai Fase 16.

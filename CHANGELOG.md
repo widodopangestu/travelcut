@@ -25,6 +25,8 @@ semantic versioning.
   (sebelumnya transkripsi melanjutkan hasil lama); pesan "dilewati" membedakan tahap yang sudah
   selesai dan tahap sebelum `--from`.
 - Perbaikan: golden file test dikunci ke akhir baris LF (job Windows gagal karena CRLF).
+- CI: job Windows hanya berjalan setelah merge ke `main` atau dijalankan manual, untuk menghemat
+  menit GitHub Actions.
 - Panduan `docs/panduan/03-analisis.md`; panduan instalasi diperbarui untuk Ollama di Windows
   (WSL mode mirrored) dan alamat unduhan ImageMagick 7 yang baru.
 
