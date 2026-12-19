@@ -10,6 +10,41 @@
     "template_id": {
       "type": "string"
     },
+    "subtypes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9_]+$"
+      }
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "updated_at": {
+      "$ref": "common.schema.json#/definitions/timestamp"
+    },
+    "brief_hash": {
+      "type": "string"
+    },
+    "tech_tips": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "safety": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "items": {
       "type": "array",
       "items": {
@@ -68,6 +103,25 @@
             "items": {
               "$ref": "common.schema.json#/definitions/id"
             }
+          },
+          "checked": {
+            "type": "boolean"
+          },
+          "checked_at": {
+            "$ref": "common.schema.json#/definitions/timestamp"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "updated_at": {
+            "$ref": "common.schema.json#/definitions/timestamp"
+          },
+          "template_item": {
+            "type": "string"
+          },
+          "match_reason": {
+            "type": "string"
           }
         },
         "additionalProperties": false,

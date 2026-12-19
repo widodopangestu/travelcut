@@ -128,6 +128,12 @@ dipakai diatur di `config.yaml` (`llm.fallback` dan `llm.routing`). Jalankan
 # 1. Buat proyek dari folder footage (folder footage hanya dibaca, tidak pernah diubah)
 travelcut new pantai-juli --input /media/kartu-sd/DCIM --tema pantai --nama "Pantai Juli"
 
+#    Sebelum berangkat: shot list dari brief trip, dicentang di HP (mode Di Lokasi, juga offline)
+travelcut shotlist --contoh-brief > brief.yaml # ubah isinya
+travelcut shotlist pantai-juli --brief brief.yaml
+#    Tiap malam selama trip: salin footage, analisis, lalu laporan kekurangan dan saran untuk besok
+travelcut run pantai-juli --to analyze && travelcut gaps pantai-juli
+
 # 2. Malam itu juga: backup footage ke 2 tempat (dicek dengan SHA-256)
 travelcut backup pantai-juli --to /media/hdd-eksternal
 travelcut backup pantai-juli --to /mnt/nas/travelcut
@@ -164,8 +170,9 @@ travelcut-server --lan      # HTTPS + token, dibuka dari HP di Wi-Fi yang sama (
 Buka alamatnya di browser. Saat pertama kali, tur singkat memeriksa sistem, menunjukkan folder
 musik, dan membuat proyek contoh dari klip fiktif agar Anda bisa mencoba pipeline tanpa footage
 sendiri. Dari browser Anda bisa membuat proyek, menjalankan dan memantau tiap tahap (dengan
-perkiraan sisa waktu dan tombol batal), melihat klip, scene, dan transkrip, serta mengubah
-pengaturan. Tombol **?** di tiap halaman membuka panduannya. Pekerjaan berjalan satu per satu dan
+perkiraan sisa waktu dan tombol batal), melihat klip, scene, dan transkrip, membuat shot list
+(Rencana Rekam), mencentangnya di HP tanpa sinyal (mode Di Lokasi, bisa dipasang sebagai aplikasi),
+mengevaluasi footage tiap malam, serta mengubah pengaturan. Tombol **?** di tiap halaman membuka panduannya. Pekerjaan berjalan satu per satu dan
 dilanjutkan otomatis jika server dimulai ulang. Lihat [07b-gui.md](docs/panduan/07b-gui.md);
 contoh `curl` dan cara memasang sertifikat di HP ada di [07a-server.md](docs/panduan/07a-server.md);
 daftar endpoint di [docs/openapi.yaml](docs/openapi.yaml).
@@ -185,6 +192,7 @@ Panduan per tahap:
 | [07a-server.md](docs/panduan/07a-server.md) | Server web, membuka dari HP, mode LAN, token, contoh `curl` |
 | [07b-gui.md](docs/panduan/07b-gui.md) | Tur pertama, Dashboard, Pipeline, Klip & Scene, Pengaturan |
 | [07b-glosarium.md](docs/panduan/07b-glosarium.md) | Arti istilah (proxy, LUFS, B-roll, …) |
+| [08-saran-footage.md](docs/panduan/08-saran-footage.md) | Brief trip, shot list, memasang aplikasi di HP, mode Di Lokasi, evaluasi malam hari |
 
 ## Untuk pengembang
 

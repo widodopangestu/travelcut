@@ -21,6 +21,7 @@ bool is_job_stage(std::string_view stage);
 // - a pipeline stage X runs the pipeline up to and including X (like `travelcut run --to X`),
 //   from X when `rerun` is set; "semua" runs the whole pipeline;
 // - "check" only checks the existing render (like `travelcut check`);
+// - "shotlist" makes the shot list, "evaluasi" evaluates footage against it (`no_ai`: rules only);
 // - "backup" copies the footage to `target` and/or verifies the recorded copies.
 // The configuration is read again for every job so settings changes apply at once.
 JobExecutor make_job_executor(const Paths& paths, std::function<Result<Config>()> load_config);

@@ -10,6 +10,24 @@
     "created_at": {
       "$ref": "common.schema.json#/definitions/timestamp"
     },
+    "shotlist_revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "days_with_footage": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    "next_day": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "summary": {
+      "type": "string"
+    },
     "fulfilled": {
       "type": "array",
       "items": {
@@ -42,10 +60,43 @@
         "$ref": "common.schema.json#/definitions/id"
       }
     },
+    "upcoming": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/definitions/id"
+      }
+    },
+    "checked_not_found": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/definitions/id"
+      }
+    },
     "imbalance": {
       "type": "array",
       "items": {
         "type": "string"
+      }
+    },
+    "stats": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "seconds": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "count",
+          "seconds"
+        ]
       }
     },
     "suggestions": {

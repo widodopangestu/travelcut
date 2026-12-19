@@ -11,6 +11,7 @@
 #include "app/ManualTasks.hpp"
 #include "app/Projects.hpp"
 #include "app/SampleProject.hpp"
+#include "app/ShotJobs.hpp"
 #include "core/Backup.hpp"
 #include "core/Diagnose.hpp"
 #include "core/Document.hpp"
@@ -21,12 +22,15 @@
 #include "core/QualityChecker.hpp"
 #include "core/Redact.hpp"
 #include "core/Schema.hpp"
+#include "core/ShotEvaluation.hpp"
+#include "core/ShotTemplate.hpp"
 #include "core/TimeUtil.hpp"
 #include "core/Version.hpp"
 #include "core/Yaml.hpp"
 #include "core/YoutubeText.hpp"
 #include "stages/PlanStage.hpp"
 #include "stages/QualityStage.hpp"
+#include "stages/ShotStages.hpp"
 
 namespace fs = std::filesystem;
 using nlohmann::json;
@@ -337,6 +341,185 @@ ApiResponse Api::handle(const ApiRequest& request) {
     return not_found("Alamat API " + request.path + " tidak ada.");
 }
 
+// Shot list and footage evaluation (Fase 8).
+void Api::register_shot_routes() {
+    const Paths& paths = deps_.paths;
+    JobManager& jobs = deps_.jobs;
+
+    // ---- shot list (Saran pengambilan footage)
+    add("GET", "/api/shot-templates", [&paths](const ApiRequest&, const Params&) {
+        json out = json::array();
+        for (const auto& id : shot_template_ids(paths)) {
+            auto tpl = load_shot_template(paths, id);
+            if (!tpl) {
+                continue;  // a broken user template must not hide the others
+            }
+            json subtypes = json::array();
+            for (const auto& [sid, sub] : tpl->subtypes) {
+                subtypes.push_back({{"id", sid}, {"name", sub.name}});
+            }
+            out.push_back({{"id", tpl->id}, {"theme", tpl->theme}, {"name", tpl->name}, {"subtypes", subtypes}});
+        }
+        return ApiResponse::json(kOk, {{"templates", out}});
+    });
+    add("GET", "/api/projects/{id}/brief", [&paths](const ApiRequest&, const Params& p) {
+        if (auto project = load_project(paths, p.at("id")); !project) {
+            return ApiResponse::error(project.error());
+        }
+        return from(load_brief(paths, p.at("id")));
+    });
+    add("POST", "/api/projects/{id}/brief", [&paths](const ApiRequest& r, const Params& p) {
+        auto body = parse_body(r);
+        if (!body) {
+            return ApiResponse::error(body.error());
+        }
+        auto project = load_project(paths, p.at("id"));
+        if (!project) {
+            return ApiResponse::error(project.error());
+        }
+        json doc = *body;
+        doc["schema_version"] = models::DocumentTraits<models::Brief>::version;
+        if (doc.is_object() && !doc.contains("trip_type")) {
+            doc["trip_type"] = project->trip_type;  // chosen when the project was made
+        }
+        if (auto valid = SchemaRegistry::builtin().validate("brief", doc, "brief"); !valid) {
+            return ApiResponse::error(valid.error());
+        }
+        return from(save_brief(paths, p.at("id"), doc.get<models::Brief>()));
+    });
+    add("GET", "/api/projects/{id}/shotlist", [&paths](const ApiRequest&, const Params& p) {
+        if (auto project = load_project(paths, p.at("id")); !project) {
+            return ApiResponse::error(project.error());
+        }
+        auto list = load_shot_list(paths, p.at("id"));
+        if (!list) {
+            return ApiResponse::error(list.error());
+        }
+        auto brief = load_brief(paths, p.at("id"));
+        const bool outdated = brief && list->brief_hash && *list->brief_hash != brief_hash(*brief);
+        return ApiResponse::json(kOk, {{"shotlist", *list}, {"brief_changed", outdated}});
+    });
+    add("PUT", "/api/projects/{id}/shotlist", [&paths](const ApiRequest& r, const Params& p) {
+        auto body = parse_body(r);
+        if (!body) {
+            return ApiResponse::error(body.error());
+        }
+        json doc = *body;
+        if (!doc.contains("schema_version")) {
+            doc["schema_version"] = models::DocumentTraits<models::ShotList>::version;
+        }
+        if (auto valid = SchemaRegistry::builtin().validate("shotlist", doc, "shot list"); !valid) {
+            return ApiResponse::error(valid.error());
+        }
+        auto list = doc.get<models::ShotList>();
+        const int revision = list.revision;
+        return from(save_edited_shot_list(paths, p.at("id"), std::move(list), revision));
+    });
+    add("POST", "/api/projects/{id}/shotlist/generate", [&paths, &jobs](const ApiRequest& r, const Params& p) {
+        auto body = parse_body(r);
+        if (!body) {
+            return ApiResponse::error(body.error());
+        }
+        if (auto brief = load_brief(paths, p.at("id")); !brief) {
+            return ApiResponse::error(brief.error());
+        }
+        models::Job job;
+        job.project = p.at("id");
+        job.stage = std::string(kShotListJob);
+        job.no_ai = truthy(*body, "no_ai");
+        return accepted(jobs.submit(job));
+    });
+    add("PATCH", "/api/projects/{id}/shotlist/items/{item}", [&paths](const ApiRequest& r, const Params& p) {
+        auto body = parse_body(r);
+        if (!body) {
+            return ApiResponse::error(body.error());
+        }
+        auto change = shot_change_from_json(*body, p.at("item"), now_iso8601_utc());
+        if (!change) {
+            return ApiResponse::error(change.error());
+        }
+        auto synced = sync_offline_changes(paths, p.at("id"), std::vector<ShotChange>{*change});
+        if (!synced) {
+            return ApiResponse::error(synced.error());
+        }
+        if (!synced->result.conflicts.empty()) {
+            return ApiResponse::error(Error{ErrorCode::Conflict, synced->result.conflicts.front().reason, {}});
+        }
+        return ApiResponse::json(kOk, synced->list);
+    });
+    add("POST", "/api/projects/{id}/shotlist/sync", [&paths](const ApiRequest& r, const Params& p) {
+        auto body = parse_body(r);
+        if (!body) {
+            return ApiResponse::error(body.error());
+        }
+        const auto it = body->find("changes");
+        if (it == body->end() || !it->is_array()) {
+            return ApiResponse::error(Error{ErrorCode::InvalidArgument, R"(Kirim daftar perubahan di "changes".)", {}});
+        }
+        std::vector<ShotChange> changes;
+        for (const auto& c : *it) {
+            auto change = shot_change_from_json(c, c.is_object() ? c.value("item_id", "") : "", now_iso8601_utc());
+            if (!change) {
+                return ApiResponse::error(change.error());
+            }
+            changes.push_back(std::move(*change));
+        }
+        auto synced = sync_offline_changes(paths, p.at("id"), changes);
+        if (!synced) {
+            return ApiResponse::error(synced.error());
+        }
+        json conflicts = json::array();
+        for (const auto& c : synced->result.conflicts) {
+            conflicts.push_back({{"item_id", c.item_id}, {"reason", c.reason}});
+        }
+        return ApiResponse::json(
+            kOk, {{"shotlist", synced->list}, {"applied", synced->result.applied}, {"conflicts", conflicts}});
+    });
+    add("GET", "/api/projects/{id}/shotlist/export", [&paths](const ApiRequest&, const Params& p) {
+        auto list = load_shot_list(paths, p.at("id"));
+        if (!list) {
+            return ApiResponse::error(list.error());
+        }
+        auto brief = load_brief(paths, p.at("id"));
+        if (!brief) {
+            return ApiResponse::error(brief.error());
+        }
+        ApiResponse out;
+        out.body = shot_list_markdown(*list, *brief);
+        out.content_type = "text/markdown; charset=utf-8";
+        return out;
+    });
+    add("GET", "/api/projects/{id}/gap-report", [&paths](const ApiRequest&, const Params& p) {
+        if (auto project = load_project(paths, p.at("id")); !project) {
+            return ApiResponse::error(project.error());
+        }
+        auto report = load_document<models::GapReport>(paths.project_file(p.at("id"), "gap_report.json"));
+        if (!report) {
+            return report.error().code == ErrorCode::NotFound
+                       ? not_found(
+                             "Footage belum dievaluasi. Salin footage hari ini, jalankan analisis, lalu tekan "
+                             "Evaluasi.")
+                       : ApiResponse::error(report.error());
+        }
+        auto markdown = read_text_file(paths.project_file(p.at("id"), std::string(kGapReportMd)));
+        return ApiResponse::json(kOk, {{"report", *report}, {"markdown", markdown.value_or("")}});
+    });
+    add("POST", "/api/projects/{id}/gap-report", [&paths, &jobs](const ApiRequest& r, const Params& p) {
+        auto body = parse_body(r);
+        if (!body) {
+            return ApiResponse::error(body.error());
+        }
+        if (auto list = load_shot_list(paths, p.at("id")); !list) {
+            return ApiResponse::error(list.error());
+        }
+        models::Job job;
+        job.project = p.at("id");
+        job.stage = std::string(kGapJob);
+        job.no_ai = truthy(*body, "no_ai");
+        return accepted(jobs.submit(job));
+    });
+}
+
 void Api::register_routes() {
     const Paths& paths = deps_.paths;
     JobManager& jobs = deps_.jobs;
@@ -432,6 +615,12 @@ void Api::register_routes() {
             }
         }
         out["renders"] = renders;
+        json shots = {{"has_brief", fs::exists(paths.project_file(project->id, "brief.json"))},
+                      {"has_shotlist", fs::exists(paths.project_file(project->id, "shotlist.json"))}};
+        if (auto report = load_document<models::GapReport>(paths.project_file(project->id, "gap_report.json"))) {
+            shots["gap_report_at"] = report->created_at;
+        }
+        out["shots"] = shots;
         return ApiResponse::json(kOk, out);
     });
     add("GET", "/api/projects/{id}/log", [&paths](const ApiRequest& r, const Params& p) {
@@ -629,7 +818,7 @@ void Api::register_routes() {
             return ApiResponse::error(project.error());
         }
         const auto& stage = p.at("stage");
-        if (!is_job_stage(stage) || stage == kBackupJob) {
+        if (!is_job_stage(stage) || stage == kBackupJob || stage == kShotListJob || stage == kGapJob) {
             std::string names;
             for (const auto& n : pipeline_stage_names()) {
                 names += n + ", ";
@@ -661,6 +850,8 @@ void Api::register_routes() {
     });
     add("POST", "/api/jobs/{job}/cancel",
         [&jobs](const ApiRequest&, const Params& p) { return from(jobs.cancel(p.at("job"))); });
+
+    register_shot_routes();
 
     // ---- metadata
     add("GET", "/api/projects/{id}/metadata", [&paths](const ApiRequest&, const Params& p) {

@@ -106,9 +106,11 @@ struct Brief {
     std::vector<std::string> equipment;
     std::string location_notes;  // the only source of location facts for the LLM
     TripType trip_type{TripType::FullShoot};
+    std::vector<std::string> subtypes;   // template sub-types, e.g. "curug"; empty = detect from the text
+    std::optional<double> utc_offset_h;  // trip time zone: 7 WIB, 8 WITA, 9 WIT (default 7)
 };
 TC_DEFINE_JSON(Brief, schema_version, destination, location_id, start_date, days, members, activities, equipment,
-               location_notes, trip_type)
+               location_notes, trip_type, subtypes, utc_offset_h)
 
 // ---------------------------------------------------------------- shotlist.json
 
@@ -137,19 +139,33 @@ struct ShotItem {
     Orientation orientation{Orientation::Landscape};
     std::string description;
     std::string tips;
-    ShotStatus status{ShotStatus::Pending};
+    ShotStatus status{ShotStatus::Pending};  // from the footage evaluation
     std::vector<std::string> matched_clips;
+    bool checked{false};                    // ticked on location (mode Di Lokasi)
+    std::optional<std::string> checked_at;  // when it was ticked or unticked
+    std::optional<std::string> note;
+    std::optional<std::string> updated_at;     // last change by the user (for sync conflicts)
+    std::optional<std::string> template_item;  // template item id it came from
+    std::optional<std::string> match_reason;   // why the evaluation chose this status
 };
 TC_DEFINE_JSON(ShotItem, id, day, story_section, category, priority, min_duration_s, orientation, description, tips,
-               status, matched_clips)
+               status, matched_clips, checked, checked_at, note, updated_at, template_item, match_reason)
 
 struct ShotList {
     int schema_version{1};
     std::string template_id;
+    std::vector<std::string> subtypes;
+    int revision{0};  // +1 on every saved change; PUT and sync compare it
+    std::optional<std::string> updated_at;
+    std::optional<std::string> brief_hash;  // brief the list was made from
+    std::vector<std::string> tech_tips;     // from the template, shown offline on location
+    std::vector<std::string> safety;
+    std::vector<std::string> warnings;
     std::vector<ShotItem> items;
     std::optional<GeneratedBy> generated_by;
 };
-TC_DEFINE_JSON(ShotList, schema_version, template_id, items, generated_by)
+TC_DEFINE_JSON(ShotList, schema_version, template_id, subtypes, revision, updated_at, brief_hash, tech_tips, safety,
+               warnings, items, generated_by)
 
 // ---------------------------------------------------------------- clips.json
 
@@ -296,17 +312,31 @@ struct RetakeItem {
 };
 TC_DEFINE_JSON(RetakeItem, item_id, reason)
 
+struct CategoryStat {
+    int count{0};
+    double seconds{0.0};
+};
+TC_DEFINE_JSON(CategoryStat, count, seconds)
+
 struct GapReport {
     int schema_version{1};
     std::string created_at;
+    std::optional<int> shotlist_revision;
+    std::vector<int> days_with_footage;
+    std::optional<int> next_day;  // the day "saran untuk besok" is for; absent after the last day
+    std::string summary;
     std::vector<std::string> fulfilled;  // shot item ids
     std::vector<RetakeItem> retake;
-    std::vector<std::string> missing;
+    std::vector<std::string> missing;            // days already recorded, no usable footage
+    std::vector<std::string> upcoming;           // days not recorded yet
+    std::vector<std::string> checked_not_found;  // ticked on location, not found in the footage
     std::vector<std::string> imbalance;
+    std::map<std::string, CategoryStat> stats;  // shot category -> usable scenes
     std::vector<std::string> suggestions;
-    std::optional<GeneratedBy> generated_by;
+    std::optional<GeneratedBy> generated_by;  // set when the suggestions came from the LLM
 };
-TC_DEFINE_JSON(GapReport, schema_version, created_at, fulfilled, retake, missing, imbalance, suggestions, generated_by)
+TC_DEFINE_JSON(GapReport, schema_version, created_at, shotlist_revision, days_with_footage, next_day, summary,
+               fulfilled, retake, missing, upcoming, checked_not_found, imbalance, stats, suggestions, generated_by)
 
 // ---------------------------------------------------------------- edit_plan.<format>.json
 
@@ -702,10 +732,11 @@ struct Job {
     std::optional<std::string> format;  // video format; empty = the project's format
     std::optional<std::string> target;  // backup: destination folder
     bool verify{false};                 // backup: hash every recorded copy again
+    bool no_ai{false};                  // shotlist / evaluasi: rule-based only, no LLM
     std::optional<std::string> error_detail;
 };
 TC_DEFINE_JSON(Job, id, project, stage, status, created_at, started_at, finished_at, percent, message, current_stage,
-               rerun, preview, format, target, verify, error_detail)
+               rerun, preview, format, target, verify, no_ai, error_detail)
 
 struct JobList {
     int schema_version{1};
@@ -780,6 +811,25 @@ struct EvalHistory {
 };
 TC_DEFINE_JSON(EvalHistory, schema_version, runs)
 
+// ---------------------------------------------------------------- <DATA>/data/shot_history.json
+
+struct ShotHistoryEntry {
+    std::string project;
+    Theme theme{Theme::Other};
+    std::vector<std::string> subtypes;
+    std::string recorded_at;
+    std::map<std::string, double> used_s;  // shot category -> seconds in the final edit
+    int required_total{0};
+    int required_fulfilled{0};
+};
+TC_DEFINE_JSON(ShotHistoryEntry, project, theme, subtypes, recorded_at, used_s, required_total, required_fulfilled)
+
+struct ShotHistory {
+    int schema_version{1};
+    std::vector<ShotHistoryEntry> videos;
+};
+TC_DEFINE_JSON(ShotHistory, schema_version, videos)
+
 // ---------------------------------------------------------------- document traits
 
 // kind: schema name (schemas/<kind>.schema.json); version: current schema_version;
@@ -819,6 +869,7 @@ TC_DOCUMENT(JobList, "jobs", "jobs.json", 1)
 TC_DOCUMENT(FeedbackList, "feedback", "feedback.json", 1)
 TC_DOCUMENT(FewShotSet, "fewshot", "fewshot.json", 1)
 TC_DOCUMENT(EvalHistory, "eval_history", "eval_history.json", 1)
+TC_DOCUMENT(ShotHistory, "shot_history", "shot_history.json", 1)
 
 #undef TC_DOCUMENT
 

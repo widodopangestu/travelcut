@@ -20,8 +20,15 @@ export const stages: StageInfo[] = [
   { name: 'check', label: 'Pemeriksa kualitas', hint: 'Memeriksa video terhadap standar channel sebelum upload.' },
 ];
 
+const otherJobs: Record<string, string> = {
+  semua: 'Semua tahap',
+  backup: 'Backup',
+  shotlist: 'Membuat shot list',
+  evaluasi: 'Evaluasi footage',
+};
+
 export const stageLabel = (name: string | undefined) =>
-  stages.find((s) => s.name === name)?.label ?? (name === 'semua' ? 'Semua tahap' : name === 'backup' ? 'Backup' : name ?? '');
+  stages.find((s) => s.name === name)?.label ?? otherJobs[name ?? ''] ?? name ?? '';
 
 export const statusLabel: Record<ProjectStatus, string> = {
   rencana: 'Rencana',

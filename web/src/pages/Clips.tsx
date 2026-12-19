@@ -5,6 +5,7 @@ import { useClips, useProject, useScenes, useTranscript } from '../api/queries';
 import type { Clip, Scene, TranscriptClip } from '../api/types';
 import { BackLink, Badge, EmptyState, ErrorMessage, Loading, PageHeader, Term, Tooltip } from '../components/ui';
 import { formatClock } from '../hooks/useEta';
+import { categoryLabel } from '../shots';
 import { ProjectTabs } from './Pipeline';
 
 const issueLabel: Record<string, string> = {
@@ -19,18 +20,6 @@ const issueLabel: Record<string, string> = {
   vertikal: 'Vertikal',
 };
 
-const categoryLabel: Record<string, string> = {
-  establishing: 'Establishing',
-  detail: 'Detail / B-roll',
-  reaksi: 'Reaksi',
-  bicara_ke_kamera: 'Bicara ke kamera',
-  perjalanan: 'Perjalanan',
-  kuliner: 'Kuliner',
-  transisi: 'Transisi',
-  timelapse: 'Timelapse',
-  drone: 'Drone',
-  penutup: 'Penutup',
-};
 
 const scoreHelp = {
   beauty: 'Indah: seberapa bagus gambarnya (0–10).',

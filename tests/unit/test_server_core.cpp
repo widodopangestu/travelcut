@@ -201,6 +201,10 @@ TEST_CASE("content types", "[server]") {
     CHECK(mime_type("index.html") == "text/html; charset=utf-8");
     CHECK(mime_type("travelcut-ca.crt") == "application/x-x509-ca-cert");
     CHECK(mime_type("x.unknown") == "application/octet-stream");
+    // The PWA (mode Di Lokasi): browsers refuse a service worker or manifest with another type.
+    CHECK(mime_type("sw.js") == "text/javascript");
+    CHECK(mime_type("manifest.webmanifest") == "application/manifest+json");
+    CHECK(mime_type("icons/icon-192.png") == "image/png");
     CHECK(mime_type("noext") == "application/octet-stream");
 }
 

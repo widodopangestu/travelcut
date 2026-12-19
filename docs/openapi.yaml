@@ -518,6 +518,244 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /api/shot-templates:
+    get:
+      summary: Template shot list yang tersedia beserta sub-tipenya (untuk isian brief)
+      tags: &id001
+      - Rencana rekam
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShotTemplates'
+  /api/projects/{id}/brief:
+    get:
+      summary: Brief trip proyek
+      tags: *id001
+      parameters:
+      - &id002
+        $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Brief'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      summary: Simpan brief trip (tujuan, tanggal, anggota, aktivitas, catatan lokasi). trip_type bawaan dari proyek
+      tags: *id001
+      parameters:
+      - *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Brief'
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Brief'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+  /api/projects/{id}/shotlist:
+    get:
+      summary: Shot list proyek dan apakah brief sudah berubah sejak dibuat
+      tags: *id001
+      parameters:
+      - *id002
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShotListResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      summary: Simpan shot list yang diedit. revision harus sama dengan yang tersimpan (409 jika diubah perangkat lain)
+      tags: *id001
+      parameters:
+      - *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShotList'
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShotList'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Invalid'
+  /api/projects/{id}/shotlist/generate:
+    post:
+      summary: Buat shot list dari template dan brief (disesuaikan AI kecuali no_ai), sebagai job
+      tags: *id001
+      parameters:
+      - *id002
+      requestBody: &id004
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                no_ai:
+                  type: boolean
+                  description: Hanya aturan dan template, tanpa LLM
+      responses:
+        '202':
+          $ref: '#/components/responses/Accepted'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/projects/{id}/shotlist/items/{item}:
+    patch:
+      summary: Centang atau beri catatan satu shot. Perubahan yang lebih lama dari perubahan di server ditolak (409)
+      tags: *id001
+      parameters:
+      - *id002
+      - name: item
+        in: path
+        required: true
+        schema:
+          type: string
+        description: id item shot, misalnya h1-establishing_pantai
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: &id003
+              type: object
+              properties:
+                checked:
+                  type: boolean
+                note:
+                  type: string
+                  maxLength: 500
+                changed_at:
+                  type: string
+                  description: Kapan perubahan dibuat di HP (ISO-8601). Kosong = sekarang.
+              additionalProperties: false
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShotList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/projects/{id}/shotlist/sync:
+    post:
+      summary: Kirim perubahan mode Di Lokasi yang dibuat saat offline. Perubahan terbaru menang; yang bentrok dikembalikan
+        di conflicts
+      tags: *id001
+      parameters:
+      - *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                changes:
+                  type: array
+                  items:
+                    allOf:
+                    - *id003
+                    - type: object
+                      properties:
+                        item_id:
+                          type: string
+                      required:
+                      - item_id
+              required:
+              - changes
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShotSyncResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/projects/{id}/shotlist/export:
+    get:
+      summary: Shot list sebagai checklist Markdown (untuk dicetak atau dibagikan)
+      tags: *id001
+      parameters:
+      - *id002
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            text/markdown:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/projects/{id}/gap-report:
+    get:
+      summary: Laporan kekurangan footage terakhir beserta versi Markdown-nya
+      tags:
+      - Evaluasi footage
+      parameters:
+      - *id002
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GapReportResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      summary: Evaluasi footage terhadap shot list (setelah analisis), sebagai job
+      tags:
+      - Evaluasi footage
+      parameters:
+      - *id002
+      requestBody: *id004
+      responses:
+        '202':
+          $ref: '#/components/responses/Accepted'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /api/projects/{id}/backup:
     get:
       summary: 'Status backup footage: jumlah file, salinan, peringatan'
@@ -684,7 +922,7 @@ paths:
             schema:
               type: object
               properties:
-                use_samples: &id002
+                use_samples: &id006
                   type: boolean
       responses:
         '201':
@@ -1043,32 +1281,32 @@ components:
     Health:
       type: object
       properties:
-        status: &id001
+        status: &id005
           type: string
-        version: *id001
+        version: *id005
       required:
       - status
       - version
     ServerInfo:
       type: object
       properties:
-        version: *id001
-        lan: *id002
-        https: *id002
-        port: &id004
+        version: *id005
+        lan: *id006
+        https: *id006
+        port: &id008
           type: integer
         urls:
           type: array
-          items: *id001
-        data_dir: *id001
-        open_url: *id001
-        open_qr_svg: *id001
+          items: *id005
+        data_dir: *id005
+        open_url: *id005
+        open_qr_svg: *id005
         ca:
           type: object
           properties:
-            download_url: *id001
-            fingerprint: *id001
-            qr_svg: *id001
+            download_url: *id005
+            fingerprint: *id005
+            qr_svg: *id005
       required:
       - version
       - lan
@@ -1095,20 +1333,20 @@ components:
     StageState:
       type: object
       properties:
-        name: *id001
-        done: *id002
+        name: *id005
+        done: *id006
       required:
       - name
       - done
     RenderOutput:
       type: object
       properties:
-        preview: *id002
-        output: *id001
-        url: *id001
-        duration_s: &id003
+        preview: *id006
+        output: *id005
+        url: *id005
+        duration_s: &id007
           type: number
-        rendered_at: *id001
+        rendered_at: *id005
       required:
       - preview
       - output
@@ -1130,6 +1368,18 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RenderOutput'
+        shots:
+          type: object
+          properties:
+            has_brief:
+              type: boolean
+            has_shotlist:
+              type: boolean
+            gap_report_at:
+              type: string
+          required:
+          - has_brief
+          - has_shotlist
       required:
       - project
       - renders
@@ -1151,15 +1401,15 @@ components:
           - hello
           - job
           - progress
-        project: *id001
-        job_id: *id001
-        stage: *id001
-        job_stage: *id001
-        status: *id001
-        percent: *id003
-        message: *id001
-        timestamp: *id001
-        version: *id001
+        project: *id005
+        job_id: *id005
+        stage: *id005
+        job_stage: *id005
+        status: *id005
+        percent: *id007
+        message: *id005
+        timestamp: *id005
+        version: *id005
       required:
       - type
     TrashList:
@@ -1170,9 +1420,9 @@ components:
           items:
             type: object
             properties:
-              entry: *id001
-              project: *id001
-              deleted_at: *id001
+              entry: *id005
+              project: *id005
+              deleted_at: *id005
             required:
             - entry
             - project
@@ -1184,7 +1434,7 @@ components:
       properties:
         lines:
           type: array
-          items: *id001
+          items: *id005
       required:
       - lines
     Settings:
@@ -1204,23 +1454,23 @@ components:
           $ref: '#/components/schemas/Config'
         style:
           $ref: '#/components/schemas/Style'
-        restart_needed: *id002
+        restart_needed: *id006
       required:
       - restart_needed
     Browse:
       type: object
       properties:
-        path: *id001
-        parent: *id001
-        home: *id001
-        videos: *id004
+        path: *id005
+        parent: *id005
+        home: *id005
+        videos: *id008
         dirs:
           type: array
           items:
             type: object
             properties:
-              name: *id001
-              path: *id001
+              name: *id005
+              path: *id005
             required:
             - name
             - path
@@ -1232,23 +1482,23 @@ components:
     DoctorReport:
       type: object
       properties:
-        travelcut_version: *id001
-        ok: *id002
+        travelcut_version: *id005
+        ok: *id006
         checks:
           type: array
           items:
             type: object
             properties:
-              id: *id001
-              title: *id001
+              id: *id005
+              title: *id005
               level:
                 type: string
                 enum:
                 - hijau
                 - kuning
                 - merah
-              detail: *id001
-              fix: *id001
+              detail: *id005
+              fix: *id005
             required:
             - id
             - title
@@ -1262,8 +1512,8 @@ components:
     SampleInfo:
       type: object
       properties:
-        exists: *id002
-        project_id: *id001
+        exists: *id006
+        project_id: *id005
         samples_dir:
           type:
           - string
@@ -1275,7 +1525,7 @@ components:
     PlanResponse:
       type: object
       properties:
-        format: *id001
+        format: *id005
         plan:
           $ref: '#/components/schemas/EditPlan'
         issues:
@@ -1284,6 +1534,89 @@ components:
             type: object
       required:
       - plan
+    Brief:
+      $ref: ../schemas/brief.schema.json
+    ShotList:
+      $ref: ../schemas/shotlist.schema.json
+    GapReport:
+      $ref: ../schemas/gap_report.schema.json
+    ShotListResponse:
+      type: object
+      properties:
+        shotlist:
+          $ref: '#/components/schemas/ShotList'
+        brief_changed:
+          type: boolean
+          description: Brief sudah berubah sejak shot list dibuat
+      required:
+      - shotlist
+      - brief_changed
+    ShotSyncResult:
+      type: object
+      properties:
+        shotlist:
+          $ref: '#/components/schemas/ShotList'
+        applied:
+          type: integer
+        conflicts:
+          type: array
+          items:
+            type: object
+            properties:
+              item_id:
+                type: string
+              reason:
+                type: string
+            required:
+            - item_id
+            - reason
+      required:
+      - shotlist
+      - applied
+      - conflicts
+    GapReportResponse:
+      type: object
+      properties:
+        report:
+          $ref: '#/components/schemas/GapReport'
+        markdown:
+          type: string
+      required:
+      - report
+      - markdown
+    ShotTemplates:
+      type: object
+      properties:
+        templates:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              theme:
+                type: string
+              name:
+                type: string
+              subtypes:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    name:
+                      type: string
+                  required:
+                  - id
+                  - name
+            required:
+            - id
+            - theme
+            - name
+            - subtypes
+      required:
+      - templates
   responses:
     Ok:
       description: Berhasil
@@ -1306,32 +1639,32 @@ components:
             - $ref: '#/components/schemas/Job'
             - type: object
               properties:
-                job_id: *id001
+                job_id: *id005
               required:
               - job_id
     BadRequest:
       description: Permintaan salah
       content:
         application/json:
-          schema: &id005
+          schema: &id009
             $ref: '#/components/schemas/Error'
     NotFound:
       description: Tidak ditemukan
       content:
         application/json:
-          schema: *id005
+          schema: *id009
     Unauthorized:
       description: Mode LAN tanpa token yang benar
       content:
         application/json:
-          schema: *id005
+          schema: *id009
     Conflict:
       description: Sedang diproses / bentrok
       content:
         application/json:
-          schema: *id005
+          schema: *id009
     Invalid:
       description: Isi tidak valid; detail menyebut yang salah
       content:
         application/json:
-          schema: *id005
+          schema: *id009

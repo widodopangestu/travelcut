@@ -91,6 +91,37 @@ if(NOT EXISTS "${data}/work/uji-cli/scenes.json")
   message(FATAL_ERROR "scenes.json (hasil cek kualitas) tidak disimpan")
 endif()
 
+# ---------------------------------------------------------------- Fase 8: shotlist and gaps (without AI)
+
+execute_process(COMMAND "${TRAVELCUT}" --data-dir "${data}" shotlist uji-cli ERROR_VARIABLE err RESULT_VARIABLE rc)
+if(rc EQUAL 0)
+  message(FATAL_ERROR "shotlist tanpa brief seharusnya gagal")
+endif()
+expect_contains("${err}" "--contoh-brief" "shotlist tanpa brief")
+# The sample brief is printed without creating a data folder.
+execute_process(COMMAND "${TRAVELCUT}" --data-dir "${WORK}/tidak-dibuat" shotlist --contoh-brief
+                OUTPUT_VARIABLE sample RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0 OR EXISTS "${WORK}/tidak-dibuat")
+  message(FATAL_ERROR "shotlist --contoh-brief gagal atau membuat folder data")
+endif()
+expect_contains("${sample}" "destination:" "shotlist --contoh-brief")
+file(WRITE "${WORK}/brief.yaml" "${sample}")
+run_ok("${TRAVELCUT}" --data-dir "${data}" shotlist uji-cli --brief "${WORK}/brief.yaml" --tanpa-ai)
+expect_contains("${out}" "## Hari ke-1" "shotlist")
+expect_contains("${out}" "## Keselamatan" "shotlist")
+run_ok("${TRAVELCUT}" --data-dir "${data}" shotlist uji-cli --tanpa-ai)
+expect_contains("${out}" "Brief belum berubah" "shotlist ulang")
+run_ok("${TRAVELCUT}" --data-dir "${data}" gaps uji-cli --tanpa-ai)
+expect_contains("${out}" "Belum ada" "gaps")
+if(NOT EXISTS "${data}/work/uji-cli/gap_report.json" OR NOT EXISTS "${data}/work/uji-cli/gap_report.md")
+  message(FATAL_ERROR "gaps tidak menyimpan gap_report.json dan gap_report.md")
+endif()
+run_ok("${TRAVELCUT}" --data-dir "${data}" gaps uji-cli --tanpa-ai --json)
+string(JSON missing_count LENGTH "${out}" missing)
+if(missing_count EQUAL 0)
+  message(FATAL_ERROR "footage uji 2 detik seharusnya belum memenuhi shot list:\n${out}")
+endif()
+
 # plan-edit: no plan yet, then an invalid plan (the clips are far too short for 60 s).
 execute_process(COMMAND "${TRAVELCUT}" --data-dir "${data}" plan-edit uji-cli --cek
                 ERROR_VARIABLE err RESULT_VARIABLE rc)

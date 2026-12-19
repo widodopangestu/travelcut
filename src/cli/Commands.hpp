@@ -76,6 +76,24 @@ struct PlanEditArgs {
     bool check_only{false};  // --cek: validate without opening the editor
 };
 
+struct ShotListArgs {
+    std::string project;
+    std::string brief_file;  // --brief: YAML or JSON brief to save first
+    bool no_ai{false};       // --tanpa-ai
+    bool show{false};        // --tampil: only print the saved list
+    bool again{false};       // --ulang: make it again even if the brief did not change
+    bool example{false};     // --contoh-brief
+};
+
+struct GapsArgs {
+    std::string project;
+    bool no_ai{false};
+    bool json{false};
+};
+
+// The brief example printed by `shotlist --contoh-brief` (fictional data).
+std::string_view example_brief_yaml();
+
 // Each returns the process exit code (0 ok, 1 problem).
 int cmd_new(const Paths& paths, const NewArgs& args);
 int cmd_run(const Paths& paths, const Config& config, const RunArgs& args, bool verbose);
@@ -85,6 +103,8 @@ int cmd_render(const Paths& paths, const Config& config, const RenderArgs& args,
 int cmd_status(const Paths& paths, const std::string& project, const std::string& status);
 int cmd_backup(const Paths& paths, const BackupArgs& args);
 int cmd_check(const Paths& paths, const Config& config, const CheckArgs& args, bool verbose);
+int cmd_shotlist(const Paths& paths, const Config& config, const ShotListArgs& args, bool verbose);
+int cmd_gaps(const Paths& paths, const Config& config, const GapsArgs& args, bool verbose);
 int cmd_worklog(const Paths& paths, const WorklogArgs& args);
 int cmd_clean(const Paths& paths, const CleanArgs& args);
 int cmd_archive(const Paths& paths, const ArchiveArgs& args);

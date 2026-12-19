@@ -7,9 +7,12 @@ import type { JobEventsOptions } from './hooks/useJobEvents';
 import { PreferencesContext, usePreferencesState } from './hooks/usePreferences';
 import { Clips } from './pages/Clips';
 import { Dashboard } from './pages/Dashboard';
+import { Evaluation } from './pages/Evaluation';
 import { Glossary, NotFound } from './pages/Glossary';
 import { Pipeline } from './pages/Pipeline';
+import { LocationLayout, OnLocation } from './pages/OnLocation';
 import { Settings } from './pages/Settings';
+import { ShotPlan } from './pages/ShotPlan';
 
 export function routes(events?: JobEventsOptions): RouteObject[] {
   return [
@@ -19,11 +22,14 @@ export function routes(events?: JobEventsOptions): RouteObject[] {
         { index: true, element: <Dashboard /> },
         { path: 'proyek/:id', element: <Pipeline /> },
         { path: 'proyek/:id/klip', element: <Clips /> },
+        { path: 'proyek/:id/rencana', element: <ShotPlan /> },
+        { path: 'proyek/:id/evaluasi', element: <Evaluation /> },
         { path: 'pengaturan', element: <Settings /> },
         { path: 'glosarium', element: <Glossary /> },
         { path: '*', element: <NotFound /> },
       ],
     },
+    { element: <LocationLayout />, children: [{ path: 'lokasi/:id', element: <OnLocation /> }] },
   ];
 }
 
