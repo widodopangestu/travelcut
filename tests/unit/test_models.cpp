@@ -74,6 +74,8 @@ ShotList sample(ShotList* /*tag*/) {
     s.safety = {"Anak dalam jangkauan tangan."};
     s.warnings = {"Trip santai"};
     s.generated_by = gen();
+    s.location_name = "Pantai Contoh";
+    s.sun = {{1, "2026-07-10", "06:04", "17:51", "05:41–06:28", "17:27–18:14", "05:30–05:41", "18:14–18:25"}};
     return s;
 }
 ClipList sample(ClipList* /*tag*/) {
@@ -141,6 +143,7 @@ EditPlan sample(EditPlan* /*tag*/) {
     Segment narration{"seg2", SegmentKind::Narration, "", 0.0, 8.0, "intro", std::nullopt};
     e.sections = {{"hook", "Hook", "Pembuka", "pantai_ceria", {seg, narration}}};
     e.generated_by = gen();
+    e.title = "Reaksi anak pertama kali lihat laut";
     return e;
 }
 MusicPlan sample(MusicPlan* /*tag*/) {
@@ -219,13 +222,19 @@ WorkLog sample(WorkLog* /*tag*/) {
                    {{"rencana_edit", 30, "2026-12-07", "pangkas hook"}}};
 }
 Costs sample(Costs* /*tag*/) {
-    return Costs{
-        1,
-        "IDR",
-        {{CostCategory::Ticket, "Tiket masuk", 40000, 4}, {CostCategory::Food, "Makan siang", 150000, std::nullopt}}};
+    Costs c;
+    c.items = {{CostCategory::Ticket, "Tiket masuk", 40000, 4},
+               {CostCategory::Food, "Makan siang", 150000, std::nullopt}};
+    c.people = 4;
+    c.note = "Harga Juli 2026";
+    c.updated_at = "2026-12-19T08:00:00Z";
+    return c;
 }
 KidsRating sample(KidsRating* /*tag*/) {
-    return KidsRating{1, {{"Kakak", {5, 4, 5, 2}, "Ombaknya kayak ngajak main!"}}};
+    KidsRating r;
+    r.kids = {{"Kakak", 9, {5, 4, 5, 2}, "Ombaknya kayak ngajak main!"}, {"Adik", std::nullopt, {4, 5, 3, 4}, ""}};
+    r.updated_at = "2026-12-19T08:00:00Z";
+    return r;
 }
 JobList sample(JobList* /*tag*/) {
     Job j;
@@ -273,6 +282,26 @@ EvalHistory sample(EvalHistory* /*tag*/) {
                          {{"json_valid", 100.0}, {"durasi", 75.0}}}}};
 }
 
+LocationLibrary sample(LocationLibrary* /*tag*/) {
+    Location l;
+    l.id = "pantai-contoh";
+    l.name = "Pantai Contoh";
+    l.theme = Theme::Beach;
+    l.subtype = "pasir_putih";
+    l.region = "Kota Fiktif";
+    l.latitude = -8.1;
+    l.longitude = 110.5;
+    l.travel_time = "2 jam dari rumah";
+    l.ticket = "Rp10.000 per orang (catatan sendiri)";
+    l.facilities = {"toilet", "warung"};
+    l.child_friendly = true;
+    l.safety_notes = "Ombak besar sore hari.";
+    l.kids_score = 4.5;
+    l.projects = {"pantai-juli"};
+    l.updated_at = "2026-12-19T08:00:00Z";
+    return LocationLibrary{1, {l}};
+}
+
 ShotHistory sample(ShotHistory* /*tag*/) {
     return ShotHistory{1,
                        {{"pantai-juli",
@@ -298,7 +327,7 @@ const tc::SchemaRegistry& schemas() {
 TEMPLATE_TEST_CASE("model round-trips through JSON and matches its schema", "[models]", Project, Brief, ShotList,
                    ClipList, Transcript, SceneList, GapReport, EditPlan, MusicPlan, MusicLibrary, MusicHistory,
                    RenderInfo, ThumbnailSet, YoutubeMetadata, QualityReport, BackupStatus, WorkLog, Costs, KidsRating,
-                   JobList, FeedbackList, FewShotSet, EvalHistory, ShotHistory) {
+                   JobList, FeedbackList, FewShotSet, EvalHistory, ShotHistory, LocationLibrary) {
     const TestType original = sample_of<TestType>();
     const json first = original;
     const auto kind = DocumentTraits<TestType>::kind;
@@ -320,7 +349,7 @@ TEMPLATE_TEST_CASE("model round-trips through JSON and matches its schema", "[mo
 TEMPLATE_TEST_CASE("schema rejects documents without schema_version or with unknown keys", "[models]", Project, Brief,
                    ShotList, ClipList, Transcript, SceneList, GapReport, EditPlan, MusicPlan, MusicLibrary,
                    MusicHistory, RenderInfo, ThumbnailSet, YoutubeMetadata, QualityReport, BackupStatus, WorkLog, Costs,
-                   KidsRating, JobList, FeedbackList, FewShotSet, EvalHistory, ShotHistory) {
+                   KidsRating, JobList, FeedbackList, FewShotSet, EvalHistory, ShotHistory, LocationLibrary) {
     const auto kind = DocumentTraits<TestType>::kind;
     json doc = sample_of<TestType>();
 

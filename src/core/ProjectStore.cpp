@@ -44,6 +44,7 @@ Result<models::Project> create_project(const Paths& paths, const NewProjectOptio
     project.id = options.id;
     project.name = options.name.value_or(options.id);
     project.format = options.format;
+    project.extra_formats = options.extra_formats;
     project.theme = options.theme;
     project.trip_type = options.trip_type;
     project.status = models::ProjectStatus::Planned;

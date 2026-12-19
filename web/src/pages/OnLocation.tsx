@@ -7,7 +7,7 @@ import { HelpPanel } from '../guide/HelpPanel';
 import type { HelpTopic } from '../guide/guides';
 import { dismissConflict } from '../offline/sync';
 import { useOfflineShotList, type SyncState } from '../offline/useOfflineShotList';
-import { categoryLabel, dayDate, itemsByDay, longDate, progressOf, tripDayOn } from '../shots';
+import { categoryLabel, dayDate, itemsByDay, longDate, progressOf, sunLine, tripDayOn } from '../shots';
 
 // Mode Di Lokasi has its own, lighter frame: no menu and no live connection to the server, so it
 // opens instantly on a phone and keeps working without signal.
@@ -204,6 +204,9 @@ export function OnLocation({ today = new Date(), retryMs }: { today?: Date; retr
         {longDate(dayDate(brief, day))} · {progress.checked}/{progress.total} direkam · wajib {progress.requiredChecked}/
         {progress.requiredTotal}
       </p>
+      {sunLine(list.sun?.find((x) => x.day === day)) && (
+        <p className="-mt-2 mb-3 text-sm text-muted">☀ {sunLine(list.sun?.find((x) => x.day === day))}</p>
+      )}
       <ul className="space-y-2">
         {items.map((item) => (
           <ShotRow

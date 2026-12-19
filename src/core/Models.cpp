@@ -16,4 +16,16 @@ std::string render_info_file(std::string_view format, bool preview) {
     return name;
 }
 
+std::string output_file_name(std::string_view file_name, std::string_view output, std::string_view main_output) {
+    if (output == main_output) {
+        return std::string(file_name);
+    }
+    const auto dot = file_name.rfind('.');
+    std::string name(file_name.substr(0, dot));
+    name += '.';
+    name += output;
+    name += file_name.substr(dot);
+    return name;
+}
+
 }  // namespace tc::models

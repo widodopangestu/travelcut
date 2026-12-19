@@ -1,0 +1,35 @@
+# Sinematik (2–5 menit, 16:9): film pendek tanpa narasi, dibawa musik.
+schema_version: 1
+id: sinematik
+name: Sinematik
+aspect: "16:9"
+target_duration_s: 180
+min_duration_s: 60
+max_duration_s: 300
+end_screen_s: 15
+min_segment_s: 2.0
+max_footage_use: 0.3
+sections:
+  - id: pembuka
+    title: Pembuka
+    share: 0.15
+    description: "Pemandangan luas yang tenang, perlahan mengenalkan tempat."
+  - id: perjalanan
+    title: Perjalanan
+    share: 0.2
+    optional: true
+    description: "Gerak menuju tujuan: jalan, kendaraan, langkah kaki."
+  - id: puncak
+    title: Puncak
+    share: 0.5
+    description: "Shot terindah dan momen keluarga, mengikuti ketukan musik."
+  - id: penutup
+    title: Penutup
+    share: 0.15
+    description: "Suasana akhir yang tenang (sunset, siluet). Di bawah end screen."
+music_moods: [epik, haru, gunung_tenang, tropis_santai]
+editing_rules:
+  - "Tanpa narasi dan tanpa orang bicara ke kamera; pilih momen tanpa ucapan penting."
+  - "Utamakan skor keindahan tertinggi dan shot yang stabil."
+title_patterns:
+  - "{Tempat} dalam 3 Menit | Film Liburan Keluarga"

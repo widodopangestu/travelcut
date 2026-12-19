@@ -1,0 +1,40 @@
+# YouTube Shorts (30–60 detik, 9:16). Dari satu trip dibuat beberapa Shorts dengan momen
+# berbeda; klip horizontal dipotong vertikal mengikuti posisi orang.
+schema_version: 1
+id: shorts
+name: Shorts
+aspect: "9:16"
+outputs: 3                  # jumlah Shorts per trip (1–5)
+planner: shorts
+wide_clips: ikuti_orang     # klip horizontal: ikuti_orang, tengah, atau latar_blur
+target_duration_s: 45
+min_duration_s: 20
+max_duration_s: 60
+end_screen_s: 0             # Shorts tidak punya end screen
+min_segment_s: 1.0
+max_footage_use: 1.0
+sections:
+  - id: hook
+    title: Hook
+    share: 0.2
+    description: "1–3 detik pertama langsung ke momen paling menarik."
+  - id: isi
+    title: Isi
+    share: 0.65
+    description: "Satu cerita kecil: aktivitas, reaksi, atau tips singkat."
+  - id: penutup
+    title: Penutup
+    share: 0.15
+    description: "Akhir yang membuat penonton menonton ulang atau membuka video panjang."
+music_moods: [energik, pantai_ceria, tropis_santai, petualangan_hutan, gunung_tenang, hangat_keluarga]
+editing_rules:
+  - "Potongan cepat: kebanyakan segmen 1–3 detik."
+  - "Satu Short = satu ide; jangan campur momen dari hari yang berbeda kecuali satu tema."
+title_patterns:
+  - "Reaksi Anak Pertama Kali Lihat {Tempat} #shorts"
+extra_shots:
+  - id: shorts_vertikal
+    category: reaksi
+    orientation: vertikal
+    description: "2–3 momen pendek yang direkam vertikal khusus untuk Shorts."
+    tips: "Pegang HP tegak; orang di tengah layar, tidak terlalu ke bawah (tertutup judul)."

@@ -62,6 +62,7 @@ public:
     [[nodiscard]] std::filesystem::path fewshot_dir() const { return data_dir() / "fewshot"; }
     [[nodiscard]] std::filesystem::path eval_history_file() const { return data_dir() / "eval_history.json"; }
     [[nodiscard]] std::filesystem::path shot_templates_dir() const { return data_dir() / "shot_templates"; }
+    [[nodiscard]] std::filesystem::path locations_file() const { return data_dir() / "locations.json"; }
     [[nodiscard]] std::filesystem::path shot_history_file() const { return data_dir() / "shot_history.json"; }
 
     // Callers must validate `project` with validate_project_id() first.

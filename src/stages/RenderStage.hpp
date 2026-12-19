@@ -4,6 +4,7 @@
 
 #include "services/FFmpeg.hpp"
 #include "services/GpuScheduler.hpp"
+#include "services/PersonDetector.hpp"
 #include "services/RenderArgs.hpp"
 #include "services/SystemProbe.hpp"
 #include "stages/IStage.hpp"
@@ -26,8 +27,10 @@ std::uint64_t render_disk_estimate(double duration_s, bool preview);
 // included) is removed. The timeline is written to render.<format>[.preview].json.
 class RenderStage final : public IStage {
 public:
-    RenderStage(IProcessRunner& process, const ISystemProbe& system, GpuScheduler* gpu, RenderOptions options)
-        : process_(process), system_(system), gpu_(gpu), options_(std::move(options)) {}
+    // `detector`: finds people for the 9:16 crop; empty = OpenCV DNN with the model of config.shorts.
+    RenderStage(IProcessRunner& process, const ISystemProbe& system, GpuScheduler* gpu, RenderOptions options,
+                PersonDetectorFactory detector = {})
+        : process_(process), system_(system), gpu_(gpu), options_(std::move(options)), detector_(std::move(detector)) {}
 
     [[nodiscard]] std::string_view name() const override { return "render"; }
     [[nodiscard]] bool is_complete(const StageContext& ctx) const override;
@@ -40,6 +43,7 @@ private:
     const ISystemProbe& system_;
     GpuScheduler* gpu_;
     RenderOptions options_;
+    PersonDetectorFactory detector_;
 };
 
 }  // namespace tc

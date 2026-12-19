@@ -34,6 +34,9 @@ export function Layout({ events }: { events?: JobEventsOptions }) {
               <NavLink to="/" end className={navClass}>
                 Proyek
               </NavLink>
+              <NavLink to="/lokasi-wisata" className={navClass}>
+                Lokasi
+              </NavLink>
               <NavLink to="/pengaturan" className={navClass}>
                 Pengaturan
               </NavLink>

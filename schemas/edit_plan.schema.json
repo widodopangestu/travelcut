@@ -92,6 +92,10 @@
     },
     "generated_by": {
       "$ref": "common.schema.json#/definitions/generated_by"
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 100
     }
   },
   "additionalProperties": false,

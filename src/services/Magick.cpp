@@ -1,5 +1,9 @@
 #include "services/Magick.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <format>
+
 namespace tc {
 
 std::string default_text_font() {
@@ -28,6 +32,78 @@ std::string magick_text(std::string_view text) {
         out.insert(out.begin(), '\\');
     }
     return out;
+}
+
+namespace {
+
+// Card layout in Full HD pixels, scaled to the video.
+constexpr double kCardWidth = 1100.0;
+constexpr double kCardPad = 56.0;
+constexpr double kCardTitle = 64.0;
+constexpr double kCardTitleLine = 96.0;
+constexpr double kCardText = 40.0;
+constexpr double kCardSmall = 34.0;
+constexpr double kCardLine = 58.0;
+constexpr double kCardRadius = 32.0;
+constexpr double kCardMaxWidthShare = 0.9;
+constexpr double kReference = 1080.0;
+
+double card_scale(int video_width, int video_height) {
+    const double by_height = (video_width > video_height ? video_height : video_width) / kReference;
+    return by_height;
+}
+
+}  // namespace
+
+CardSize card_size(const CardContent& card, int video_width, int video_height) {
+    const double k = card_scale(video_width, video_height);
+    const int width = static_cast<int>(std::lround(std::min(kCardWidth * k, video_width * kCardMaxWidthShare)));
+    const double height = kCardPad * 2 + kCardTitleLine + static_cast<double>(card.lines.size()) * kCardLine;
+    return {width, static_cast<int>(std::lround(height * k))};
+}
+
+std::vector<std::string> card_args(const ToolsConfig& tools, const CardContent& card, const CardStyle& style,
+                                   int video_width, int video_height, const std::filesystem::path& output) {
+    const double k = card_scale(video_width, video_height);
+    const auto [w, h] = card_size(card, video_width, video_height);
+    const auto px = [&](double v) { return std::to_string(static_cast<int>(std::lround(v * k))); };
+    const int pad = static_cast<int>(std::lround(kCardPad * k));
+    std::vector<std::string> args = {tools.magick,
+                                     "-size",
+                                     std::to_string(w) + "x" + std::to_string(h),
+                                     "xc:none",
+                                     "-fill",
+                                     "#000000C0",
+                                     "-draw",
+                                     "roundrectangle 0,0," + std::to_string(w - 1) + "," + std::to_string(h - 1) + "," +
+                                         px(kCardRadius) + "," + px(kCardRadius)};
+    if (!style.font.empty()) {
+        args.insert(args.end(), {"-font", style.font});
+    }
+    const auto at = [&](double y_ref) { return "+" + std::to_string(pad) + "+" + px(y_ref); };
+    args.insert(args.end(), {"-fill", style.accent_color, "-pointsize", px(kCardTitle), "-gravity", "NorthWest",
+                             "-annotate", at(kCardPad), magick_text(card.title)});
+    double y = kCardPad + kCardTitleLine;
+    for (const auto& line : card.lines) {
+        const bool small = line.kind == CardLine::Kind::Quote || line.kind == CardLine::Kind::Note;
+        std::string color = small ? std::string("#DDDDDD") : style.text_color;
+        if (line.kind == CardLine::Kind::Total) {
+            color = style.accent_color;
+        }
+        if (line.kind == CardLine::Kind::Total) {
+            const std::string ly = px(y - kCardLine * 0.18);  // NOLINT(readability-magic-numbers)
+            args.insert(args.end(), {"-stroke", "#FFFFFF66", "-strokewidth", px(2), "-draw",
+                                     std::format("line {},{} {},{}", pad, ly, w - pad, ly), "-stroke", "none"});
+        }
+        args.insert(args.end(), {"-fill", color, "-pointsize", px(small ? kCardSmall : kCardText), "-gravity",
+                                 "NorthWest", "-annotate", at(y), magick_text(line.left)});
+        if (!line.right.empty()) {
+            args.insert(args.end(), {"-gravity", "NorthEast", "-annotate", at(y), magick_text(line.right)});
+        }
+        y += kCardLine;
+    }
+    args.push_back("PNG32:" + output.string());
+    return args;
 }
 
 std::vector<std::string> location_text_args(const ToolsConfig& tools, std::string_view text,

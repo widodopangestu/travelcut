@@ -50,6 +50,16 @@ struct RenderConfig {
 };
 TC_DEFINE_JSON(RenderConfig, encoder, burn_subtitles, transition_s)
 
+// Shorts: the person detector that keeps people in a 9:16 crop. Files in <DATA>/models; when
+// the model is missing the crop stays in the middle.
+struct ShortsConfig {
+    std::string person_model{"ssd_mobilenet_v1_coco_2017_11_17.pb"};
+    std::string person_model_config{"ssd_mobilenet_v1_coco_2017_11_17.pbtxt"};
+    int person_class_id{1};  // "person" in the COCO labels of the model
+    double min_confidence{0.5};
+};
+TC_DEFINE_JSON(ShortsConfig, person_model, person_model_config, person_class_id, min_confidence)
+
 struct ServerConfig {
     int port{8080};
     bool lan{false};
@@ -64,11 +74,12 @@ struct Config {
     LlmConfig llm;
     RenderConfig render;
     ServerConfig server;
+    ShortsConfig shorts;
 
     // Ollama models referenced by routing and fallback, without the "ollama:" prefix, sorted.
     [[nodiscard]] std::vector<std::string> ollama_models() const;
 };
-TC_DEFINE_JSON(Config, schema_version, tools, ollama, whisper, llm, render, server)
+TC_DEFINE_JSON(Config, schema_version, tools, ollama, whisper, llm, render, server, shorts)
 
 struct StyleColors {
     std::string primary;

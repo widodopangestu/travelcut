@@ -1,6 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, call } from './client';
-import type { Brief, Config, Job, Project, ProjectStatus, ShotList, Theme } from './types';
+import type {
+  Brief,
+  Config,
+  Costs,
+  Job,
+  KidsRating,
+  LocationLibrary,
+  Project,
+  ProjectStatus,
+  ShotList,
+  Theme,
+  VideoFormat,
+} from './types';
 
 export const keys = {
   projects: ['projects'] as const,
@@ -294,5 +306,128 @@ export function useRunGapReport(id: string) {
     mutationFn: (noAi: boolean) =>
       call(api.POST('/api/projects/{id}/gap-report', { params: { path: { id } }, body: { no_ai: noAi } })) as Promise<Job>,
     onSuccess: () => void client.invalidateQueries({ queryKey: keys.project(id) }),
+  });
+}
+
+// ---- Format & tema (Fase 9)
+
+const formatKeys = {
+  formats: ['formats'] as const,
+  format: (id: string) => ['formats', id] as const,
+  outputs: (id: string) => ['project', id, 'outputs'] as const,
+  costs: (id: string) => ['project', id, 'costs'] as const,
+  kids: (id: string) => ['project', id, 'kids-rating'] as const,
+  locations: ['locations'] as const,
+  sun: (lat: number, lon: number, date: string, tz: number) => ['sun', lat, lon, date, tz] as const,
+};
+
+export function useFormats() {
+  return useQuery({ queryKey: formatKeys.formats, queryFn: () => call(api.GET('/api/formats')) });
+}
+
+export function useFormat(id: string | null) {
+  return useQuery({
+    enabled: !!id,
+    queryKey: formatKeys.format(id ?? ''),
+    queryFn: () => call(api.GET('/api/formats/{format}', { params: { path: { format: id ?? '' } } })),
+  });
+}
+
+export function useSaveFormat() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (format: VideoFormat) =>
+      call(api.PUT('/api/formats/{format}', { params: { path: { format: format.id } }, body: format })),
+    onSuccess: (doc, format) => {
+      client.setQueryData(formatKeys.format(format.id), doc);
+      void client.invalidateQueries({ queryKey: formatKeys.formats });
+    },
+  });
+}
+
+export function useResetFormat() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => call(api.DELETE('/api/formats/{format}', { params: { path: { format: id } } })),
+    onSuccess: (_, id) => {
+      void client.invalidateQueries({ queryKey: formatKeys.format(id) });
+      void client.invalidateQueries({ queryKey: formatKeys.formats });
+    },
+  });
+}
+
+export function useChangeFormats(project: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { format?: string; extra_formats?: string[] }) =>
+      call(api.PATCH('/api/projects/{id}/formats', { params: { path: { id: project } }, body })),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: keys.project(project) });
+      void client.invalidateQueries({ queryKey: formatKeys.outputs(project) });
+      void client.invalidateQueries({ queryKey: keys.projects });
+    },
+  });
+}
+
+export function useOutputs(id: string) {
+  return useQuery({
+    queryKey: formatKeys.outputs(id),
+    queryFn: () => call(api.GET('/api/projects/{id}/outputs', { params: { path: { id } } })),
+  });
+}
+
+export function useCosts(id: string) {
+  return useQuery({
+    queryKey: formatKeys.costs(id),
+    queryFn: () => call(api.GET('/api/projects/{id}/costs', { params: { path: { id } } })),
+  });
+}
+
+export function useSaveCosts(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (costs: Omit<Costs, 'schema_version'>) =>
+      call(api.PUT('/api/projects/{id}/costs', { params: { path: { id } }, body: costs as never })),
+    onSuccess: () => void client.invalidateQueries({ queryKey: formatKeys.costs(id) }),
+  });
+}
+
+export function useKidsRating(id: string) {
+  return useQuery({
+    queryKey: formatKeys.kids(id),
+    queryFn: () => call(api.GET('/api/projects/{id}/kids-rating', { params: { path: { id } } })),
+  });
+}
+
+export function useSaveKidsRating(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (rating: Omit<KidsRating, 'schema_version'>) =>
+      call(api.PUT('/api/projects/{id}/kids-rating', { params: { path: { id } }, body: rating as never })),
+    onSuccess: (saved) => client.setQueryData(formatKeys.kids(id), saved),
+  });
+}
+
+export function useLocations() {
+  return useQuery({ queryKey: formatKeys.locations, queryFn: () => call(api.GET('/api/locations')) });
+}
+
+export function useSaveLocations() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (library: Omit<LocationLibrary, 'schema_version'>) =>
+      call(api.PUT('/api/locations', { body: library as never })),
+    onSuccess: (saved) => client.setQueryData(formatKeys.locations, saved),
+  });
+}
+
+// Sun times are computed on the server without internet; `null` coordinates skip the call.
+export function useSun(lat: number | undefined, lon: number | undefined, date: string, tz = 7) {
+  const ready = lat !== undefined && lon !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(date);
+  return useQuery({
+    enabled: ready,
+    queryKey: formatKeys.sun(lat ?? 0, lon ?? 0, date, tz),
+    queryFn: () => call(api.GET('/api/sun', { params: { query: { lat: lat ?? 0, lon: lon ?? 0, date, tz } } })),
+    staleTime: Infinity,
   });
 }

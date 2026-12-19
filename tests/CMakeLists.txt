@@ -6,6 +6,9 @@ add_executable(travelcut_unit_tests
   unit/test_api.cpp
   unit/test_sample_project.cpp
   unit/test_shot_core.cpp
+  unit/test_suncalc.cpp
+  unit/test_shorts.cpp
+  unit/test_format_theme.cpp
   unit/test_shot_stages.cpp
   unit/test_backup.cpp
   unit/test_clip_order.cpp

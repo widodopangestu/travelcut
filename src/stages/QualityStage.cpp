@@ -8,6 +8,7 @@
 
 #include "core/Document.hpp"
 #include "core/JsonFile.hpp"
+#include "core/ProjectStore.hpp"
 #include "core/QualityChecker.hpp"
 #include "core/ThumbnailReadability.hpp"
 #include "core/TimeUtil.hpp"
@@ -47,7 +48,13 @@ fs::file_time_type mtime(const fs::path& file) {
 }  // namespace
 
 bool quality_report_current(const Paths& paths, const std::string& project, const std::string& format, bool preview) {
-    const auto report_file = doc_file<models::QualityReport>(paths, project);
+    auto owner = load_project(paths, project);
+    if (!owner) {
+        return false;
+    }
+    const auto report_file = paths.project_file(
+        project,
+        models::output_file_name(models::DocumentTraits<models::QualityReport>::file_name, format, owner->format));
     auto report = load_document<models::QualityReport>(report_file);
     auto render =
         load_document<models::RenderInfo>(paths.project_file(project, models::render_info_file(format, preview)));
@@ -67,7 +74,7 @@ bool quality_report_current(const Paths& paths, const std::string& project, cons
 
 bool QualityStage::is_complete(const StageContext& ctx) const {
     auto in = load_plan_inputs(ctx.paths, ctx.project, options_.format);
-    return in && quality_report_current(ctx.paths, ctx.project, in->format.id, options_.preview);
+    return in && quality_report_current(ctx.paths, ctx.project, in->output, options_.preview);
 }
 
 Result<void> QualityStage::run(StageContext& ctx) {
@@ -78,7 +85,7 @@ Result<void> QualityStage::run(StageContext& ctx) {
     const auto& format = in->format;
     const auto project_dir = ctx.paths.project_dir(ctx.project);
     auto render = load_document<models::RenderInfo>(
-        ctx.paths.project_file(ctx.project, models::render_info_file(format.id, options_.preview)));
+        ctx.paths.project_file(ctx.project, models::render_info_file(in->output, options_.preview)));
     if (!render) {
         return make_error(ErrorCode::NotFound, std::string("Video ") + (options_.preview ? "preview" : "akhir") +
                                                    " belum dirender. Jalankan dulu: travelcut render " + ctx.project +
@@ -128,7 +135,7 @@ Result<void> QualityStage::run(StageContext& ctx) {
     // ---- project files
     ctx.report(name(), 90.0, "Memeriksa subtitle, judul, dan thumbnail");  // NOLINT(readability-magic-numbers)
     const auto plan =
-        load_optional<models::EditPlan>(ctx.paths.project_file(ctx.project, models::edit_plan_file(format.id)));
+        load_optional<models::EditPlan>(ctx.paths.project_file(ctx.project, models::edit_plan_file(in->output)));
     q.plan = plan ? &*plan : nullptr;
     q.clips = &in->clips;
     const auto& transcript = in->transcript;
@@ -139,11 +146,11 @@ Result<void> QualityStage::run(StageContext& ctx) {
         }
     }
     auto youtube = load_optional<models::YoutubeMetadata>(doc_file<models::YoutubeMetadata>(ctx.paths, ctx.project));
-    if (youtube && youtube->format == format.id) {
+    if (youtube && youtube->format == in->output) {
         q.youtube = &*youtube;
     }
     auto thumbnails = load_optional<models::ThumbnailSet>(doc_file<models::ThumbnailSet>(ctx.paths, ctx.project));
-    if (thumbnails && thumbnails->format == format.id) {
+    if (thumbnails && thumbnails->format == in->output) {
         q.thumbnails = &*thumbnails;
         for (const auto& t : thumbnails->items) {
             ThumbnailFacts f;
@@ -179,11 +186,13 @@ Result<void> QualityStage::run(StageContext& ctx) {
     models::QualityReport report;
     report.created_at = now_iso8601_utc();
     report.render_path = render->output;
-    report.format = format.id;
+    report.format = in->output;
     report.preview = render->preview;
     report.rendered_at = render->rendered_at;
     report.findings = check_quality(q);
-    if (auto saved = save_document(doc_file<models::QualityReport>(ctx.paths, ctx.project), report); !saved) {
+    if (auto saved =
+            save_document(in->output_file(ctx.paths, models::DocumentTraits<models::QualityReport>::file_name), report);
+        !saved) {
         return tl::unexpected(saved.error());
     }
     const auto c = count_findings(report.findings);

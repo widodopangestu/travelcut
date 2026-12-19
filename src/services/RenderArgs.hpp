@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "core/Config.hpp"
+#include "core/CropPath.hpp"
 #include "core/Models.hpp"
 
 namespace tc {
@@ -46,12 +47,18 @@ struct SegmentSource {
     int width{0};  // displayed size
     int height{0};
     bool has_audio{false};
+    // A clip wider than the video (landscape clip in a 9:16 Short) is cropped along this path
+    // instead of shrunk onto a blurred background. One key = a still crop.
+    std::optional<std::vector<CropKey>> crop;
 };
+
+enum class OverlayPlace { LowerLeft, Center };
 
 struct TextOverlay {
     std::filesystem::path png;
     double from_s{0.0};
     double to_s{0.0};
+    OverlayPlace place{OverlayPlace::LowerLeft};
 };
 
 // Where the location text goes: left, inside the safe area near the bottom (higher in vertical
@@ -60,10 +67,19 @@ int overlay_margin_x(const RenderSettings& settings);
 int overlay_bottom_y(const RenderSettings& settings);
 
 // The -filter_complex graph of one segment: fit into the frame (other aspect ratios, e.g.
-// vertical phone clips, get a blurred copy of themselves behind them), colour preset, optional
-// text overlay with fades, and audio (silence for clips without sound) with tiny edge fades.
+// vertical phone clips, get a blurred copy of themselves behind them; wide clips in a vertical
+// video may be cropped along source.crop), colour preset, optional overlay (location text at the
+// lower left, a card in the middle) with fades, and audio (silence for clips without sound)
+// with tiny edge fades.
 std::string segment_filter(const RenderSettings& settings, const SegmentSource& source,
                            const std::optional<TextOverlay>& overlay);
+
+// Width of a source scaled to the video height (even, as libx264 needs).
+int scaled_width(const RenderSettings& settings, const SegmentSource& source);
+
+// Frames for the person detector: `fps` frames a second of the segment, 320 px wide JPEGs.
+std::vector<std::string> crop_frames_args(const ToolsConfig& tools, const SegmentSource& source, double fps,
+                                          const std::filesystem::path& pattern);
 
 // One segment into an intermediate .mkv (H.264 + PCM), metadata dropped.
 std::vector<std::string> segment_args(const ToolsConfig& tools, const RenderSettings& settings,

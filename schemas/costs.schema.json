@@ -28,7 +28,8 @@
           },
           "description": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 120
           },
           "amount": {
             "type": "integer",
@@ -45,7 +46,23 @@
           "description",
           "amount"
         ]
-      }
+      },
+      "maxItems": 200
+    },
+    "people": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "show_card": {
+      "type": "boolean"
+    },
+    "updated_at": {
+      "$ref": "common.schema.json#/definitions/timestamp"
     }
   },
   "additionalProperties": false,

@@ -2,8 +2,11 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <format>
 #include <fstream>
+#include <memory>
+#include <regex>
 #include <sstream>
 
 #include "app/AiFeedback.hpp"
@@ -12,7 +15,9 @@
 #include "app/Projects.hpp"
 #include "app/SampleProject.hpp"
 #include "app/ShotJobs.hpp"
+#include "app/TripData.hpp"
 #include "core/Backup.hpp"
+#include "core/Cards.hpp"
 #include "core/Diagnose.hpp"
 #include "core/Document.hpp"
 #include "core/JsonFile.hpp"
@@ -28,6 +33,8 @@
 #include "core/Version.hpp"
 #include "core/Yaml.hpp"
 #include "core/YoutubeText.hpp"
+#include "services/SunCalc.hpp"
+#include "stages/OutputStages.hpp"
 #include "stages/PlanStage.hpp"
 #include "stages/QualityStage.hpp"
 #include "stages/ShotStages.hpp"
@@ -339,6 +346,285 @@ ApiResponse Api::handle(const ApiRequest& request) {
               {{"code", "method_not_allowed"}, {"message", "Metode " + request.method + " tidak didukung di sini."}}}});
     }
     return not_found("Alamat API " + request.path + " tidak ada.");
+}
+
+namespace {
+
+bool user_format_id(const std::string& id) {
+    static const std::regex kId("^[a-z0-9][a-z0-9_]{0,40}$");
+    return std::regex_match(id, kId);
+}
+
+// The format document as stored: the user's file if present, else the built-in one.
+Result<json> format_document(const Paths& paths, const std::string& id) {
+    const auto user_file = paths.data_dir() / "formats" / (id + ".yaml");
+    if (fs::exists(user_file)) {
+        auto text = read_text_file(user_file);
+        if (!text) {
+            return tl::unexpected(text.error());
+        }
+        return yaml_to_json(*text, user_file.string());
+    }
+    return default_format_document(id);
+}
+
+json format_issues(const std::string& id, const json& doc) {
+    json issues = json::array();
+    if (auto valid = SchemaRegistry::builtin().validate("format", doc, "format " + id); valid) {
+        for (const auto& i : validate_format(doc.get<VideoFormat>())) {
+            issues.push_back({{"field", i.field}, {"message", i.message}});
+        }
+        return issues;
+    }
+    auto parsed = parse_format(doc, "format " + id);
+    if (!parsed) {
+        std::istringstream lines(parsed.error().detail);
+        std::string line;
+        while (std::getline(lines, line)) {
+            if (line.starts_with("- ")) {
+                issues.push_back({{"field", ""}, {"message", line.substr(2)}});
+            }
+        }
+        if (issues.empty()) {
+            issues.push_back({{"field", ""}, {"message", parsed.error().message}});
+        }
+    }
+    return issues;
+}
+
+json window_json(const std::optional<SunWindow>& w) {
+    if (!w) {
+        return nullptr;
+    }
+    return {{"start", clock_text(w->start_min)}, {"end", clock_text(w->end_min)}};
+}
+
+}  // namespace
+
+// Video formats, project outputs, costs, kids' rating, location library, sun times (Fase 9).
+void Api::register_format_routes() {
+    const Paths& paths = deps_.paths;
+
+    add("GET", "/api/formats", [&paths](const ApiRequest&, const Params&) {
+        json out = json::array();
+        for (const auto& id : format_ids(paths)) {
+            json item = {{"id", id}, {"builtin", default_format_document(id).has_value()}};
+            item["customized"] = fs::exists(paths.data_dir() / "formats" / (id + ".yaml")) &&
+                                 (!item["builtin"].get<bool>() || format_document(paths, id).value_or(json()) !=
+                                                                      default_format_document(id).value_or(json()));
+            if (auto f = load_format(paths, id)) {
+                item.update({{"name", f->name},
+                             {"aspect", f->aspect},
+                             {"outputs", f->outputs},
+                             {"target_duration_s", f->target_duration_s},
+                             {"valid", true}});
+            } else {
+                item.update({{"name", id}, {"valid", false}, {"error", f.error().message}});
+            }
+            out.push_back(item);
+        }
+        return ApiResponse::json(kOk, out);
+    });
+    add("GET", "/api/formats/{format}", [&paths](const ApiRequest&, const Params& p) {
+        const auto& id = p.at("format");
+        if (!user_format_id(id)) {
+            return not_found("Format " + id + " tidak ada.");
+        }
+        auto doc = format_document(paths, id);
+        if (!doc) {
+            return ApiResponse::error(doc.error());
+        }
+        return ApiResponse::json(kOk, {{"format", *doc},
+                                       {"builtin", default_format_document(id).has_value()},
+                                       {"issues", format_issues(id, *doc)}});
+    });
+    add("PUT", "/api/formats/{format}", [&paths](const ApiRequest& r, const Params& p) {
+        const auto& id = p.at("format");
+        if (!user_format_id(id)) {
+            return ApiResponse::error(Error{ErrorCode::InvalidArgument,
+                                            "Id format hanya boleh huruf kecil, angka, dan garis bawah (maks. 41).",
+                                            {}});
+        }
+        auto body = parse_body(r);
+        if (!body) {
+            return ApiResponse::error(body.error());
+        }
+        if (auto saved = save_format(paths, id, *body); !saved) {
+            return ApiResponse::error(saved.error());
+        }
+        return ApiResponse::json(
+            kOk, {{"format", *body}, {"builtin", default_format_document(id).has_value()}, {"issues", json::array()}});
+    });
+    add("DELETE", "/api/formats/{format}", [&paths](const ApiRequest&, const Params& p) {
+        const auto& id = p.at("format");
+        const auto file = paths.data_dir() / "formats" / (id + ".yaml");
+        if (!user_format_id(id) || !fs::exists(file)) {
+            return not_found("Format " + id + " tidak punya file sendiri.");
+        }
+        const bool builtin = default_format_document(id).has_value();
+        if (!builtin) {
+            for (const auto& project : list_projects(paths)) {
+                if (project.format == id ||
+                    std::ranges::find(project.extra_formats, id) != project.extra_formats.end()) {
+                    return ApiResponse::error(Error{
+                        ErrorCode::Conflict,
+                        "Format " + id + " masih dipakai proyek " + project.id + ". Ganti format proyek itu dulu.",
+                        {}});
+                }
+            }
+        }
+        std::error_code ec;
+        fs::remove(file, ec);
+        if (ec) {
+            return ApiResponse::error(Error{ErrorCode::Io, "File format tidak bisa dihapus.", ec.message()});
+        }
+        return ApiResponse::json(kOk, {{"id", id}, {"reset", builtin}});
+    });
+    add("PATCH", "/api/projects/{id}/formats", [&paths](const ApiRequest& r, const Params& p) {
+        auto body = parse_body(r);
+        if (!body) {
+            return ApiResponse::error(body.error());
+        }
+        auto current = load_project(paths, p.at("id"));
+        if (!current) {
+            return ApiResponse::error(current.error());
+        }
+        std::vector<std::string> extras = current->extra_formats;
+        if (body->contains("extra_formats")) {
+            extras.clear();
+            for (const auto& e : body->at("extra_formats")) {
+                if (!e.is_string()) {
+                    return ApiResponse::error(
+                        Error{ErrorCode::InvalidArgument, "extra_formats harus daftar id format.", {}});
+                }
+                extras.push_back(e.get<std::string>());
+            }
+        }
+        return from(change_project_formats(paths, p.at("id"), body->value("format", current->format), extras));
+    });
+    add("GET", "/api/projects/{id}/outputs", [&paths](const ApiRequest&, const Params& p) {
+        auto outputs = select_outputs(paths, p.at("id"), "");
+        if (!outputs) {
+            return ApiResponse::error(outputs.error());
+        }
+        json out = json::array();
+        for (const auto& o : *outputs) {
+            const auto format = load_format(paths, o.format);
+            json item = {{"id", o.id},
+                         {"format", o.format},
+                         {"label", output_label(paths, o)},
+                         {"aspect", format ? format->aspect : "16:9"},
+                         {"main", o.main}};
+            if (auto plan =
+                    load_document<models::EditPlan>(paths.project_file(p.at("id"), models::edit_plan_file(o.id)))) {
+                item["plan"] = {{"duration_s", plan_duration(*plan)}, {"sections", plan->sections.size()}};
+                if (plan->title) {
+                    item["title"] = *plan->title;
+                }
+            }
+            json renders = json::array();
+            for (const bool preview : {false, true}) {
+                if (auto info = load_document<models::RenderInfo>(
+                        paths.project_file(p.at("id"), models::render_info_file(o.id, preview)))) {
+                    renders.push_back({{"preview", preview},
+                                       {"output", info->output},
+                                       {"url", "/media/" + p.at("id") + "/" + info->output},
+                                       {"duration_s", info->duration_s},
+                                       {"rendered_at", info->rendered_at}});
+                }
+            }
+            item["renders"] = renders;
+            out.push_back(item);
+        }
+        return ApiResponse::json(kOk, out);
+    });
+
+    add("GET", "/api/projects/{id}/costs", [&paths](const ApiRequest&, const Params& p) {
+        auto costs = load_costs(paths, p.at("id"));
+        if (!costs) {
+            return ApiResponse::error(costs.error());
+        }
+        const auto s = summarize_costs(*costs);
+        json totals = json::array();
+        for (const auto& c : s.per_category) {
+            totals.push_back({{"category", c.category}, {"label", c.label}, {"amount", c.amount}});
+        }
+        json summary = {{"per_category", totals}, {"total", s.total}, {"total_text", rupiah(s.total)}};
+        if (s.per_person) {
+            summary["per_person"] = *s.per_person;
+        }
+        return ApiResponse::json(kOk, {{"costs", *costs}, {"summary", summary}});
+    });
+    add("PUT", "/api/projects/{id}/costs", [&paths](const ApiRequest& r, const Params& p) {
+        auto body = parse_body(r);
+        if (!body) {
+            return ApiResponse::error(body.error());
+        }
+        return from(save_costs(paths, p.at("id"), *body));
+    });
+    add("GET", "/api/projects/{id}/kids-rating",
+        [&paths](const ApiRequest&, const Params& p) { return from(load_kids_rating(paths, p.at("id"))); });
+    add("PUT", "/api/projects/{id}/kids-rating", [&paths](const ApiRequest& r, const Params& p) {
+        auto body = parse_body(r);
+        if (!body) {
+            return ApiResponse::error(body.error());
+        }
+        return from(save_kids_rating(paths, p.at("id"), *body));
+    });
+    add("GET", "/api/locations", [&paths](const ApiRequest&, const Params&) { return from(load_locations(paths)); });
+    add("PUT", "/api/locations", [&paths](const ApiRequest& r, const Params&) {
+        auto body = parse_body(r);
+        if (!body) {
+            return ApiResponse::error(body.error());
+        }
+        return from(save_locations(paths, *body));
+    });
+    add("GET", "/api/sun", [](const ApiRequest& r, const Params&) {
+        SunQuery q;
+        const auto number = [&](const std::string& key, double fallback) -> std::optional<double> {
+            const auto text = query_value(r, key);
+            if (text.empty()) {
+                return fallback;
+            }
+            double v = 0.0;
+            const std::string_view view(text);
+            const auto [end, ec] = std::from_chars(view.data(), std::to_address(view.end()), v);
+            if (ec != std::errc() || end != std::to_address(view.end())) {
+                return std::nullopt;
+            }
+            return v;
+        };
+        const auto lat = number("lat", std::nan(""));
+        const auto lon = number("lon", std::nan(""));
+        const auto tz = number("tz", kDefaultUtcOffsetH);
+        if (!lat || !lon || !tz || std::isnan(*lat) || std::isnan(*lon)) {
+            return ApiResponse::error(
+                Error{ErrorCode::InvalidArgument, "Isi lat dan lon dengan angka, misalnya lat=-8.02&lon=110.32.", {}});
+        }
+        q.latitude = *lat;
+        q.longitude = *lon;
+        q.utc_offset_h = *tz;
+        const auto date = query_value(r, "date");
+        if (auto set = set_query_date(q, date.empty() ? today_utc() : date); !set) {
+            return ApiResponse::error(set.error());
+        }
+        auto t = sun_times(q);
+        if (!t) {
+            return ApiResponse::error(t.error());
+        }
+        const auto clock = [](const std::optional<double>& m) -> json {
+            return m ? json(clock_text(*m)) : json(nullptr);
+        };
+        return ApiResponse::json(kOk, {{"date", std::format("{:04}-{:02}-{:02}", q.year, q.month, q.day)},
+                                       {"utc_offset_h", q.utc_offset_h},
+                                       {"sunrise", clock(t->sunrise_min)},
+                                       {"sunset", clock(t->sunset_min)},
+                                       {"solar_noon", clock_text(t->solar_noon_min)},
+                                       {"golden_morning", window_json(t->golden_morning)},
+                                       {"golden_evening", window_json(t->golden_evening)},
+                                       {"blue_morning", window_json(t->blue_morning)},
+                                       {"blue_evening", window_json(t->blue_evening)}});
+    });
 }
 
 // Shot list and footage evaluation (Fase 8).
@@ -722,7 +1008,7 @@ void Api::register_routes() {
             return ApiResponse::error(check.error());
         }
         return ApiResponse::json(
-            kOk, {{"format", inputs->format.id}, {"plan", check->plan}, {"issues", issues_json(check->issues)}});
+            kOk, {{"format", inputs->output}, {"plan", check->plan}, {"issues", issues_json(check->issues)}});
     });
     add("PUT", "/api/projects/{id}/plan", [&paths](const ApiRequest& r, const Params& p) {
         auto inputs = load_plan_inputs(paths, p.at("id"), query_value(r, "format"));
@@ -741,10 +1027,10 @@ void Api::register_routes() {
             return ApiResponse::error(valid.error());
         }
         const auto plan = doc.get<models::EditPlan>();
-        if (plan.format != inputs->format.id) {
+        if (plan.format != inputs->output) {
             return ApiResponse::error(
                 Error{ErrorCode::InvalidArgument,
-                      std::format("Rencana ini untuk format {}, bukan {}.", plan.format, inputs->format.id),
+                      std::format("Rencana ini untuk format {}, bukan {}.", plan.format, inputs->output),
                       {}});
         }
         const double target = plan.target_duration_s > 0.0 ? plan.target_duration_s : inputs->target_s();
@@ -762,11 +1048,11 @@ void Api::register_routes() {
             return response;
         }
         const auto file = inputs->plan_file(paths);
-        archive_plan(file, plan_history_dir(paths, p.at("id"), inputs->format.id));
+        archive_plan(file, plan_history_dir(paths, p.at("id"), inputs->output));
         if (auto saved = save_document(file, plan); !saved) {
             return ApiResponse::error(saved.error());
         }
-        return ApiResponse::json(kOk, {{"format", inputs->format.id}, {"plan", plan}, {"issues", issues_json(issues)}});
+        return ApiResponse::json(kOk, {{"format", inputs->output}, {"plan", plan}, {"issues", issues_json(issues)}});
     });
     add("GET", "/api/projects/{id}/plan/history", [&paths](const ApiRequest& r, const Params& p) {
         auto inputs = load_plan_inputs(paths, p.at("id"), query_value(r, "format"));
@@ -776,7 +1062,7 @@ void Api::register_routes() {
         json versions = json::array();
         std::error_code ec;
         std::vector<fs::path> files;
-        for (const auto& e : fs::directory_iterator(plan_history_dir(paths, p.at("id"), inputs->format.id), ec)) {
+        for (const auto& e : fs::directory_iterator(plan_history_dir(paths, p.at("id"), inputs->output), ec)) {
             if (e.path().extension() == ".json") {
                 files.push_back(e.path());
             }
@@ -791,8 +1077,8 @@ void Api::register_routes() {
             versions.push_back(std::move(v));
         }
         const auto ai = inputs->plan_file(paths, true);
-        return ApiResponse::json(
-            kOk, {{"format", inputs->format.id}, {"versions", versions}, {"has_ai_plan", fs::exists(ai)}});
+        return ApiResponse::json(kOk,
+                                 {{"format", inputs->output}, {"versions", versions}, {"has_ai_plan", fs::exists(ai)}});
     });
     add("GET", "/api/projects/{id}/plan/history/{version}", [&paths](const ApiRequest& r, const Params& p) {
         auto inputs = load_plan_inputs(paths, p.at("id"), query_value(r, "format"));
@@ -808,7 +1094,7 @@ void Api::register_routes() {
         }
         const fs::path file = version == "ai"
                                   ? inputs->plan_file(paths, true)
-                                  : plan_history_dir(paths, p.at("id"), inputs->format.id) / (version + ".json");
+                                  : plan_history_dir(paths, p.at("id"), inputs->output) / (version + ".json");
         return document<models::EditPlan>(file, "Versi " + version + " tidak ada.");
     });
 
@@ -852,6 +1138,7 @@ void Api::register_routes() {
         [&jobs](const ApiRequest&, const Params& p) { return from(jobs.cancel(p.at("job"))); });
 
     register_shot_routes();
+    register_format_routes();
 
     // ---- metadata
     add("GET", "/api/projects/{id}/metadata", [&paths](const ApiRequest&, const Params& p) {

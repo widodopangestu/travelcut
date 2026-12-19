@@ -570,6 +570,283 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/Invalid'
+  /api/formats:
+    get:
+      summary: Semua format video (bawaan dan buatan sendiri), dengan status valid
+      tags:
+      - Format
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FormatList'
+  /api/formats/{format}:
+    parameters:
+    - name: format
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Id format, huruf kecil/angka/garis bawah
+    get:
+      summary: Isi template format (file sendiri di <DATA>/data/formats, atau bawaan) dan masalahnya
+      tags:
+      - Format
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FormatDocument'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      summary: Simpan template format setelah dicek (schema + validator struktur)
+      tags:
+      - Format
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Format'
+      responses:
+        '200':
+          description: Tersimpan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FormatDocument'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/Invalid'
+    delete:
+      summary: Hapus file format sendiri; format bawaan kembali ke isi awal
+      tags:
+      - Format
+      responses:
+        '200':
+          description: Dihapus
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  reset:
+                    type: boolean
+                    description: true = format bawaan, kembali ke isi awal
+                required:
+                - id
+                - reset
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/projects/{id}/formats:
+    patch:
+      summary: Ganti format utama dan/atau format tambahan proyek (mis. shorts)
+      tags:
+      - Format
+      parameters:
+      - $ref: '#/components/parameters/id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                format:
+                  type: string
+                extra_formats:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Proyek tersimpan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/projects/{id}/outputs:
+    get:
+      summary: Semua video yang dibuat proyek (format utama, tambahan, tiap Short) beserta rencana dan render-nya
+      tags:
+      - Format
+      parameters:
+      - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VideoOutput'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/projects/{id}/costs:
+    get:
+      summary: Biaya perjalanan (costs.json, kosong jika belum diisi) dan ringkasannya
+      tags:
+      - Data trip
+      parameters:
+      - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CostsResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      summary: Simpan biaya perjalanan; dicek (jumlah, kategori, orang)
+      tags:
+      - Data trip
+      parameters:
+      - $ref: '#/components/parameters/id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Tersimpan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Costs'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+  /api/projects/{id}/kids-rating:
+    get:
+      summary: Nilai dari anak-anak (kids_rating.json, kosong jika belum diisi)
+      tags:
+      - Data trip
+      parameters:
+      - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KidsRating'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      summary: Simpan nilai anak-anak (nilai 1–5, kutipan maks. 160 huruf, tanpa nama asli)
+      tags:
+      - Data trip
+      parameters:
+      - $ref: '#/components/parameters/id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Tersimpan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KidsRating'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+  /api/locations:
+    get:
+      summary: Perpustakaan lokasi (<DATA>/data/locations.json)
+      tags:
+      - Data trip
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocationLibrary'
+    put:
+      summary: Simpan seluruh perpustakaan lokasi; id unik, lintang & bujur diisi bersamaan
+      tags:
+      - Data trip
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Tersimpan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocationLibrary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/Invalid'
+  /api/sun:
+    get:
+      summary: Jam matahari terbit/terbenam, golden hour, dan blue hour (dihitung offline, NOAA)
+      tags:
+      - Data trip
+      parameters:
+      - name: lat
+        in: query
+        required: true
+        schema:
+          type: number
+      - name: lon
+        in: query
+        required: true
+        schema:
+          type: number
+      - name: date
+        in: query
+        schema:
+          type: string
+        description: YYYY-MM-DD; kosong = hari ini
+      - name: tz
+        in: query
+        schema:
+          type: number
+        description: Selisih jam dari UTC; bawaan 7 (WIB)
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SunTimes'
+        '400':
+          $ref: '#/components/responses/BadRequest'
   /api/projects/{id}/shotlist:
     get:
       summary: Shot list proyek dan apakah brief sudah berubah sejak dibuat
@@ -1534,6 +1811,184 @@ components:
             type: object
       required:
       - plan
+    Format:
+      $ref: ../schemas/format.schema.json
+    Costs:
+      $ref: ../schemas/costs.schema.json
+    KidsRating:
+      $ref: ../schemas/kids_rating.schema.json
+    LocationLibrary:
+      $ref: ../schemas/locations.schema.json
+    FormatList:
+      type: array
+      items:
+        type: object
+        properties:
+          id:
+            type: string
+          name:
+            type: string
+          aspect:
+            type: string
+          outputs:
+            type: integer
+          target_duration_s:
+            type: number
+          builtin:
+            type: boolean
+          customized:
+            type: boolean
+          valid:
+            type: boolean
+          error:
+            type: string
+        required:
+        - id
+        - name
+        - builtin
+        - customized
+        - valid
+    FormatIssue:
+      type: object
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+      required:
+      - field
+      - message
+    FormatDocument:
+      type: object
+      properties:
+        format:
+          $ref: '#/components/schemas/Format'
+        builtin:
+          type: boolean
+        issues:
+          type: array
+          items:
+            $ref: '#/components/schemas/FormatIssue'
+      required:
+      - format
+      - builtin
+      - issues
+    VideoOutput:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Id output, mis. panduan_keluarga atau shorts-2
+        format:
+          type: string
+        label:
+          type: string
+        aspect:
+          type: string
+        main:
+          type: boolean
+        title:
+          type: string
+        plan:
+          type: object
+          properties:
+            duration_s:
+              type: number
+            sections:
+              type: integer
+          required:
+          - duration_s
+          - sections
+        renders:
+          type: array
+          items:
+            $ref: '#/components/schemas/RenderOutput'
+      required:
+      - id
+      - format
+      - label
+      - aspect
+      - main
+      - renders
+    CostsResponse:
+      type: object
+      properties:
+        costs:
+          $ref: '#/components/schemas/Costs'
+        summary:
+          type: object
+          properties:
+            per_category:
+              type: array
+              items:
+                type: object
+                properties:
+                  category:
+                    type: string
+                  label:
+                    type: string
+                  amount:
+                    type: number
+                required:
+                - category
+                - label
+                - amount
+            total:
+              type: number
+            total_text:
+              type: string
+            per_person:
+              type: number
+          required:
+          - per_category
+          - total
+          - total_text
+      required:
+      - costs
+      - summary
+    SunWindow:
+      type:
+      - object
+      - 'null'
+      properties:
+        start:
+          type: string
+        end:
+          type: string
+      required:
+      - start
+      - end
+    SunTimes:
+      type: object
+      properties:
+        date:
+          type: string
+        utc_offset_h:
+          type: number
+        sunrise:
+          type:
+          - string
+          - 'null'
+        sunset:
+          type:
+          - string
+          - 'null'
+        solar_noon:
+          type: string
+        golden_morning:
+          $ref: '#/components/schemas/SunWindow'
+        golden_evening:
+          $ref: '#/components/schemas/SunWindow'
+        blue_morning:
+          $ref: '#/components/schemas/SunWindow'
+        blue_evening:
+          $ref: '#/components/schemas/SunWindow'
+      required:
+      - date
+      - utc_offset_h
+      - sunrise
+      - sunset
+      - solar_noon
     Brief:
       $ref: ../schemas/brief.schema.json
     ShotList:

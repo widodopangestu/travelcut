@@ -200,6 +200,13 @@ int cmd_new(const Paths& paths, const NewArgs& args) {
         options.input_dirs.emplace_back(input);
     }
     options.format = args.format;
+    options.extra_formats = args.extra_formats;
+    for (const auto& id : args.extra_formats) {
+        if (auto format = load_format(paths, id); !format) {
+            print_error(format.error());
+            return kExitProblem;
+        }
+    }
     const auto theme = parse_theme(args.theme);
     if (!theme) {
         std::cerr << "Kesalahan: tema \"" << args.theme
@@ -402,8 +409,10 @@ int cmd_check(const Paths& paths, const Config& config, const CheckArgs& args, b
         print_error(done.error());
         return kExitProblem;
     }
-    auto report = load_document<models::QualityReport>(
-        paths.project_file(args.project, models::DocumentTraits<models::QualityReport>::file_name));
+    const auto output = args.format.empty() ? project->format : args.format;
+    auto report = load_document<models::QualityReport>(paths.project_file(
+        args.project,
+        models::output_file_name(models::DocumentTraits<models::QualityReport>::file_name, output, project->format)));
     if (!report) {
         print_error(report.error());
         return kExitProblem;
@@ -574,7 +583,7 @@ bool ask_yes(const std::string& question) {
 }  // namespace
 
 int cmd_plan_edit(const Paths& paths, const PlanEditArgs& args) {
-    auto inputs = load_plan_inputs(paths, args.project);
+    auto inputs = load_plan_inputs(paths, args.project, args.format);
     if (!inputs) {
         print_error(inputs.error());
         return kExitProblem;

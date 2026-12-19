@@ -1,0 +1,49 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/llm/shorts_plan.schema.json",
+  "title": "Jawaban LLM untuk prompts/shorts_plan.md",
+  "type": "object",
+  "properties": {
+    "shorts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "music_mood": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "sections": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 10,
+            "additionalProperties": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "string",
+                "pattern": "^m[0-9]+$"
+              }
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "music_mood",
+          "sections"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "shorts"
+  ]
+}

@@ -8,23 +8,28 @@ titik-titik di GUI memakai arti dari tabel ini.
 | **B-roll** | Gambar pendukung tanpa orang bicara (pemandangan, detail, suasana) yang ditempel di atas cerita. |
 | **Bagian cerita** | Potongan besar video: hook, perjalanan, spot, penutup. Rencana edit disusun per bagian. |
 | **Bitrate** | Banyaknya data per detik video. Makin tinggi, makin tajam tetapi makin besar filenya. |
+| **Blue hour** | Sekitar 20 menit sebelum matahari terbit dan setelah terbenam; langit biru lembut, cocok untuk suasana tenang. |
 | **Brief trip** | Ringkasan trip sebelum berangkat: tujuan, tanggal, anggota keluarga, aktivitas, peralatan, dan catatan lokasi. Dasar pembuatan shot list. |
 | **CA lokal** | "Otoritas sertifikat" buatan komputer Anda sendiri, dipasang sekali di HP agar koneksi HTTPS ke TravelCut dipercaya. |
 | **Chapter** | Daftar waktu di deskripsi YouTube (0:00 Pembuka, 1:20 Pantai, …) yang membagi video menjadi bab. |
+| **Crop 9:16** | Memotong gambar horizontal agar pas di layar HP berdiri. TravelCut menggeser potongannya mengikuti orang. |
 | **Ducking** | Musik dikecilkan otomatis saat ada orang bicara, lalu dikeraskan lagi. |
 | **End screen** | 20 detik terakhir video, tempat YouTube menaruh tombol video lain dan subscribe. |
 | **Establishing shot** | Gambar lebar pembuka yang menunjukkan tempat, misalnya pantai dari kejauhan. |
 | **Evaluasi footage** | Pengecekan malam hari: footage dicocokkan dengan shot list, lalu muncul daftar yang perlu diulang dan saran untuk besok. |
 | **Footage** | Video mentah hasil rekaman kamera atau HP. TravelCut tidak pernah mengubahnya. |
+| **Format video** | Resep sebuah video: bagian cerita, porsi durasi, mood musik, dan rasio gambar. Contoh: Panduan Keluarga, Shorts. |
 | **Golden hour** | Sekitar satu jam setelah matahari terbit dan sebelum terbenam; cahayanya hangat dan lembut. |
 | **Hook** | Beberapa detik pertama video yang membuat penonton ingin terus menonton. |
 | **Ingest** | Tahap Impor footage: membaca klip, mengurutkan menurut waktu rekam, dan membuat proxy. |
 | **Job** | Satu pekerjaan di server, misalnya "jalankan sampai Render". Job berjalan satu per satu. |
+| **Kartu rekap** | Panel di atas video yang menampilkan total biaya trip atau nilai dari anak-anak. |
 | **Keyframe** | Satu gambar diam yang mewakili sebuah scene. |
 | **LUFS** | Ukuran kekerasan suara. YouTube menyamakan video ke sekitar −14 LUFS. |
 | **Metadata** | Judul, deskripsi, tag, dan chapter video. |
 | **Mode Di Lokasi** | Tampilan shot list di HP untuk mencentang shot saat merekam. Tetap bisa dipakai tanpa sinyal. |
 | **Mode LAN** | Cara menjalankan server agar bisa dibuka dari HP di Wi-Fi yang sama, dengan HTTPS dan token. |
+| **Mood musik** | Suasana lagu (misalnya pantai_ceria, haru, energik) yang dipakai untuk memilih lagu tiap bagian cerita. |
 | **Ollama** | Program yang menjalankan model AI di komputer Anda sendiri, tanpa internet. |
 | **Pipeline** | Urutan tahap pemrosesan dari footage sampai video siap upload. |
 | **Preview** | Render cepat dengan resolusi kecil untuk meninjau urutan sebelum render akhir. |
@@ -33,6 +38,7 @@ titik-titik di GUI memakai arti dari tabel ini.
 | **Rencana edit** | Daftar potongan klip per bagian cerita yang disusun AI dan bisa Anda perbaiki. |
 | **Render** | Proses membuat file video jadi dari rencana edit, musik, dan subtitle. |
 | **Scene** | Bagian sebuah klip dengan gambar yang kurang lebih sama, misalnya satu sudut pandang. |
+| **Shorts** | Video vertikal 9:16 berdurasi maksimal 60 detik untuk YouTube Shorts. TravelCut membuat 3 Shorts per trip. |
 | **Shot list** | Daftar gambar yang ingin direkam selama trip, dibuat sebelum berangkat di halaman Rencana Rekam. |
 | **SRT** | Format file subtitle yang bisa diunggah ke YouTube. |
 | **Timelapse** | Rekaman panjang yang dipercepat, misalnya awan bergerak atau matahari terbenam dalam beberapa detik. |

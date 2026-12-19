@@ -83,6 +83,7 @@ private:
     void add(std::string method, const std::string& pattern, Handler handler);
     void register_routes();
     void register_shot_routes();
+    void register_format_routes();
 
     ApiDeps deps_;
     std::vector<Route> routes_;

@@ -48,8 +48,8 @@ bool MusicStage::is_complete(const StageContext& ctx) const {
     }
     auto plan = check_plan_file(ctx.paths, *inputs);
     auto music = load_document<models::MusicPlan>(
-        ctx.paths.project_file(ctx.project, models::DocumentTraits<models::MusicPlan>::file_name));
-    return plan && music && music->format == inputs->format.id && music->plan_hash == plan_fingerprint(plan->plan);
+        inputs->output_file(ctx.paths, models::DocumentTraits<models::MusicPlan>::file_name));
+    return plan && music && music->format == inputs->output && music->plan_hash == plan_fingerprint(plan->plan);
 }
 
 Result<void> MusicStage::run(StageContext& ctx) {
@@ -97,7 +97,7 @@ Result<void> MusicStage::run(StageContext& ctx) {
     const auto timeline = make_timeline(plan, ctx.config.render.transition_s);
     MusicRequest request;
     request.project = ctx.project;
-    request.format = inputs->format.id;
+    request.format = inputs->output;
     for (std::size_t i = 0; i < plan.sections.size(); ++i) {
         request.sections.emplace_back(plan.sections[i].id, plan.sections[i].music_mood);
         request.durations.push_back(timeline.sections[i].end_s - timeline.sections[i].start_s);
@@ -108,7 +108,7 @@ Result<void> MusicStage::run(StageContext& ctx) {
     for (const auto& w : choice.warnings) {
         ctx.log.warn("{}", w);
     }
-    const auto music_file = ctx.paths.project_file(ctx.project, models::DocumentTraits<models::MusicPlan>::file_name);
+    const auto music_file = inputs->output_file(ctx.paths, models::DocumentTraits<models::MusicPlan>::file_name);
     if (auto saved = save_document(music_file, choice.plan); !saved) {
         return tl::unexpected(saved.error());
     }

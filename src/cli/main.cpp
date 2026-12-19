@@ -142,6 +142,8 @@ int main(int argc, char** argv) {
     new_cmd->add_option("--format", new_args.format, "Format video utama")->capture_default_str();
     new_cmd->add_option("--tema", new_args.theme, "Tema trip: pantai, pegunungan, atau lainnya")->capture_default_str();
     new_cmd->add_flag("--santai", new_args.casual, "Trip santai (tanpa syuting penuh)");
+    new_cmd->add_option("--tambahan", new_args.extra_formats,
+                        "Format tambahan dari footage yang sama, misalnya shorts (3 video 9:16). Boleh diulang");
     tc::cli::localize(*new_cmd);
 
     tc::cli::RunArgs run_args;
@@ -185,7 +187,8 @@ int main(int argc, char** argv) {
     render_cmd->add_flag("--preview", render_args.preview,
                          "Render cepat 640x360 untuk dicek dulu (hasil: output/<proyek>.<format>.preview.mp4)");
     render_cmd->add_option("--format", render_args.format,
-                           "Format video yang dirender (bawaan: format proyek). Harus sudah ada rencana editnya");
+                           "Video yang dirender: id format (shorts = semua Shorts) atau output (shorts-2). "
+                           "Bawaan: semua format proyek");
     render_cmd->add_flag("--subtitle", render_args.subtitles,
                          "Bakar subtitle ke dalam video (bawaan: hanya file .srt di samping video)");
     tc::cli::localize(*render_cmd);
@@ -196,7 +199,9 @@ int main(int argc, char** argv) {
     check_cmd->group("PERINTAH");
     check_cmd->add_option("project", check_args.project, "ID proyek")->required();
     check_cmd->add_flag("--preview", check_args.preview, "Periksa video preview, bukan video akhir");
-    check_cmd->add_option("--format", check_args.format, "Format video (bawaan: format utama proyek)");
+    check_cmd->add_option(
+        "--format", check_args.format,
+        "Video yang diperiksa: id format atau output, misalnya shorts-1 (bawaan: format utama proyek)");
     check_cmd->add_flag("--json", check_args.json, "Tampilkan laporan dalam format JSON");
     tc::cli::localize(*check_cmd);
 
@@ -287,6 +292,8 @@ int main(int argc, char** argv) {
     plan_edit_cmd->group("PERINTAH");
     plan_edit_cmd->add_option("project", plan_edit_args.project, "ID proyek")->required();
     plan_edit_cmd->add_flag("--cek", plan_edit_args.check_only, "Hanya periksa rencana, tanpa membuka editor");
+    plan_edit_cmd->add_option("--format", plan_edit_args.format,
+                              "Rencana yang diubah: id format atau output, misalnya shorts-2 (bawaan: format utama)");
     tc::cli::localize(*plan_edit_cmd);
 
     try {

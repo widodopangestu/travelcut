@@ -14,7 +14,8 @@
         "properties": {
           "role": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 30
           },
           "scores": {
             "type": "object",
@@ -49,7 +50,13 @@
             ]
           },
           "quote": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 160
+          },
+          "age": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 25
           }
         },
         "additionalProperties": false,
@@ -57,7 +64,14 @@
           "role",
           "scores"
         ]
-      }
+      },
+      "maxItems": 8
+    },
+    "show_card": {
+      "type": "boolean"
+    },
+    "updated_at": {
+      "$ref": "common.schema.json#/definitions/timestamp"
     }
   },
   "additionalProperties": false,
