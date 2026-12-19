@@ -1505,3 +1505,44 @@ Bagian ini diisi oleh Claude Code selama pengembangan: keputusan yang menyimpang
 12. **Trip santai**: shot list ringkas khusus Shorts sudah ada sejak Fase 8. Fase ini menambahkan cara mengubah tipe trip setelah proyek dibuat (Papan status, `travelcut schedule --tipe`), tanda di kalender, dan pengingat ritme bergantian.
 13. **Shorts per siklus** baru berupa patokan yang ditampilkan. Status tayang per Short belum dilacak, karena checklist upload per video baru ada di Fase 14.
 14. **Kriteria selesai** "Dashboard menampilkan bank video dan jadwal upload" diuji di test komponen dan E2E (desktop + 375 px).
+
+**2026-12-19 – Fase 11 (Bank Musik).**
+
+1. **Analisis audio tanpa aubio**:
+   - ffmpeg mengubah lagu menjadi PCM mono 16 kHz, lalu `AudioAnalyzer` (OpenCV `cv::dft`) menghitung semuanya dalam satu kali baca. Tidak ada dependensi baru.
+   - Tempo: autokorelasi onset (spectral flux) pada 60–200 BPM, dengan prior log-Gaussian di sekitar 120 BPM agar tidak terpeleset ke setengah atau dua kali tempo. BPM hanya disimpan bila keyakinannya ≥ 0,2; lagu tanpa ketukan tetap ditulis "tidak tetap".
+   - LUFS dan true peak memakai pengukuran `loudnorm` yang sudah dipakai render.
+   - Titik mulai/akhir: frame pertama dan terakhir yang tidak lebih dari 25 dB di bawah persentil-95 level lagu. Pemilih lagu memakai titik mulai sebagai `start_offset_s` bila ≥ 0,5 detik.
+2. **Perkiraan vokal** berupa heuristik, tanpa model. Sebuah jendela 2,56 detik dianggap nyanyian bila keempat syarat ini terpenuhi:
+   - porsi energi di pita suara 300–3400 Hz besar;
+   - suaranya bernada (bukan derau);
+   - selubungnya sering naik-turun;
+   - modulasi suku kata 3–8 Hz dominan.
+   Hasilnya disebut "mungkin ada vokal" di GUI, dan pengguna bisa menimpanya (`vocal`). Klik metronom, petikan, dan pad tidak lolos (ada test sintetisnya).
+3. **9 mood, bukan 6**. Format Fase 9 sudah memakai `haru`, `epik`, dan `energik`, jadi daftar mood di `config.yaml` (`music.moods`) mengikuti format. Tiap mood punya rentang BPM, petunjuk berbahasa Indonesia, dan kata kunci pencarian berbahasa Inggris (situs sumber berbahasa Inggris; tanpa contoh kata kunci, model 7B membuat kata kunci yang buruk). Bagian cerita (`music.story_parts`) dipetakan ke id bagian format, sehingga pemilih lagu bisa mendahulukan lagu yang cocok untuk bagian itu.
+4. **`music_library.json` v2**:
+   - Sumber menjadi enum: 5 sumber + `lainnya` dengan `source_name`. Field baru: `source_url`, `proof_file`, `analysis`, `story_parts`, `mood_reason`, `moods_by`, `vocal`, `sha256`, `added_at`.
+   - Migrasi v1→v2 mengenali nama sumber lama dari teks bebas (cadangan `.v1.bak`).
+   - Menulis memakai kunci `music/music_library.lock`, karena CLI, server, dan watcher inbox bisa menulis bersamaan.
+5. **Lisensi lengkap** = sumber, jenis lisensi, URL http(s), file bukti yang benar-benar ada, dan teks kredit. Lagu yang belum lengkap:
+   - tidak dimasukkan ke pilihan tahap music (jumlahnya ditulis di peringatan);
+   - dilewati render bila lisensinya berubah setelah dipilih (bagian itu tanpa musik, dengan peringatan);
+   - membuat aturan `hak.lisensi_musik` merah (sebelumnya "belum berlaku").
+   NC/ND dikenali dari token kata (CC BY-NC, NonCommercial, NoDerivs, dan sebagainya; "NCS" tidak dihitung) dan diberi kuning, bukan diblokir, karena keputusan monetisasi ada di tangan keluarga.
+6. **Bukti lisensi disimpan di samping lagu** sebagai `<id>.lisensi.<ext>`, sesuai lampiran musik. Bukti di inbox dikenali dari nama yang sama dengan lagunya (boleh berakhiran `.lisensi`, `.license`, atau `.bukti`). `music license --bukti` menyalin file, tidak memindahkannya.
+7. **Inbox**:
+   - File dianggap siap 5 detik setelah terakhir berubah, agar salinan yang belum selesai tidak dibaca.
+   - Duplikat (SHA-256 sama) dipindah ke `inbox/duplikat/`, file rusak atau lebih dari 20 menit ke `inbox/gagal/`. Folder `music/` adalah data TravelCut, bukan footage pengguna, jadi boleh dipindah.
+   - Lagu yang ditaruh langsung di `music/library/` tanpa catatan ikut diimpor.
+   - Server memeriksa inbox tiap 30 detik; unggahan dari web langsung diproses.
+8. **`MusicJobs` terpisah dari `JobManager` proyek**: satu thread dengan antrean satu pekerjaan (impor, label, saran). Pekerjaan musik tidak terikat proyek dan tidak boleh menunggu render yang panjang. Permintaan saat sedang bekerja dijawab 409.
+9. **Media musik** dilayani di `/media/_musik/<file>` (hanya `music/library/`, tanpa subfolder) dengan HTTP Range untuk pemutar. Semua media kini memakai `X-Content-Type-Options: nosniff`, dan `/media/_musik/` juga memakai `Content-Security-Policy: sandbox`, karena bukti lisensi bisa berupa file HTML unggahan.
+10. **Saran lagu**:
+    - AI (`prompts/music_search.md`) hanya boleh memberi rentang BPM, instrumen, kata kunci, dan 1–3 sumber untuk mood yang kurang. Judul, artis, dan URL dilarang di prompt dan tidak ada di schema, sehingga AI tidak mengarang lagu.
+    - Mood yang dilewati AI diisi dari daftar mood. Tanpa AI, seluruh saran dibuat dari daftar mood.
+    - "Sering dipakai" = dipakai di ≥ 3 dari 5 proyek terakhir.
+11. **Waveform** disimpan sebagai 120 titik puncak di `analysis.waveform`, jadi GUI tidak perlu mendekode audio.
+12. **Kriteria selesai**:
+    - "Lagu tanpa lisensi lengkap tidak bisa dipakai render" diuji di test unit pemilih dan stage, di test integrasi render nyata, dan di test CLI.
+    - "Halaman Bank Musik menampilkan stok per mood" diuji di test komponen dan E2E (desktop + 375 px).
+    - Analisis BPM dan vokal baru dicoba pada audio sintetis; akurasinya pada lagu sungguhan perlu diamati.

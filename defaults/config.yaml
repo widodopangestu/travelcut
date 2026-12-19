@@ -32,6 +32,7 @@ llm:
     shot_classify: "ollama:qwen2.5:7b"
     shot_match: "ollama:qwen2.5:7b"
     music_tagging: "ollama:qwen2.5:7b"
+    music_search: "ollama:qwen2.5:7b"
     story_plan: premium
     shorts_plan: premium
     shot_plan: premium
@@ -68,3 +69,82 @@ calendar:
   stale_footage_days: 21    # pengingat lembut jika footage menunggu lebih lama dari ini
   review_every_days: 90     # evaluasi keluarga tiap 3 bulan
   target_hours_per_video: 4
+
+music:
+  # Bank Musik: daftar mood tetap. AI dan rencana edit hanya memilih dari daftar ini.
+  min_tracks_per_mood: 3    # kurang dari ini: mood muncul di "Saran lagu yang perlu dicari"
+  moods:
+    - id: pantai_ceria
+      label: Pantai ceria
+      bpm_min: 100
+      bpm_max: 130
+      hint: "ukulele, gitar akustik, perkusi ringan, siulan; cerah dan riang"
+      search: ["happy ukulele", "summer acoustic", "beach vlog"]
+    - id: tropis_santai
+      label: Tropis santai
+      bpm_min: 80
+      bpm_max: 105
+      hint: "gitar akustik, marimba, steel drum, bass lembut; santai, hangat"
+      search: ["tropical chill", "island acoustic", "marimba relaxing"]
+    - id: gunung_tenang
+      label: Gunung tenang
+      bpm_min: 60
+      bpm_max: 90
+      hint: "piano, gitar petik, string lembut, ambient; tenang dan luas"
+      search: ["calm piano", "ambient nature", "peaceful acoustic"]
+    - id: petualangan_hutan
+      label: Petualangan hutan
+      bpm_min: 90
+      bpm_max: 125
+      hint: "perkusi etnik, drum, string pizzicato, flute; penasaran dan bersemangat"
+      search: ["adventure percussion", "exploration", "jungle"]
+    - id: haru
+      label: Haru
+      bpm_min: 60
+      bpm_max: 85
+      hint: "piano, string, cello; menyentuh, pelan"
+      search: ["emotional piano", "sentimental strings", "heartwarming"]
+    - id: epik
+      label: Epik
+      bpm_min: 80
+      bpm_max: 140
+      hint: "orkestra, drum besar, brass, build-up; megah"
+      search: ["epic cinematic", "orchestral trailer", "inspiring"]
+    - id: hangat_keluarga
+      label: Hangat keluarga
+      bpm_min: 85
+      bpm_max: 115
+      hint: "gitar akustik, glockenspiel, tepuk tangan, piano; hangat dan ramah anak"
+      search: ["family acoustic", "warm happy", "kids playful"]
+    - id: santai
+      label: Santai
+      bpm_min: 70
+      bpm_max: 100
+      hint: "lo-fi, gitar elektrik bersih, keys; santai untuk latar bicara"
+      search: ["lofi chill", "relaxed background", "easy listening"]
+    - id: energik
+      label: Energik
+      bpm_min: 115
+      bpm_max: 150
+      hint: "drum, synth, gitar elektrik; cepat dan bertenaga (cocok untuk Shorts)"
+      search: ["upbeat energetic", "action pop", "fast drums"]
+  # Bagian cerita, untuk label "cocok untuk bagian" dan pemilihan lagu per bagian video.
+  story_parts:
+    - id: pembuka
+      label: Pembuka
+      sections: [hook, pembuka, isi]
+    - id: perjalanan
+      label: Perjalanan
+      sections: [perjalanan]
+    - id: aktivitas
+      label: Aktivitas dan jalan-jalan
+      sections: [penginapan, persiapan, spot, petualangan, peringkat]
+    - id: kuliner
+      label: Kuliner
+      sections: [kuliner]
+    - id: puncak
+      label: Momen puncak
+      sections: [puncak, puncak_reaksi, juara]
+    - id: penutup
+      label: Penutup
+      sections: [rekap, penutup]

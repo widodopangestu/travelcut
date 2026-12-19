@@ -438,25 +438,91 @@ TC_DEFINE_JSON(MusicPlan, schema_version, format, plan_hash, cues, warnings)
 
 // ---------------------------------------------------------------- music/music_library.json (global)
 
+// Measured without AI when a song is imported (Bank Musik, Fase 11).
+struct MusicAnalysis {
+    std::optional<double> bpm;     // empty when no steady beat was found
+    double bpm_confidence{0.0};    // 0..1
+    double energy{0.0};            // 0 (quiet, sparse) .. 1 (loud, dense)
+    double energy_variation{0.0};  // 0 (even) .. 1 (big build-ups and drops)
+    std::optional<double> loudness_lufs;
+    std::optional<double> true_peak_db;
+    double vocal_score{0.0};       // 0..1, a rough guess
+    double start_s{0.0};           // good point to start (after leading silence)
+    double end_s{0.0};             // good point to end or fade out (before trailing silence)
+    std::vector<double> waveform;  // peaks 0..1 for the player
+};
+TC_DEFINE_JSON(MusicAnalysis, bpm, bpm_confidence, energy, energy_variation, loudness_lufs, true_peak_db, vocal_score,
+               start_s, end_s, waveform)
+
+enum class MusicSource { None, YoutubeAudioLibrary, Ncs, Pixabay, Fma, Incompetech, Other };
+NLOHMANN_JSON_SERIALIZE_ENUM(MusicSource, {{MusicSource::None, ""},
+                                           {MusicSource::YoutubeAudioLibrary, "youtube_audio_library"},
+                                           {MusicSource::Ncs, "ncs"},
+                                           {MusicSource::Pixabay, "pixabay"},
+                                           {MusicSource::Fma, "fma"},
+                                           {MusicSource::Incompetech, "incompetech"},
+                                           {MusicSource::Other, "lainnya"}})
+
+// Who set the moods: the AI, the fallback rules (no AI), or the user (never overwritten).
+enum class TagOrigin { Rules, Ai, User };
+NLOHMANN_JSON_SERIALIZE_ENUM(TagOrigin,
+                             {{TagOrigin::Rules, "aturan"}, {TagOrigin::Ai, "ai"}, {TagOrigin::User, "pengguna"}})
+
 struct MusicTrack {
     std::string id;
     std::string file;  // relative to music/library/ (or an absolute path)
     std::string title;
     std::string artist;
-    std::vector<std::string> moods;
+    std::vector<std::string> moods;        // from config music.moods
+    std::vector<std::string> story_parts;  // from config music.story_parts
+    std::string mood_reason;               // short, Indonesian
+    std::optional<TagOrigin> moods_by;
+    std::optional<GeneratedBy> tagged_by;
     std::optional<double> bpm;
     double duration_s{0.0};
-    std::string source;   // e.g. "YouTube Audio Library"
-    std::string license;  // e.g. "CC-BY 4.0"; empty = not yet recorded (required from Fase 11)
-    std::string credit;   // credit line for the description
+    std::optional<bool> vocal;  // user's answer; otherwise analysis.vocal_score
+    std::optional<MusicAnalysis> analysis;
+    // License (all required before a song can be used, Fase 11).
+    MusicSource source{MusicSource::None};
+    std::string source_name;  // name of the site when source is "lainnya"
+    std::string license;      // e.g. "CC BY 4.0", "YouTube Audio Library"
+    std::string source_url;   // page the song was downloaded from
+    std::string proof_file;   // screenshot or license file, relative to music/library/
+    std::string credit;       // credit line for the description
+    std::string sha256;       // to notice the same song twice
+    std::string added_at;     // ISO 8601
 };
-TC_DEFINE_JSON(MusicTrack, id, file, title, artist, moods, bpm, duration_s, source, license, credit)
+TC_DEFINE_JSON(MusicTrack, id, file, title, artist, moods, story_parts, mood_reason, moods_by, tagged_by, bpm,
+               duration_s, vocal, analysis, source, source_name, license, source_url, proof_file, credit, sha256,
+               added_at)
 
 struct MusicLibrary {
-    int schema_version{1};
+    int schema_version{2};
     std::vector<MusicTrack> tracks;
 };
 TC_DEFINE_JSON(MusicLibrary, schema_version, tracks)
+
+// ---------------------------------------------------------------- music/saran_lagu.json (global)
+
+struct SongSearch {
+    std::string mood;
+    int bpm_min{0};
+    int bpm_max{0};
+    std::vector<std::string> instruments;
+    std::vector<std::string> keywords;  // search words for the music sites (often English)
+    std::vector<MusicSource> sources;   // where to look
+    std::string note;                   // short, Indonesian
+};
+TC_DEFINE_JSON(SongSearch, mood, bpm_min, bpm_max, instruments, keywords, sources, note)
+
+struct SongSearchList {
+    int schema_version{1};
+    std::string created_at;
+    TagOrigin made_by{TagOrigin::Rules};  // ai or aturan
+    std::optional<GeneratedBy> generated_by;
+    std::vector<SongSearch> items;
+};
+TC_DEFINE_JSON(SongSearchList, schema_version, created_at, made_by, generated_by, items)
 
 // ---------------------------------------------------------------- data/music_history.json (global)
 
@@ -956,8 +1022,9 @@ TC_DOCUMENT(GapReport, "gap_report", "gap_report.json", 1)
 TC_DOCUMENT(EditPlan, "edit_plan", "edit_plan.json", 1)
 TC_DOCUMENT(ClipSummaryList, "clip_summaries", "clip_summaries.json", 1)
 TC_DOCUMENT(MusicPlan, "music", "music.json", 1)
-TC_DOCUMENT(MusicLibrary, "music_library", "music_library.json", 1)
+TC_DOCUMENT(MusicLibrary, "music_library", "music_library.json", 2)
 TC_DOCUMENT(MusicHistory, "music_history", "music_history.json", 1)
+TC_DOCUMENT(SongSearchList, "song_search", "saran_lagu.json", 1)
 TC_DOCUMENT(RenderInfo, "render", "render.json", 1)
 TC_DOCUMENT(ThumbnailSet, "thumbnails", "thumbnails.json", 1)
 TC_DOCUMENT(YoutubeMetadata, "youtube", "youtube.json", 1)

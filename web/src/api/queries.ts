@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, call } from './client';
+import { api, call, fetchRaw } from './client';
 import type {
   Brief,
   Config,
@@ -7,6 +7,7 @@ import type {
   Job,
   KidsRating,
   LocationLibrary,
+  MusicTrackChange,
   Project,
   ProjectStatus,
   ShotList,
@@ -109,8 +110,79 @@ export function useSettings() {
   return useQuery({ queryKey: keys.settings, queryFn: () => call(api.GET('/api/settings')) });
 }
 
-export function useMusic() {
-  return useQuery({ queryKey: keys.music, queryFn: () => call(api.GET('/api/music')) });
+export function useMusic(watch = false) {
+  return useQuery({
+    queryKey: keys.music,
+    queryFn: () => call(api.GET('/api/music')),
+    // While the Bank Musik works (or songs are still being copied into the inbox), ask again.
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (!watch || !data) {
+        return false;
+      }
+      return data.job?.running || data.inbox.some((f) => f.song) ? 2000 : false;
+    },
+  });
+}
+
+export function useMusicTask() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (task: { kind: 'impor' } | { kind: 'saran' } | { kind: 'label'; track: string }) => {
+      if (task.kind === 'impor') {
+        return call(api.POST('/api/music/import'));
+      }
+      if (task.kind === 'saran') {
+        return call(api.POST('/api/music/suggestions'));
+      }
+      return call(api.POST('/api/music/{id}/label', { params: { path: { id: task.track } } }));
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: keys.music }),
+  });
+}
+
+export function usePatchTrack() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, change }: { id: string; change: MusicTrackChange }) =>
+      call(api.PATCH('/api/music/{id}', { params: { path: { id } }, body: change })),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.music }),
+  });
+}
+
+// Songs (and proof files) go into music/inbox/ as they are: the body is the file.
+export function useUploadMusic() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (files: File[]) => {
+      const names: string[] = [];
+      for (const file of files) {
+        const response = await fetchRaw(`/api/music/upload?name=${encodeURIComponent(file.name)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body: file,
+        });
+        names.push(((await response.json()) as { name: string }).name);
+      }
+      return names;
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: keys.music }),
+  });
+}
+
+export function useUploadProof() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, file }: { id: string; file: File }) => {
+      const response = await fetchRaw(`/api/music/${encodeURIComponent(id)}/proof?name=${encodeURIComponent(file.name)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: file,
+      });
+      return (await response.json()) as unknown;
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: keys.music }),
+  });
 }
 
 export function useSampleInfo() {

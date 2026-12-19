@@ -13,6 +13,7 @@
 #include "app/ContentCalendar.hpp"
 #include "app/JobExecutor.hpp"
 #include "app/ManualTasks.hpp"
+#include "app/MusicBank.hpp"
 #include "app/Projects.hpp"
 #include "app/SampleProject.hpp"
 #include "app/ShotJobs.hpp"
@@ -22,6 +23,7 @@
 #include "core/Diagnose.hpp"
 #include "core/Document.hpp"
 #include "core/JsonFile.hpp"
+#include "core/MusicCatalog.hpp"
 #include "core/PlanValidator.hpp"
 #include "core/ProjectStore.hpp"
 #include "core/QrCode.hpp"
@@ -403,6 +405,142 @@ json window_json(const std::optional<SunWindow>& w) {
 }  // namespace
 
 // Content calendar, work time and the 3-monthly family review (Fase 10).
+namespace {
+
+json music_job_json(const MusicJobState& s) {
+    json out = {{"running", s.running},
+                {"kind", s.kind},
+                {"track", s.track},
+                {"percent", s.percent},
+                {"message", s.message},
+                {"last_kind", s.last_kind},
+                {"last_ok", s.last_ok},
+                {"last_message", s.last_message},
+                {"finished_at", s.finished_at}};
+    return out;
+}
+
+}  // namespace
+
+void Api::register_music_routes() {
+    const Paths& paths = deps_.paths;
+    add("GET", "/api/music", [this, &paths](const ApiRequest&, const Params&) {
+        auto config = deps_.load_config();
+        if (!config) {
+            return ApiResponse::error(config.error());
+        }
+        auto library = load_music_library(paths);
+        if (!library) {
+            return ApiResponse::error(library.error());
+        }
+        models::MusicHistory history;
+        if (auto loaded = load_document<models::MusicHistory>(paths.music_history_file())) {
+            history = std::move(*loaded);
+        }
+        const auto stock = music_stock(paths, *library, history, config->music);
+        json tracks = json::array();
+        for (std::size_t i = 0; i < library->tracks.size(); ++i) {
+            const auto& t = library->tracks[i];
+            const auto license = check_license(paths, t);
+            const auto& use = stock.usage[i];
+            std::error_code ec;
+            json j = t;
+            j["source_label"] = source_label(t);
+            j["usable"] = license.complete() && fs::is_regular_file(music_file_path(paths, t.file), ec);
+            j["file_exists"] = fs::is_regular_file(music_file_path(paths, t.file), ec);
+            j["license_missing"] = license.missing;
+            j["license_warnings"] = license.warnings;
+            j["usage"] = {{"uses", use.uses}, {"projects", use.projects}, {"overused", use.overused}};
+            if (use.last_used) {
+                j["usage"]["last_used"] = *use.last_used;
+            }
+            tracks.push_back(std::move(j));
+        }
+        json moods = json::array();
+        for (const auto& m : stock.moods) {
+            moods.push_back({{"id", m.mood},
+                             {"label", m.label},
+                             {"usable", m.usable},
+                             {"incomplete", m.incomplete},
+                             {"target", m.target},
+                             {"short_by", m.short_by}});
+        }
+        json inbox = json::array();
+        for (const auto& f : list_inbox(paths)) {
+            inbox.push_back({{"name", f.name}, {"size", f.size}, {"settling", f.settling}, {"song", f.song}});
+        }
+        json sources = json::array();
+        for (const auto source :
+             {models::MusicSource::YoutubeAudioLibrary, models::MusicSource::Ncs, models::MusicSource::Pixabay,
+              models::MusicSource::Fma, models::MusicSource::Incompetech, models::MusicSource::Other}) {
+            sources.push_back({{"id", source}, {"label", source_label(source)}});
+        }
+        auto search = load_song_search(paths);
+        json out = {{"schema_version", models::DocumentTraits<models::MusicLibrary>::version},
+                    {"tracks", std::move(tracks)},
+                    {"stock",
+                     {{"moods", std::move(moods)},
+                      {"usable", stock.usable},
+                      {"incomplete", stock.incomplete},
+                      {"untagged", stock.untagged}}},
+                    {"moods", config->music.moods},
+                    {"story_parts", config->music.story_parts},
+                    {"sources", std::move(sources)},
+                    {"inbox", std::move(inbox)},
+                    {"inbox_folder", (paths.music_dir() / "inbox").string()},
+                    {"suggestions", search && *search ? json(**search) : json(nullptr)}};
+        if (deps_.music != nullptr) {
+            out["job"] = music_job_json(deps_.music->state());
+        }
+        return ApiResponse::json(kOk, out);
+    });
+    const auto submit = [this](MusicTask task) {
+        if (deps_.music == nullptr) {
+            return ApiResponse::error(Error{ErrorCode::Unsupported, "Bank Musik tidak tersedia di server ini.", ""});
+        }
+        if (auto queued = deps_.music->submit(std::move(task)); !queued) {
+            return ApiResponse::error(queued.error());
+        }
+        return ApiResponse::json(kAccepted, music_job_json(deps_.music->state()));
+    };
+    add("POST", "/api/music/import",
+        [submit](const ApiRequest&, const Params&) { return submit({std::string(kMusicImport), ""}); });
+    add("POST", "/api/music/suggestions",
+        [submit](const ApiRequest&, const Params&) { return submit({std::string(kMusicSuggest), ""}); });
+    add("POST", "/api/music/{id}/label", [&paths, submit](const ApiRequest&, const Params& p) {
+        auto library = load_music_library(paths);
+        if (!library) {
+            return ApiResponse::error(library.error());
+        }
+        if (std::ranges::find(library->tracks, p.at("id"), &models::MusicTrack::id) == library->tracks.end()) {
+            return ApiResponse::error(
+                Error{ErrorCode::NotFound, "Lagu \"" + p.at("id") + "\" tidak ada di Bank Musik.", ""});
+        }
+        return submit({std::string(kMusicRetag), p.at("id")});
+    });
+    add("POST", "/api/music/upload", [&paths](const ApiRequest& r, const Params&) {
+        auto saved = save_to_inbox(paths, query_value(r, "name"), r.body);
+        if (!saved) {
+            return ApiResponse::error(saved.error());
+        }
+        return ApiResponse::json(kCreated, {{"name", *saved}});
+    });
+    add("PATCH", "/api/music/{id}", [this, &paths](const ApiRequest& r, const Params& p) {
+        auto config = deps_.load_config();
+        if (!config) {
+            return ApiResponse::error(config.error());
+        }
+        auto body = parse_body(r);
+        if (!body) {
+            return ApiResponse::error(body.error());
+        }
+        return from(update_track(paths, *config, p.at("id"), *body));
+    });
+    add("PUT", "/api/music/{id}/proof", [&paths](const ApiRequest& r, const Params& p) {
+        return from(save_proof(paths, p.at("id"), query_value(r, "name"), r.body));
+    });
+}
+
 void Api::register_calendar_routes() {
     const Paths& paths = deps_.paths;
     // The browser sends its own date (?today=), so "today" is the family's day, not the server's.
@@ -1272,6 +1410,7 @@ void Api::register_routes() {
     register_shot_routes();
     register_format_routes();
     register_calendar_routes();
+    register_music_routes();
 
     // ---- metadata
     add("GET", "/api/projects/{id}/metadata", [&paths](const ApiRequest&, const Params& p) {
@@ -1426,13 +1565,6 @@ void Api::register_routes() {
     });
 
     // ---- settings, music, files, doctor
-    add("GET", "/api/music", [&paths](const ApiRequest&, const Params&) {
-        auto library = load_document<models::MusicLibrary>(paths.music_library_file());
-        if (!library && library.error().code == ErrorCode::NotFound) {
-            return ApiResponse::json(kOk, models::MusicLibrary{});
-        }
-        return from(library);
-    });
     add("GET", "/api/settings", [&paths](const ApiRequest&, const Params&) {
         auto config = load_settings_json(paths.config_file(), "config", "config.yaml", kConfigVersion);
         if (!config) {

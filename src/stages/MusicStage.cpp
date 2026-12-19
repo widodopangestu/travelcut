@@ -4,6 +4,7 @@
 
 #include "core/Document.hpp"
 #include "core/Hash.hpp"
+#include "core/MusicCatalog.hpp"
 #include "core/MusicPicker.hpp"
 #include "core/TimeUtil.hpp"
 #include "core/Timeline.hpp"
@@ -63,15 +64,11 @@ Result<void> MusicStage::run(StageContext& ctx) {
     }
     const auto& plan = check->plan;
 
-    models::MusicLibrary library;
-    if (auto loaded = load_document<models::MusicLibrary>(ctx.paths.music_library_file())) {
-        library = std::move(*loaded);
-    } else if (loaded.error().code != ErrorCode::NotFound) {
-        return make_error(loaded.error().code,
-                          "music/music_library.json tidak valid: " + loaded.error().message +
-                              " Perbaiki file itu (lihat docs/panduan/05-musik-render.md).",
-                          loaded.error().detail);
+    auto loaded_library = load_music_library(ctx.paths);
+    if (!loaded_library) {
+        return tl::unexpected(loaded_library.error());
     }
+    auto library = std::move(*loaded_library);
     models::MusicHistory history;
     if (auto loaded = load_document<models::MusicHistory>(ctx.paths.music_history_file())) {
         history = std::move(*loaded);
@@ -79,11 +76,17 @@ Result<void> MusicStage::run(StageContext& ctx) {
 
     FFmpegRunner ffmpeg(process_, ctx.config.tools);
     std::set<std::string> available;
+    int unlicensed = 0;
     for (auto& track : library.tracks) {
         const auto file = track_path(ctx.paths, track);
         std::error_code ec;
         if (!fs::is_regular_file(file, ec)) {
             ctx.log.warn("File lagu {} tidak ditemukan: {}", track.id, file.string());
+            continue;
+        }
+        if (const auto license = check_license(ctx.paths, track); !license.complete()) {
+            ctx.log.info("Lagu {} belum dipakai: lisensi belum lengkap ({})", track.id, license.missing.front());
+            ++unlicensed;
             continue;
         }
         if (track.duration_s <= 0.0) {
@@ -102,7 +105,15 @@ Result<void> MusicStage::run(StageContext& ctx) {
         request.sections.emplace_back(plan.sections[i].id, plan.sections[i].music_mood);
         request.durations.push_back(timeline.sections[i].end_s - timeline.sections[i].start_s);
     }
+    for (const auto& section : plan.sections) {
+        request.story_parts.push_back(story_part_of(ctx.config.music, section.id));
+    }
     auto choice = pick_music(request, library, history, available);
+    if (unlicensed > 0) {
+        choice.warnings.push_back(std::format(
+            "{} lagu di Bank Musik belum dipakai karena data lisensinya belum lengkap; lengkapi di halaman Bank Musik.",
+            unlicensed));
+    }
     choice.plan.plan_hash = plan_fingerprint(plan);
     choice.plan.warnings = choice.warnings;
     for (const auto& w : choice.warnings) {

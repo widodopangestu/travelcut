@@ -8,6 +8,7 @@
 #include <set>
 #include <sstream>
 
+#include "core/MusicCatalog.hpp"
 #include "core/Subtitles.hpp"
 #include "core/ThumbnailPicker.hpp"
 #include "core/YoutubeText.hpp"
@@ -622,8 +623,12 @@ void check_rights(Report& r, const QualityInputs& in) {
     if (in.music == nullptr || in.music->cues.empty()) {
         r.green("hak.lisensi_musik", "Video tanpa musik latar.");
     } else {
-        std::set<std::string> missing;
+        std::set<std::string> seen;
+        bool ok = true;
         for (const auto& cue : in.music->cues) {
+            if (!seen.insert(cue.track_id).second) {
+                continue;
+            }
             const models::MusicTrack* track = nullptr;
             if (in.library != nullptr) {
                 for (const auto& t : in.library->tracks) {
@@ -632,19 +637,34 @@ void check_rights(Report& r, const QualityInputs& in) {
                     }
                 }
             }
-            if (track == nullptr || track->license.empty() || track->credit.empty() || track->source.empty()) {
-                missing.insert(cue.track_id);
+            if (track == nullptr) {
+                ok = false;
+                r.add("hak.lisensi_musik", FindingLevel::Red, "Lagu " + cue.track_id + " tidak ada di Bank Musik.",
+                      "Pilih lagu lagi: travelcut run <proyek> --from music, lalu render ulang.");
+                continue;
+            }
+            const auto proof = in.proof_exists.find(track->id);
+            const auto license = check_license_fields(
+                *track, proof != in.proof_exists.end() ? proof->second : !track->proof_file.empty());
+            if (!license.complete()) {
+                ok = false;
+                std::string missing;
+                for (const auto& m : license.missing) {
+                    missing += (missing.empty() ? "" : ", ") + m;
+                }
+                r.add("hak.lisensi_musik", FindingLevel::Red,
+                      std::format("Lisensi lagu \"{}\" belum lengkap: {}.", track->title, missing),
+                      "Lengkapi di halaman Bank Musik (atau travelcut music license), lalu jalankan ulang tahap "
+                      "music dan render.");
+            }
+            for (const auto& w : license.warnings) {
+                ok = false;
+                r.add("hak.lisensi_musik", FindingLevel::Yellow, std::format("Lagu \"{}\": {}", track->title, w),
+                      "Ganti lagu ini di Bank Musik jika syaratnya tidak cocok dengan channel.");
             }
         }
-        if (missing.empty()) {
-            r.green("hak.lisensi_musik", "Semua lagu punya sumber, lisensi, dan teks kredit.");
-        } else {
-            std::string names;
-            for (const auto& m : missing) {
-                names += (names.empty() ? "" : ", ") + m;
-            }
-            r.not_yet("hak.lisensi_musik", "Lagu tanpa data lisensi lengkap: " + names +
-                                               ". Wajib mulai Bank Musik (Fase 11); lengkapi music_library.json.");
+        if (ok) {
+            r.green("hak.lisensi_musik", "Semua lagu punya sumber, lisensi, URL, bukti, dan teks kredit.");
         }
     }
     if (in.file.has_location) {

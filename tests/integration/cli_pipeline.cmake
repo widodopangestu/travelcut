@@ -221,6 +221,55 @@ if(NOT rc EQUAL 2)
   message(FATAL_ERROR "jawaban review yang salah seharusnya ditolak (${rc})")
 endif()
 
+# ---------------------------------------------------------------- Fase 11: Bank Musik
+
+run_ok("${TRAVELCUT}" --data-dir "${data}" music list)
+expect_contains("${out}" "Bank Musik masih kosong" "music list kosong")
+set(inbox "${data}/music/inbox")
+file(MAKE_DIRECTORY "${inbox}")
+# 120 BPM: a short 880 Hz ping on every beat over a quiet 220 Hz tone (fictional song).
+run_ok(ffmpeg -hide_banner -nostdin -y -loglevel error -f lavfi
+       -i "aevalsrc=0.8*sin(2*PI*880*t)*exp(-40*mod(t\,0.5))+0.1*sin(2*PI*220*t):s=44100:d=12"
+       -metadata "title=Ombak Contoh" -c:a libmp3lame "${inbox}/lagu-unduhan.mp3")
+file(WRITE "${inbox}/lagu-unduhan.lisensi.txt" "Bukti lisensi (contoh fiktif)\n")
+file(WRITE "${inbox}/bukan-lagu.mp3" "ini bukan audio")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 6)  # files younger than 5 s may still be copying
+execute_process(COMMAND "${TRAVELCUT}" --data-dir "${data}" music import --tanpa-ai
+                OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
+if(NOT rc EQUAL 1)
+  message(FATAL_ERROR "music import dengan file rusak seharusnya keluar dengan kode 1 (${rc})\n${out}${err}")
+endif()
+expect_contains("${out}" "1 lagu baru masuk Bank Musik" "music import")
+expect_contains("${out}" "1 gagal" "music import")
+expect_contains("${out}" "+ ombak-contoh" "music import")
+if(NOT EXISTS "${data}/music/library/ombak-contoh.mp3" OR NOT EXISTS "${data}/music/library/ombak-contoh.lisensi.txt")
+  message(FATAL_ERROR "lagu dan buktinya seharusnya pindah ke music/library/")
+endif()
+if(NOT EXISTS "${inbox}/gagal/bukan-lagu.mp3")
+  message(FATAL_ERROR "file rusak seharusnya pindah ke music/inbox/gagal/")
+endif()
+run_ok("${TRAVELCUT}" --data-dir "${data}" music list)
+expect_contains("${out}" "✖ ombak-contoh" "music list")
+expect_contains("${out}" "120 BPM" "music list")
+expect_contains("${out}" "lengkapi: sumber, jenis lisensi, URL halaman sumber, teks kredit" "music list")
+run_ok("${TRAVELCUT}" --data-dir "${data}" music license ombak-contoh --sumber pixabay --lisensi "CC BY-NC 4.0"
+       --url https://contoh.example/ombak --kredit "Ombak Contoh (contoh fiktif)")
+expect_contains("${out}" "Lisensi lengkap" "music license")
+expect_contains("${out}" "NonCommercial" "music license")
+run_ok("${TRAVELCUT}" --data-dir "${data}" music edit ombak-contoh --mood pantai_ceria,energik --vokal tidak)
+run_ok("${TRAVELCUT}" --data-dir "${data}" music list --json)
+expect_contains("${out}" "\"usable\": true" "music list --json")
+expect_contains("${out}" "\"moods_by\": \"pengguna\"" "music list --json")
+execute_process(COMMAND "${TRAVELCUT}" --data-dir "${data}" music edit ombak-contoh --mood disko
+                ERROR_VARIABLE err RESULT_VARIABLE rc)
+if(NOT rc EQUAL 2)
+  message(FATAL_ERROR "mood di luar daftar seharusnya ditolak (${rc})")
+endif()
+expect_contains("${err}" "tidak ada di daftar" "music edit mood salah")
+run_ok("${TRAVELCUT}" --data-dir "${data}" music report --tanpa-ai)
+expect_contains("${out}" "Saran lagu yang perlu dicari (dari daftar mood)" "music report")
+expect_contains("${out}" "calm piano" "music report")
+
 run_ok("${TRAVELCUT}" --data-dir "${data}" backup uji-cli)
 expect_contains("${out}" "Belum ada salinan cadangan" "backup status")
 expect_contains("${out}" "baru punya 0 salinan" "backup status")

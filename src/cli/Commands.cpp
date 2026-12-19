@@ -26,6 +26,7 @@
 #endif
 
 #include "app/ContentCalendar.hpp"
+#include "app/MusicBank.hpp"
 #include "app/Pipeline.hpp"
 #include "app/Projects.hpp"
 #include "app/ShotJobs.hpp"
@@ -35,6 +36,7 @@
 #include "core/Document.hpp"
 #include "core/JsonFile.hpp"
 #include "core/Logging.hpp"
+#include "core/MusicCatalog.hpp"
 #include "core/ProjectStore.hpp"
 #include "core/QualityChecker.hpp"
 #include "core/QualityStandard.hpp"
@@ -1280,6 +1282,283 @@ int cmd_gaps(const Paths& paths, const Config& config, const GapsArgs& args, boo
     }
     std::cout << *text;
     return kExitOk;
+}
+
+namespace {
+
+std::vector<std::string> split_list(const std::string& text) {
+    std::vector<std::string> out;
+    std::string item;
+    for (const char c : text + ",") {
+        if (c == ',') {
+            while (!item.empty() && item.back() == ' ') {
+                item.pop_back();
+            }
+            if (!item.empty()) {
+                out.push_back(item);
+            }
+            item.clear();
+        } else if (c != ' ' || !item.empty()) {
+            item += c;
+        }
+    }
+    return out;
+}
+
+std::string mood_names(const Config& config, const std::vector<std::string>& ids) {
+    std::string out;
+    for (const auto& id : ids) {
+        const auto m = std::ranges::find(config.music.moods, id, &MusicMood::id);
+        out += (out.empty() ? "" : ", ") + (m == config.music.moods.end() ? id : m->label);
+    }
+    return out.empty() ? std::string("(belum ada)") : out;
+}
+
+int print_music_list(const Paths& paths, const Config& config, bool as_json) {
+    auto library = load_music_library(paths);
+    if (!library) {
+        print_error(library.error());
+        return kExitProblem;
+    }
+    models::MusicHistory history;
+    if (auto loaded = load_document<models::MusicHistory>(paths.music_history_file())) {
+        history = std::move(*loaded);
+    }
+    const auto stock = music_stock(paths, *library, history, config.music);
+    if (as_json) {
+        nlohmann::json out = *library;
+        for (auto& t : out["tracks"]) {
+            const auto it = std::ranges::find(library->tracks, t["id"].get<std::string>(), &models::MusicTrack::id);
+            const auto license = check_license(paths, *it);
+            t["usable"] = track_usable(paths, *it);
+            t["license_missing"] = license.missing;
+            t["license_warnings"] = license.warnings;
+        }
+        std::cout << out.dump(2) << "\n";
+        return kExitOk;
+    }
+    if (library->tracks.empty()) {
+        std::cout << "Bank Musik masih kosong. Taruh lagu (MP3, WAV, M4A, ...) di "
+                  << (paths.music_dir() / "inbox").string() << "\nlalu jalankan: travelcut music import\n";
+        return kExitOk;
+    }
+    std::cout << std::format("Bank Musik: {} lagu siap dipakai, {} lisensinya belum lengkap.\n\n", stock.usable,
+                             stock.incomplete);
+    for (std::size_t i = 0; i < library->tracks.size(); ++i) {
+        const auto& t = library->tracks[i];
+        const auto license = check_license(paths, t);
+        std::cout << std::format("{} {} — {}\n", license.complete() ? "✔" : "✖", t.id, t.title);
+        std::cout << std::format("    mood: {}; {}; {:.0f} detik; dipakai {} kali\n", mood_names(config, t.moods),
+                                 t.bpm ? std::format("{:.0f} BPM", *t.bpm) : std::string("tempo tidak tetap"),
+                                 t.duration_s, stock.usage[i].uses);
+        if (!license.complete()) {
+            std::cout << "    belum bisa dipakai, lengkapi: ";
+            for (std::size_t k = 0; k < license.missing.size(); ++k) {
+                std::cout << (k == 0 ? "" : ", ") << license.missing[k];
+            }
+            std::cout << "\n";
+        }
+        for (const auto& w : license.warnings) {
+            std::cout << "    ⚠ " << w << "\n";
+        }
+    }
+    std::cout << "\nStok per mood (patokan " << config.music.min_tracks_per_mood << " lagu):\n";
+    for (const auto& m : stock.moods) {
+        std::cout << std::format("  {:<22} {} lagu{}\n", m.label, m.usable,
+                                 m.short_by > 0 ? std::format(" (kurang {})", m.short_by) : std::string());
+    }
+    return kExitOk;
+}
+
+}  // namespace
+
+int cmd_music(const Paths& paths, const Config& config, const MusicArgs& args, bool verbose) {
+    if (verbose) {
+        spdlog::set_level(spdlog::level::debug);
+    }
+    const auto need_track = [&]() {
+        if (args.track.empty()) {
+            std::cerr << "Kesalahan: sebutkan id lagu, misalnya: travelcut music " << args.action
+                      << " ombak-pagi (lihat travelcut music list).\n";
+            return false;
+        }
+        return true;
+    };
+    if (args.action == "list") {
+        return print_music_list(paths, config, args.json);
+    }
+    if (args.action == "import") {
+        ReprocProcessRunner process;
+        CprHttpClient http;
+        LlmProviders llm(config, http);
+        MusicBankDeps deps{process, args.no_ai ? LlmProviderFactory{} : LlmProviderFactory([&llm](std::string_view t) {
+                               return llm.for_task(t);
+                           })};
+        ProgressPrinter printer;
+        auto report = with_interrupt([&](const std::stop_token& stop) {
+            return import_music(paths, config, deps, [&](const StageProgress& p) { printer(p); }, stop);
+        });
+        printer.end_line();
+        if (!report) {
+            print_error(report.error());
+            return kExitProblem;
+        }
+        std::cout << "✔ " << report->summary() << "\n";
+        for (const auto& id : report->added) {
+            std::cout << "  + " << id << "\n";
+        }
+        for (const auto& f : report->failed) {
+            std::cout << "  ✖ " << f.file << ": " << f.reason << "\n";
+        }
+        if (!report->ai_problems.empty()) {
+            std::cout << "Mood sebagian lagu diambil dari pengukuran saja (AI belum bisa dipakai: "
+                      << report->ai_problems.front() << ").\n";
+        }
+        if (!report->added.empty()) {
+            std::cout << "Berikutnya: lengkapi lisensi tiap lagu, misalnya\n  travelcut music license "
+                      << report->added.front()
+                      << " --sumber youtube_audio_library --lisensi \"YouTube Audio Library\" --url https://... "
+                         "--bukti tangkapan-layar.png --kredit \"...\"\n";
+        }
+        return report->failed.empty() ? kExitOk : kExitProblem;
+    }
+    if (args.action == "edit" || args.action == "license") {
+        if (!need_track()) {
+            return kExitUsage;
+        }
+        nlohmann::json changes = nlohmann::json::object();
+        const auto put = [&](const char* key, const std::optional<std::string>& v) {
+            if (v) {
+                changes[key] = *v;
+            }
+        };
+        put("title", args.title);
+        put("artist", args.artist);
+        if (args.moods) {
+            changes["moods"] = split_list(*args.moods);
+        }
+        if (args.story_parts) {
+            changes["story_parts"] = split_list(*args.story_parts);
+        }
+        if (args.vocal) {
+            if (*args.vocal == "ya") {
+                changes["vocal"] = true;
+            } else if (*args.vocal == "tidak") {
+                changes["vocal"] = false;
+            } else if (*args.vocal == "otomatis") {
+                changes["vocal"] = nullptr;
+            } else {
+                std::cerr << "Kesalahan: --vokal harus ya, tidak, atau otomatis.\n";
+                return kExitUsage;
+            }
+        }
+        put("source", args.source);
+        put("source_name", args.source_name);
+        put("license", args.license);
+        put("source_url", args.url);
+        put("credit", args.credit);
+        if (changes.empty() && !args.proof) {
+            std::cerr << "Kesalahan: tidak ada yang diubah. Lihat: travelcut music " << args.action << " --help\n";
+            return kExitUsage;
+        }
+        if (!changes.empty()) {
+            if (auto updated = update_track(paths, config, args.track, changes); !updated) {
+                print_error(updated.error());
+                return updated.error().code == ErrorCode::InvalidArgument ? kExitUsage : kExitProblem;
+            }
+        }
+        if (args.proof) {
+            if (auto copied = copy_proof(paths, args.track, *args.proof); !copied) {
+                print_error(copied.error());
+                return kExitProblem;
+            }
+        }
+        auto library = load_music_library(paths);
+        const auto it = library ? std::ranges::find(library->tracks, args.track, &models::MusicTrack::id)
+                                : std::vector<models::MusicTrack>::iterator{};
+        if (!library || it == library->tracks.end()) {
+            return kExitProblem;
+        }
+        const auto license = check_license(paths, *it);
+        std::cout << "✔ Lagu " << it->id << " diperbarui.\n";
+        if (license.complete()) {
+            std::cout << "Lisensi lengkap: lagu ini bisa dipakai tahap music dan render.\n";
+        } else {
+            std::cout << "Belum bisa dipakai. Yang masih kurang: ";
+            for (std::size_t k = 0; k < license.missing.size(); ++k) {
+                std::cout << (k == 0 ? "" : ", ") << license.missing[k];
+            }
+            std::cout << "\n";
+        }
+        for (const auto& w : license.warnings) {
+            std::cout << "⚠ " << w << "\n";
+        }
+        return kExitOk;
+    }
+    if (args.action == "label") {
+        if (!need_track()) {
+            return kExitUsage;
+        }
+        CprHttpClient http;
+        LlmProviders llm(config, http);
+        auto track = with_interrupt([&](const std::stop_token& stop) {
+            return retag_track(paths, config, [&llm](std::string_view t) { return llm.for_task(t); }, args.track, stop);
+        });
+        if (!track) {
+            print_error(track.error());
+            return kExitProblem;
+        }
+        std::cout << "✔ Mood " << track->id << ": " << mood_names(config, track->moods) << "\n  " << track->mood_reason
+                  << "\n";
+        return kExitOk;
+    }
+    if (args.action == "report") {
+        if (const int listed = print_music_list(paths, config, false); listed != kExitOk) {
+            return listed;
+        }
+        CprHttpClient http;
+        LlmProviders llm(config, http);
+        auto list = with_interrupt([&](const std::stop_token& stop) {
+            return suggest_songs(paths, config,
+                                 args.no_ai ? LlmProviderFactory{} : LlmProviderFactory([&llm](std::string_view t) {
+                                     return llm.for_task(t);
+                                 }),
+                                 stop);
+        });
+        if (!list) {
+            print_error(list.error());
+            return kExitProblem;
+        }
+        if (list->items.empty()) {
+            std::cout << "\nStok lagu sudah cukup untuk semua mood.\n";
+            return kExitOk;
+        }
+        std::cout << "\nSaran lagu yang perlu dicari"
+                  << (list->made_by == models::TagOrigin::Ai ? " (dari AI)" : " (dari daftar mood)") << ":\n";
+        for (const auto& item : list->items) {
+            std::cout << std::format("- {}: {}–{} BPM; {}\n", mood_names(config, {item.mood}), item.bpm_min,
+                                     item.bpm_max, item.note);
+            std::string sources;
+            for (const auto s : item.sources) {
+                sources += (sources.empty() ? "" : ", ") + source_label(s);
+            }
+            std::string instruments;
+            for (const auto& x : item.instruments) {
+                instruments += (instruments.empty() ? "" : ", ") + x;
+            }
+            std::string keywords;
+            for (const auto& x : item.keywords) {
+                keywords += (keywords.empty() ? "" : ", ") + std::format("\"{}\"", x);
+            }
+            std::cout << "    instrumen: " << instruments << "\n    kata kunci: " << keywords
+                      << "\n    cari di: " << sources << "\n";
+        }
+        std::cout << "Unduh lewat tombol unduh resmi situsnya, lalu taruh di " << (paths.music_dir() / "inbox").string()
+                  << ".\n";
+        return kExitOk;
+    }
+    std::cerr << "Kesalahan: aksi \"" << args.action << "\" tidak dikenal.\n";
+    return kExitUsage;
 }
 
 }  // namespace tc::cli

@@ -14,6 +14,8 @@
 #include "app/Api.hpp"
 #include "app/JobExecutor.hpp"
 #include "app/JobManager.hpp"
+#include "app/MusicBank.hpp"
+#include "app/MusicJobs.hpp"
 #include "app/Pipeline.hpp"
 #include "app/SampleProject.hpp"
 #include "app/ServerSecurity.hpp"
@@ -274,6 +276,10 @@ int run_server(const Paths& paths, const Config& config, const ServerOptions& op
     auto socket = std::make_shared<EventSocket>();
     jobs.set_listener([socket](const JobEvent& event) { socket->broadcast(event.to_json().dump()); });
     jobs.start();
+    // Bank Musik: imports songs that land in music/inbox/ every half minute.
+    constexpr auto kInboxWatch = std::chrono::seconds(30);
+    MusicJobs music(make_music_executor(paths, load_cfg), [&paths] { return inbox_ready(paths); }, kInboxWatch);
+    music.start();
 
     ReprocProcessRunner sample_runner;
     std::error_code cwd_ec;
@@ -295,7 +301,8 @@ int run_server(const Paths& paths, const Config& config, const ServerOptions& op
             return create_sample_project(paths, sample_runner, current->tools,
                                          use_samples ? samples_dir : std::nullopt);
         },
-        .samples_dir = samples_dir});
+        .samples_dir = samples_dir,
+        .music = &music});
     const StaticSite site(options.web_dir);
 
     auto& app = drogon::app();
@@ -402,6 +409,12 @@ int run_server(const Paths& paths, const Config& config, const ServerOptions& op
             }
             response->addHeader("Accept-Ranges", "bytes");
             response->addHeader("Cache-Control", "no-cache");
+            response->addHeader("X-Content-Type-Options", "nosniff");
+            if (req->path().starts_with(std::format("/media/{}/", kMusicMediaFolder))) {
+                // License proofs come from the user's downloads (a saved HTML page, a PDF): shown,
+                // never allowed to run scripts in TravelCut's origin.
+                response->addHeader("Content-Security-Policy", "sandbox");
+            }
             callback(response);
         },
         {drogon::Get, drogon::Head});

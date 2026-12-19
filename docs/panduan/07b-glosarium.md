@@ -7,11 +7,14 @@ titik-titik di GUI memakai arti dari tabel ini.
 | --- | --- |
 | **B-roll** | Gambar pendukung tanpa orang bicara (pemandangan, detail, suasana) yang ditempel di atas cerita. |
 | **Bagian cerita** | Potongan besar video: hook, perjalanan, spot, penutup. Rencana edit disusun per bagian. |
+| **Bank Musik** | Kumpulan lagu bebas royalti milik channel di music/library/, lengkap dengan mood, tempo, dan data lisensinya. |
 | **Bank video** | Video yang sudah selesai tetapi belum tayang (Siap upload atau Terjadwal). Bank 3–4 video membuat jadwal tetap aman saat minggu sedang sibuk. |
 | **Bitrate** | Banyaknya data per detik video. Makin tinggi, makin tajam tetapi makin besar filenya. |
 | **Blue hour** | Sekitar 20 menit sebelum matahari terbit dan setelah terbenam; langit biru lembut, cocok untuk suasana tenang. |
+| **BPM** | Ketukan per menit (tempo lagu). Lagu tenang sekitar 60–90 BPM, lagu pantai ceria sekitar 100–130 BPM. |
 | **Brief trip** | Ringkasan trip sebelum berangkat: tujuan, tanggal, anggota keluarga, aktivitas, peralatan, dan catatan lokasi. Dasar pembuatan shot list. |
 | **CA lokal** | "Otoritas sertifikat" buatan komputer Anda sendiri, dipasang sekali di HP agar koneksi HTTPS ke TravelCut dipercaya. |
+| **CC BY / NC / ND** | Lisensi Creative Commons. BY: wajib mencantumkan kredit. NC: hanya non-komersial (berisiko bila channel dimonetisasi). ND: tidak boleh diubah atau dipotong. |
 | **Chapter** | Daftar waktu di deskripsi YouTube (0:00 Pembuka, 1:20 Pantai, …) yang membagi video menjadi bab. |
 | **Crop 9:16** | Memotong gambar horizontal agar pas di layar HP berdiri. TravelCut menggeser potongannya mengikuti orang. |
 | **Ducking** | Musik dikecilkan otomatis saat ada orang bicara, lalu dikeraskan lagi. |
@@ -27,6 +30,7 @@ titik-titik di GUI memakai arti dari tabel ini.
 | **Job** | Satu pekerjaan di server, misalnya "jalankan sampai Render". Job berjalan satu per satu. |
 | **Kartu rekap** | Panel di atas video yang menampilkan total biaya trip atau nilai dari anak-anak. |
 | **Keyframe** | Satu gambar diam yang mewakili sebuah scene. |
+| **Lisensi lagu** | Izin memakai lagu: sumber, jenis lisensi, URL halaman lagu, file bukti, dan teks kredit. Lagu baru dipakai saat render bila kelimanya lengkap. |
 | **LUFS** | Ukuran kekerasan suara. YouTube menyamakan video ke sekitar −14 LUFS. |
 | **Metadata** | Judul, deskripsi, tag, dan chapter video. |
 | **Mode Di Lokasi** | Tampilan shot list di HP untuk mencentang shot saat merekam. Tetap bisa dipakai tanpa sinyal. |

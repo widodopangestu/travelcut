@@ -39,6 +39,9 @@ export function Layout({ events }: { events?: JobEventsOptions }) {
               <NavLink to="/kalender" className={navClass}>
                 Kalender
               </NavLink>
+              <NavLink to="/musik" className={navClass}>
+                Musik
+              </NavLink>
               <NavLink to="/lokasi-wisata" className={navClass}>
                 Lokasi
               </NavLink>

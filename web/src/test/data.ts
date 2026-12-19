@@ -1,4 +1,4 @@
-import type { Brief, CalendarResponse, GapReport, Job, Project, ShotItem, ShotList } from '../api/types';
+import type { Brief, CalendarResponse, GapReport, Job, MusicBank, MusicTrack, Project, ShotItem, ShotList } from '../api/types';
 
 export const project = (over: Partial<Project> = {}): Project => ({
   schema_version: 1,
@@ -213,5 +213,73 @@ export const calendarData = (over: Partial<CalendarResponse> = {}): CalendarResp
     target_hours: 4,
   },
   steps: workSteps,
+  ...over,
+});
+
+export const musicTrack = (over: Partial<MusicTrack> = {}): MusicTrack => ({
+  id: 'ombak-pagi',
+  file: 'ombak-pagi.mp3',
+  title: 'Ombak Pagi',
+  artist: 'Artis Contoh',
+  moods: ['pantai_ceria'],
+  bpm: 120,
+  duration_s: 125,
+  source: 'pixabay',
+  license: 'Pixabay Content License',
+  source_url: 'https://contoh.example/ombak',
+  proof_file: 'ombak-pagi.lisensi.png',
+  credit: 'Ombak Pagi oleh Artis Contoh',
+  source_label: 'Pixabay',
+  usable: true,
+  file_exists: true,
+  license_missing: [],
+  license_warnings: [],
+  usage: { uses: 0, projects: 0, overused: false },
+  ...over,
+});
+
+const moodIds = [
+  ['pantai_ceria', 'Pantai ceria', 100, 130],
+  ['gunung_tenang', 'Gunung tenang', 60, 90],
+  ['energik', 'Energik', 115, 150],
+] as const;
+
+export const musicBank = (over: Partial<MusicBank> = {}): MusicBank => ({
+  schema_version: 2,
+  tracks: [musicTrack()],
+  stock: {
+    moods: [
+      { id: 'pantai_ceria', label: 'Pantai ceria', usable: 1, incomplete: 0, target: 3, short_by: 2 },
+      { id: 'gunung_tenang', label: 'Gunung tenang', usable: 0, incomplete: 1, target: 3, short_by: 3 },
+      { id: 'energik', label: 'Energik', usable: 3, incomplete: 0, target: 3, short_by: 0 },
+    ],
+    usable: 1,
+    incomplete: 0,
+    untagged: [],
+  },
+  moods: moodIds.map(([id, label, bpm_min, bpm_max]) => ({ id, label, bpm_min, bpm_max })),
+  story_parts: [
+    { id: 'pembuka', label: 'Pembuka' },
+    { id: 'puncak', label: 'Momen puncak' },
+  ],
+  sources: [
+    { id: 'youtube_audio_library', label: 'YouTube Audio Library' },
+    { id: 'pixabay', label: 'Pixabay' },
+    { id: 'lainnya', label: 'Lainnya' },
+  ],
+  inbox: [],
+  inbox_folder: '/data/music/inbox',
+  suggestions: null,
+  job: {
+    running: false,
+    kind: '',
+    track: '',
+    percent: 0,
+    message: '',
+    last_kind: '',
+    last_ok: true,
+    last_message: '',
+    finished_at: '',
+  },
   ...over,
 });

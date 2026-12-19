@@ -13,6 +13,8 @@ constexpr double kRecentPenalty = 1000.0;
 constexpr double kRepeatPenalty = 100.0;
 constexpr double kLoopPenalty = 10.0;
 constexpr double kOtherMoodPenalty = 10000.0;
+constexpr double kOtherPartPenalty = 1.0;  // only decides between otherwise equal songs
+constexpr double kSkipIntroS = 0.5;        // shorter leading silence is not worth skipping
 
 bool has_mood(const models::MusicTrack& t, const std::string& mood) {
     return std::ranges::find(t.moods, mood) != t.moods.end();
@@ -51,10 +53,11 @@ MusicChoice pick_music(const MusicRequest& request, const models::MusicLibrary& 
         }
     }
     if (usable.empty()) {
-        out.warnings.emplace_back(library.tracks.empty()
-                                      ? "Belum ada lagu di music/music_library.json; video dirender tanpa musik."
-                                      : "Tidak ada file lagu yang ditemukan di music/library/; video dirender tanpa "
-                                        "musik.");
+        out.warnings.emplace_back(
+            library.tracks.empty()
+                ? "Belum ada lagu di Bank Musik; video dirender tanpa musik. Tambahkan lagu lewat music/inbox/."
+                : "Belum ada lagu yang bisa dipakai (file ada di music/library/ dan lisensinya "
+                  "lengkap); video dirender tanpa musik. Lengkapi di halaman Bank Musik.");
         return out;
     }
 
@@ -100,6 +103,10 @@ MusicChoice pick_music(const MusicRequest& request, const models::MusicLibrary& 
             if (t->duration_s > 0.0 && t->duration_s < length) {
                 cost += kLoopPenalty;
             }
+            if (i < request.story_parts.size() && !request.story_parts[i].empty() && !t->story_parts.empty() &&
+                std::ranges::find(t->story_parts, request.story_parts[i]) == t->story_parts.end()) {
+                cost += kOtherPartPenalty;
+            }
             if (cost < best_cost) {  // ties: first in the library
                 best = t;
                 best_cost = cost;
@@ -112,21 +119,19 @@ MusicChoice pick_music(const MusicRequest& request, const models::MusicLibrary& 
             missing_moods.insert(mood);
         }
         cue.track_id = best->id;
+        if (best->analysis && best->analysis->start_s >= kSkipIntroS) {
+            cue.start_offset_s = best->analysis->start_s;  // skip the silence before the song starts
+        }
         used_here.insert(best->id);
         out.plan.cues.push_back(cue);
     }
     for (const auto& mood : missing_moods) {
         out.warnings.push_back(
             std::format("Tidak ada lagu dengan mood \"{}\"; dipakai lagu dengan mood lain. Tambahkan lagu bermood "
-                        "itu ke music_library.json.",
+                        "itu lewat Bank Musik (lihat \"Saran lagu yang perlu dicari\").",
                         mood));
     }
     for (const auto& id : used_here) {
-        const auto* t = *std::ranges::find_if(usable, [&](const auto* x) { return x->id == id; });
-        if (t->license.empty()) {
-            out.warnings.push_back(std::format(
-                "Lagu \"{}\" belum punya data lisensi. Lengkapi license dan credit di music_library.json.", id));
-        }
         if (recent.contains(id)) {
             out.warnings.push_back(
                 std::format("Lagu \"{}\" juga dipakai di proyek yang baru-baru ini; stok lagu kurang.", id));

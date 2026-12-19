@@ -53,6 +53,12 @@ struct ApiFixture : test::StageFixture {
                         executed.push_back(j);
                         return {};
                     }};
+    std::vector<MusicTask> music_tasks;
+    MusicJobs music{[this](const MusicTask& t, const ProgressCallback&, const std::stop_token&) -> Result<std::string> {
+        const std::scoped_lock lock(mutex);
+        music_tasks.push_back(t);
+        return std::string("selesai");
+    }};
     bool config_ok{true};
     std::vector<bool> sample_calls;
     std::optional<fs::path> samples{};
@@ -91,10 +97,11 @@ struct ApiFixture : test::StageFixture {
                         p.input_dirs = {"/contoh"};
                         return p;
                     },
-                    std::nullopt}};
+                    std::nullopt, &music}};
 
     ApiFixture() {
         jobs.start();
+        music.start();
         models::ClipList clips;
         for (const char* id : {"a", "b", "c"}) {
             models::Clip c;
@@ -1080,4 +1087,103 @@ TEST_CASE("calendar, work time, family review and project plan API", "[api][cale
     CHECK(f.call("GET", "/api/calendar").status == 422);
     CHECK(f.call("GET", "/api/reviews").status == 422);
     CHECK(f.call("POST", "/api/reviews", R"({"still_fun":"ya"})").status == 422);
+}
+
+TEST_CASE("Bank Musik API: list, edits, proof, upload and background work", "[server][api][music]") {
+    ApiFixture f;
+    f.config.music.min_tracks_per_mood = 1;
+    f.config.music.moods = {{"pantai_ceria", "Pantai ceria", 100, 130, "ukulele", {}},
+                            {"haru", "Haru", 60, 85, "piano", {}}};
+    f.config.music.story_parts = {{"pembuka", "Pembuka", {"hook"}}};
+    models::MusicLibrary lib;
+    models::MusicTrack t;
+    t.id = "ombak";
+    t.file = "ombak.mp3";
+    t.title = "Ombak";
+    t.moods = {"pantai_ceria"};
+    lib.tracks.push_back(t);
+    REQUIRE(save_document(f.paths.music_library_file(), lib));
+    test::write_file(f.paths.music_library_dir() / "ombak.mp3", "mp3");
+    models::MusicHistory history;
+    history.uses.push_back({"trip", "panduan_keluarga", "ombak", "2026-07-01T00:00:00Z"});
+    REQUIRE(save_document(f.paths.music_history_file(), history));
+
+    auto listed = ApiFixture::body(f.call("GET", "/api/music"));
+    REQUIRE(listed["tracks"].size() == 1);
+    CHECK(listed["schema_version"] == 2);
+    const auto& track = listed["tracks"][0];
+    CHECK(track["usable"] == false);
+    CHECK(track["file_exists"] == true);
+    CHECK(track["license_missing"].size() == 5);
+    CHECK(track["usage"]["uses"] == 1);
+    CHECK(track["usage"]["last_used"] == "2026-07-01T00:00:00Z");
+    CHECK(listed["stock"]["moods"][0]["incomplete"] == 1);
+    CHECK(listed["stock"]["moods"][1]["short_by"] == 1);
+    CHECK(listed["moods"].size() == 2);
+    CHECK(listed["sources"][0]["label"] == "YouTube Audio Library");
+    CHECK(listed["suggestions"].is_null());
+    CHECK(listed["job"]["running"] == false);
+    CHECK(listed["inbox"].empty());
+
+    auto patched = f.call("PATCH", "/api/music/ombak",
+                          json{{"source", "youtube_audio_library"},
+                               {"license", "YouTube Audio Library"},
+                               {"source_url", "https://studio.youtube.com/audio"},
+                               {"credit", "Musik: Ombak"},
+                               {"moods", {"haru"}}}
+                              .dump());
+    CHECK(patched.status == 200);
+    CHECK(ApiFixture::body(patched)["moods_by"] == "pengguna");
+    CHECK(f.call("PATCH", "/api/music/ombak", json{{"moods", {"disko"}}}.dump()).status == 400);
+    CHECK(f.call("PATCH", "/api/music/hilang", json{{"title", "x"}}.dump()).status == 404);
+    CHECK(f.call("PATCH", "/api/music/ombak", "x").status == 400);
+
+    auto proof = f.call("PUT", "/api/music/ombak/proof", "%PDF", {{"name", "bukti.pdf"}});
+    CHECK(proof.status == 200);
+    CHECK(ApiFixture::body(proof)["proof_file"] == "ombak.lisensi.pdf");
+    CHECK(f.call("PUT", "/api/music/ombak/proof", "x", {{"name", "bukti.exe"}}).status == 400);
+    listed = ApiFixture::body(f.call("GET", "/api/music"));
+    CHECK(listed["tracks"][0]["usable"] == true);
+    CHECK(listed["stock"]["moods"][1]["usable"] == 1);
+
+    auto upload = f.call("POST", "/api/music/upload", "mp3", {{"name", "Lagu Baru.mp3"}});
+    CHECK(upload.status == 201);
+    CHECK(ApiFixture::body(upload)["name"] == "Lagu Baru.mp3");
+    CHECK(f.call("POST", "/api/music/upload", "x", {{"name", "a.exe"}}).status == 400);
+    listed = ApiFixture::body(f.call("GET", "/api/music"));
+    REQUIRE(listed["inbox"].size() == 1);
+    CHECK(listed["inbox"][0]["song"] == true);
+    CHECK(listed["inbox"][0]["settling"] == false);
+
+    CHECK(f.call("POST", "/api/music/import").status == 202);
+    REQUIRE(f.music.wait_idle(std::chrono::seconds(5)));
+    CHECK(f.call("POST", "/api/music/ombak/label").status == 202);
+    REQUIRE(f.music.wait_idle(std::chrono::seconds(5)));
+    CHECK(f.call("POST", "/api/music/hilang/label").status == 404);
+    CHECK(f.call("POST", "/api/music/suggestions").status == 202);
+    REQUIRE(f.music.wait_idle(std::chrono::seconds(5)));
+    {
+        const std::scoped_lock lock(f.mutex);
+        REQUIRE(f.music_tasks.size() == 3);
+        CHECK(f.music_tasks[0].kind == "impor");
+        CHECK(f.music_tasks[1].track == "ombak");
+        CHECK(f.music_tasks[2].kind == "saran");
+    }
+    listed = ApiFixture::body(f.call("GET", "/api/music"));
+    CHECK(listed["job"]["last_kind"] == "saran");
+    CHECK(listed["job"]["last_message"] == "selesai");
+
+    models::SongSearchList search;
+    search.created_at = "2026-07-01T00:00:00Z";
+    search.items.push_back({"haru", 60, 85, {"piano"}, {"emotional piano"}, {}, "Tanpa vokal."});
+    REQUIRE(save_document(f.paths.music_dir() / "saran_lagu.json", search));
+    CHECK(ApiFixture::body(f.call("GET", "/api/music"))["suggestions"]["items"][0]["mood"] == "haru");
+
+    f.config_ok = false;
+    CHECK(f.call("GET", "/api/music").status == 422);
+    CHECK(f.call("PATCH", "/api/music/ombak", json{{"title", "x"}}.dump()).status == 422);
+    f.config_ok = true;
+    test::write_file(f.paths.music_library_file(), "{rusak");
+    CHECK(f.call("GET", "/api/music").status == 400);
+    CHECK(f.call("POST", "/api/music/ombak/label").status == 400);
 }

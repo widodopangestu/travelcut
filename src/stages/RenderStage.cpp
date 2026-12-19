@@ -13,6 +13,7 @@
 #include "core/Document.hpp"
 #include "core/Hash.hpp"
 #include "core/ImageSize.hpp"
+#include "core/MusicCatalog.hpp"
 #include "core/Subtitles.hpp"
 #include "core/TimeUtil.hpp"
 #include "core/Timeline.hpp"
@@ -593,6 +594,12 @@ Result<void> RenderStage::run(StageContext& ctx) {
         if (t == library.tracks.end() || !fs::is_regular_file(file, ec)) {
             warnings.push_back("Lagu \"" + cue.track_id + "\" untuk bagian " + cue.section_id +
                                " tidak ditemukan; bagian itu tanpa musik.");
+            ctx.log.warn("{}", warnings.back());
+            continue;
+        }
+        if (const auto license = check_license(ctx.paths, *t); !license.complete()) {
+            warnings.push_back("Lisensi lagu \"" + t->title + "\" belum lengkap; bagian " + cue.section_id +
+                               " dirender tanpa musik. Lengkapi di Bank Musik lalu render ulang.");
             ctx.log.warn("{}", warnings.back());
             continue;
         }

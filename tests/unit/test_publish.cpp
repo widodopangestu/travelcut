@@ -74,8 +74,19 @@ TEST_CASE("chapters start at 0:00, short ones are merged, fewer than 3 are dropp
 
 TEST_CASE("music credits, safe text and tags", "[metadata]") {
     models::MusicLibrary lib;
-    lib.tracks = {{"a", "a.mp3", "Ombak Pagi", "Artis Contoh", {}, std::nullopt, 0, "Pixabay", "Pixabay License", ""},
-                  {"b", "b.mp3", "Lagu B", "", {}, std::nullopt, 0, "", "", "Lagu B oleh <Seseorang>"}};
+    models::MusicTrack a;
+    a.id = "a";
+    a.file = "a.mp3";
+    a.title = "Ombak Pagi";
+    a.artist = "Artis Contoh";
+    a.source = models::MusicSource::Pixabay;
+    a.license = "Pixabay License";
+    models::MusicTrack b;
+    b.id = "b";
+    b.file = "b.mp3";
+    b.title = "Lagu B";
+    b.credit = "Lagu B oleh <Seseorang>";
+    lib.tracks = {a, b};
     models::MusicPlan plan;
     plan.cues = {
         {"hook", "a", 0, -18, -10}, {"isi", "a", 30, -18, -10}, {"x", "b", 0, -18, -10}, {"y", "hilang", 0, -18, -10}};

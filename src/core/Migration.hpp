@@ -21,7 +21,7 @@ public:
 
     void add_step(std::string kind, int from_version, Step step);
 
-    // Migrations shipped with the program. Empty while every format is still at version 1.
+    // Migrations shipped with the program (music_library 1 -> 2).
     static const Migrator& builtin();
 
     // Result is the version the document had before migration.

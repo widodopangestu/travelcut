@@ -75,16 +75,17 @@ struct Clean {
         youtube.chapters = {{0, "Pembuka"}, {10, "Main"}, {34, "Pulang"}};
         thumbs.plan_hash = "p1";
         music.cues = {{"isi", "ombak", 0, -18, -10}};
-        library.tracks = {{"ombak",
-                           "ombak.mp3",
-                           "Ombak",
-                           "Artis",
-                           {},
-                           std::nullopt,
-                           0,
-                           "Pixabay",
-                           "Pixabay License",
-                           "Ombak oleh Artis"}};
+        models::MusicTrack ombak;
+        ombak.id = "ombak";
+        ombak.file = "ombak.mp3";
+        ombak.title = "Ombak";
+        ombak.artist = "Artis";
+        ombak.source = models::MusicSource::Pixabay;
+        ombak.license = "Pixabay License";
+        ombak.source_url = "https://pixabay.com/music/ombak";
+        ombak.proof_file = "ombak.lisensi.png";
+        ombak.credit = "Ombak oleh Artis";
+        library.tracks = {ombak};
 
         in.render = &render;
         in.format = &format;
@@ -405,7 +406,7 @@ TEST_CASE("rights, privacy, end screen, hook and rhythm", "[quality]") {
     c.plan.sections[1].segments[0].end_s = 12.0;  // s2: rendered 7.5 s, no speech -> fine
     c.render.segments[1].end_s = 21.0;            // now 11.5 s of B-roll
     auto f = check_quality(c.in);
-    CHECK(find(f, "hak.lisensi_musik", FindingLevel::NotApplicable) != nullptr);
+    CHECK(find(f, "hak.lisensi_musik", FindingLevel::Red) != nullptr);  // required since Bank Musik (Fase 11)
     CHECK(find(f, "privasi.gps", FindingLevel::Red) != nullptr);
     CHECK(find(f, "akhir.end_screen", FindingLevel::Yellow) != nullptr);
     CHECK(find(f, "hook.durasi", FindingLevel::Yellow) != nullptr);
