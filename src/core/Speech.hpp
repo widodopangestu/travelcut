@@ -46,4 +46,15 @@ struct TokenPiece {
 // are dropped.
 std::vector<models::Word> tokens_to_words(const std::vector<TokenPiece>& tokens);
 
+// whisper.cpp sometimes "hears" a stock phrase in sound without speech (a steady tone, wind,
+// waves): "Terima kasih telah menonton!", "Thanks for watching". Such a segment is recognised
+// by two things together: its text is only known stock phrases (case and punctuation ignored)
+// AND its word timing is impossible for real speech (words of zero length, one word lasting
+// seconds, or under one word per second). Either alone is not enough, so a family member who
+// really says "terima kasih sudah menonton" to the camera is kept.
+bool looks_hallucinated(const models::TranscriptSegment& segment);
+
+// Removes hallucinated segments in place; returns how many were removed.
+std::size_t drop_hallucinations(std::vector<models::TranscriptSegment>& segments);
+
 }  // namespace tc

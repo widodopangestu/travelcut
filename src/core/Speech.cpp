@@ -1,6 +1,7 @@
 #include "core/Speech.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 
@@ -126,6 +127,110 @@ std::vector<models::Word> tokens_to_words(const std::vector<TokenPiece>& tokens)
         words[i].probability /= pieces[i];
     }
     return words;
+}
+
+namespace {
+
+// Stock phrases whisper produces from non-speech audio (YouTube outros in its training data).
+constexpr std::array kStockPhrases = {
+    "terima kasih telah menonton",
+    "terima kasih sudah menonton",
+    "terima kasih telah menyaksikan",
+    "terima kasih sudah menyaksikan",
+    "terima kasih atas perhatiannya",
+    "terima kasih",
+    "jangan lupa like comment dan subscribe",
+    "jangan lupa like dan subscribe",
+    "jangan lupa subscribe",
+    "sampai jumpa di video berikutnya",
+    "sampai jumpa di video selanjutnya",
+    "selamat menonton",
+    "thank you for watching",
+    "thanks for watching",
+    "thank you",
+    "please subscribe",
+    "like and subscribe",
+    "subscribe to my channel",
+};
+
+constexpr double kZeroWordS = 0.02;    // a real word never lasts less than this
+constexpr double kLongWordS = 2.5;     // nor longer than this
+constexpr double kMinWordsPerS = 1.0;  // slower than this over several seconds is not speech
+constexpr double kMinRateSpanS = 2.0;
+
+std::vector<std::string> plain_words(const std::string& text) {
+    std::vector<std::string> words;
+    std::string current;
+    for (const char ch : text) {
+        const auto c = static_cast<unsigned char>(ch);
+        if (c >= 0x80 || std::isalnum(c) != 0) {
+            current += static_cast<char>(c < 0x80 ? std::tolower(c) : c);
+        } else if (!current.empty()) {
+            words.push_back(std::move(current));
+            current.clear();
+        }
+    }
+    if (!current.empty()) {
+        words.push_back(std::move(current));
+    }
+    return words;
+}
+
+// True when the words are one or more stock phrases back to back.
+bool only_stock_phrases(const std::vector<std::string>& words) {
+    static const auto phrases = [] {
+        std::vector<std::vector<std::string>> out;
+        out.reserve(kStockPhrases.size());
+        for (const char* p : kStockPhrases) {
+            out.push_back(plain_words(p));
+        }
+        std::ranges::sort(out, [](const auto& a, const auto& b) { return a.size() > b.size(); });  // longest first
+        return out;
+    }();
+    std::size_t at = 0;
+    while (at < words.size()) {
+        const auto match = std::ranges::find_if(phrases, [&](const auto& phrase) {
+            return at + phrase.size() <= words.size() &&
+                   std::equal(phrase.begin(), phrase.end(), words.begin() + static_cast<std::ptrdiff_t>(at));
+        });
+        if (match == phrases.end()) {
+            return false;
+        }
+        at += match->size();
+    }
+    return !words.empty();
+}
+
+bool impossible_timing(const models::TranscriptSegment& segment) {
+    const auto& words = segment.words;
+    if (words.empty()) {
+        return false;
+    }
+    std::size_t zero = 0;
+    for (const auto& w : words) {
+        const double length = w.end_s - w.start_s;
+        if (length > kLongWordS) {
+            return true;
+        }
+        if (length < kZeroWordS) {
+            ++zero;
+        }
+    }
+    if (zero * 2 >= words.size()) {
+        return true;
+    }
+    const double span = segment.end_s - segment.start_s;
+    return span >= kMinRateSpanS && static_cast<double>(words.size()) / span < kMinWordsPerS;
+}
+
+}  // namespace
+
+bool looks_hallucinated(const models::TranscriptSegment& segment) {
+    return only_stock_phrases(plain_words(segment.text)) && impossible_timing(segment);
+}
+
+std::size_t drop_hallucinations(std::vector<models::TranscriptSegment>& segments) {
+    return std::erase_if(segments, looks_hallucinated);
 }
 
 }  // namespace tc

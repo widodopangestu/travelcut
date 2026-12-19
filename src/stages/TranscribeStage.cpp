@@ -201,6 +201,10 @@ Result<void> TranscribeStage::run(StageContext& ctx) {
                 if (!segments) {
                     return tl::unexpected(segments.error());
                 }
+                if (const auto dropped = drop_hallucinations(*segments); dropped > 0) {
+                    ctx.log.info("{}: {} kalimat palsu dari whisper dibuang (bukan ucapan sungguhan)", clip.id,
+                                 dropped);
+                }
                 for (auto& s : *segments) {
                     s.start_s += offset;
                     s.end_s += offset;

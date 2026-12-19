@@ -57,7 +57,17 @@ public:
         s.end_s = 1.5;
         s.text = "ayo ke parang tritis";
         s.words = {{0.3, 0.5, "ayo", 0.9}, {0.5, 0.7, "ke", 0.9}, {0.7, 1.1, "parang", 0.8}, {1.1, 1.5, "tritis", 0.8}};
-        return std::vector<models::TranscriptSegment>{s};
+        // A whisper hallucination over the tone: dropped by the stage, so neither the transcript
+        // nor the SRT contain it.
+        models::TranscriptSegment fake;
+        fake.start_s = 1.5;
+        fake.end_s = 2.6;
+        fake.text = "Terima kasih telah menonton!";
+        fake.words = {{1.5, 2.6, "Terima", 0.9},
+                      {2.6, 2.6, "kasih", 0.9},
+                      {2.6, 2.6, "telah", 0.9},
+                      {2.6, 2.6, "menonton!", 0.9}};
+        return std::vector<models::TranscriptSegment>{s, fake};
     }
 
 private:

@@ -25,6 +25,9 @@ semantic versioning.
 - Pipeline dan status proyek dipindah ke `travelcut_core` agar CLI dan server memakai kode sama.
 - Opsi CMake `EMBED_WEB` (frontend `web/dist` ditanam di binary); `--web-dir` untuk folder lain.
 - Token server disamarkan di paket diagnosis.
+- Perbaikan: kalimat palsu dari whisper pada suara tanpa ucapan ("Terima kasih telah
+  menonton!", "Thanks for watching") dibuang jika waktunya tidak wajar untuk ucapan sungguhan.
+  Ditemukan saat mencoba model sungguhan.
 - Schema baru: `feedback`, `fewshot`, `eval_history`; `jobs.json` diperluas.
 - Panduan `docs/panduan/07a-server.md`.
 
