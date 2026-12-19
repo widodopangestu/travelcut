@@ -27,6 +27,7 @@
 #include "core/Logging.hpp"
 #include "core/Paths.hpp"
 #include "core/Version.hpp"
+#include "core/WorkTime.hpp"
 #include "services/HttpClient.hpp"
 #include "services/ProcessRunner.hpp"
 #include "services/SystemProbe.hpp"
@@ -230,13 +231,47 @@ int main(int argc, char** argv) {
 
     std::string status_project;
     std::string status_value;
+    std::string status_date;
     auto* status_cmd = app.add_subcommand("status", "Tampilkan atau ubah status proyek");
     status_cmd->group("PERINTAH");
     status_cmd->add_option("project", status_project, "ID proyek")->required();
     status_cmd->add_option("status", status_value,
                            "Status baru: rencana, direkam, diedit, siap_upload, terjadwal, atau tayang. Kosongkan "
                            "untuk melihat status sekarang");
+    status_cmd->add_option("--tanggal", status_date,
+                           "Tanggal tayang YYYY-MM-DD; wajib untuk status terjadwal (contoh: --tanggal 2027-01-02)");
     tc::cli::localize(*status_cmd);
+
+    tc::cli::ScheduleArgs schedule_args;
+    auto* schedule_cmd = app.add_subcommand(
+        "schedule", "Tampilkan atau ubah jadwal proyek: tanggal trip, tanggal tayang, dan tipe trip");
+    schedule_cmd->group("PERINTAH");
+    schedule_cmd->add_option("project", schedule_args.project, "ID proyek")->required();
+    schedule_cmd->add_option("--trip-mulai", schedule_args.trip_start, "Hari pertama trip, YYYY-MM-DD");
+    schedule_cmd->add_option("--trip-selesai", schedule_args.trip_end, "Hari terakhir trip, YYYY-MM-DD");
+    schedule_cmd->add_option("--tayang", schedule_args.upload,
+                             "Rencana tanggal tayang YYYY-MM-DD, atau \"kosong\" untuk menghapusnya");
+    schedule_cmd->add_option("--tipe", schedule_args.trip_type,
+                             "Tipe trip: syuting_penuh, atau santai (shot list ringkas, Shorts saja)");
+    tc::cli::localize(*schedule_cmd);
+
+    tc::cli::CalendarArgs calendar_args;
+    auto* calendar_cmd = app.add_subcommand(
+        "calendar", "Kalender konten: bank video, slot tayang, agenda bulan ini, dan pengingat lembut");
+    calendar_cmd->group("PERINTAH");
+    calendar_cmd->add_option("--bulan", calendar_args.month, "Bulan yang ditampilkan, YYYY-MM (bawaan: bulan ini)");
+    calendar_cmd->add_flag("--json", calendar_args.json, "Tampilkan dalam format JSON (termasuk jam kerja per video)");
+    tc::cli::localize(*calendar_cmd);
+
+    tc::cli::ReviewArgs review_args;
+    auto* review_cmd = app.add_subcommand(
+        "review", "Evaluasi keluarga tiap 3 bulan: ringkasan periode ini, atau simpan jawaban dengan --seru");
+    review_cmd->group("PERINTAH");
+    review_cmd->add_option("--seru", review_args.fun, "Masih menyenangkan? ya, lumayan, atau tidak");
+    review_cmd->add_option("--pertahankan", review_args.keep, "Apa yang mau dipertahankan");
+    review_cmd->add_option("--ubah", review_args.change, "Apa yang mau diubah");
+    review_cmd->add_option("--catatan", review_args.notes, "Catatan lain (opsional)");
+    tc::cli::localize(*review_cmd);
 
     tc::cli::BackupArgs backup_args;
     auto* backup_cmd = app.add_subcommand(
@@ -253,8 +288,8 @@ int main(int argc, char** argv) {
 
     tc::cli::WorklogArgs worklog_args;
     std::string steps_help;
-    for (const auto& [id, label] : tc::cli::worklog_steps()) {
-        steps_help += (steps_help.empty() ? "" : ", ") + id;
+    for (const auto& step : tc::work_steps()) {
+        steps_help += (steps_help.empty() ? "" : ", ") + step.id;
     }
     auto* worklog_cmd = app.add_subcommand(
         "worklog", "Catat menit kerja manual per langkah, atau tampilkan ringkasan jam kerja proyek");
@@ -365,7 +400,16 @@ int main(int argc, char** argv) {
         return tc::cli::cmd_check(*paths, *config, check_args, verbose);
     }
     if (status_cmd->parsed()) {
-        return tc::cli::cmd_status(*paths, status_project, status_value);
+        return tc::cli::cmd_status(*paths, status_project, status_value, status_date);
+    }
+    if (schedule_cmd->parsed()) {
+        return tc::cli::cmd_schedule(*paths, schedule_args);
+    }
+    if (calendar_cmd->parsed()) {
+        return tc::cli::cmd_calendar(*paths, *config, calendar_args);
+    }
+    if (review_cmd->parsed()) {
+        return tc::cli::cmd_review(*paths, *config, review_args);
     }
     if (backup_cmd->parsed()) {
         return tc::cli::cmd_backup(*paths, backup_args);

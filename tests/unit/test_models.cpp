@@ -219,7 +219,8 @@ BackupStatus sample(BackupStatus* /*tag*/) {
 WorkLog sample(WorkLog* /*tag*/) {
     return WorkLog{1,
                    {{"ingest", "2026-12-05T21:00:00Z", 321.5, RunStatus::Cancelled}},
-                   {{"rencana_edit", 30, "2026-12-07", "pangkas hook"}}};
+                   {{"rencana_edit", 30, "2026-12-07", "pangkas hook", std::nullopt},
+                    {"klip_scene", 12.5, "2026-12-08", "", WorkSource::Auto}}};
 }
 Costs sample(Costs* /*tag*/) {
     Costs c;
@@ -301,6 +302,18 @@ LocationLibrary sample(LocationLibrary* /*tag*/) {
     l.updated_at = "2026-12-19T08:00:00Z";
     return LocationLibrary{1, {l}};
 }
+ReviewList sample(ReviewList* /*tag*/) {
+    Review r;
+    r.id = "evaluasi-2026-12-14";
+    r.created_at = "2026-12-14T12:00:00Z";
+    r.period_start = "2026-09-01";
+    r.period_end = "2026-12-14";
+    r.still_fun = FunAnswer::Somewhat;
+    r.keep = "trip santai";
+    r.change = "kurangi drone";
+    r.stats = {3, 7, 5, 11.5, 3.8, 3, 2};
+    return ReviewList{1, {r}};
+}
 
 ShotHistory sample(ShotHistory* /*tag*/) {
     return ShotHistory{1,
@@ -327,7 +340,7 @@ const tc::SchemaRegistry& schemas() {
 TEMPLATE_TEST_CASE("model round-trips through JSON and matches its schema", "[models]", Project, Brief, ShotList,
                    ClipList, Transcript, SceneList, GapReport, EditPlan, MusicPlan, MusicLibrary, MusicHistory,
                    RenderInfo, ThumbnailSet, YoutubeMetadata, QualityReport, BackupStatus, WorkLog, Costs, KidsRating,
-                   JobList, FeedbackList, FewShotSet, EvalHistory, ShotHistory, LocationLibrary) {
+                   JobList, FeedbackList, FewShotSet, EvalHistory, ShotHistory, LocationLibrary, ReviewList) {
     const TestType original = sample_of<TestType>();
     const json first = original;
     const auto kind = DocumentTraits<TestType>::kind;
@@ -349,7 +362,8 @@ TEMPLATE_TEST_CASE("model round-trips through JSON and matches its schema", "[mo
 TEMPLATE_TEST_CASE("schema rejects documents without schema_version or with unknown keys", "[models]", Project, Brief,
                    ShotList, ClipList, Transcript, SceneList, GapReport, EditPlan, MusicPlan, MusicLibrary,
                    MusicHistory, RenderInfo, ThumbnailSet, YoutubeMetadata, QualityReport, BackupStatus, WorkLog, Costs,
-                   KidsRating, JobList, FeedbackList, FewShotSet, EvalHistory, ShotHistory, LocationLibrary) {
+                   KidsRating, JobList, FeedbackList, FewShotSet, EvalHistory, ShotHistory, LocationLibrary,
+                   ReviewList) {
     const auto kind = DocumentTraits<TestType>::kind;
     json doc = sample_of<TestType>();
 

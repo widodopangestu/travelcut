@@ -5,6 +5,7 @@
 #include <format>
 
 #include "app/Pipeline.hpp"
+#include "core/Calendar.hpp"
 #include "core/Document.hpp"
 #include "core/ProjectStore.hpp"
 #include "core/QualityChecker.hpp"
@@ -67,10 +68,24 @@ Result<models::ProjectStatus> parse_project_status(std::string_view text) {
 }
 
 Result<models::Project> change_project_status(const Paths& paths, const std::string& project_id,
-                                              models::ProjectStatus status) {
+                                              models::ProjectStatus status,
+                                              const std::optional<std::string>& upload_date) {
     auto project = load_project(paths, project_id);
     if (!project) {
         return tl::unexpected(project.error());
+    }
+    if (upload_date) {
+        if (!parse_day(*upload_date)) {
+            return make_error(ErrorCode::InvalidArgument, "Tanggal tayang \"" + *upload_date +
+                                                              "\" harus berformat TTTT-BB-HH, misalnya 2027-01-02.");
+        }
+        project->upload_date = *upload_date;
+    }
+    if (status == models::ProjectStatus::Scheduled && !project->upload_date) {
+        return make_error(ErrorCode::Validation,
+                          std::format("Status terjadwal butuh tanggal tayang. Isi tanggalnya, misalnya: travelcut "
+                                      "status {} terjadwal --tanggal 2027-01-02",
+                                      project_id));
     }
     if (status == models::ProjectStatus::ReadyToUpload || status == models::ProjectStatus::Scheduled) {
         // Only a video that passed the quality check of its final render may be uploaded.
@@ -92,7 +107,7 @@ Result<models::Project> change_project_status(const Paths& paths, const std::str
     }
     project->status = status;
     if (status == models::ProjectStatus::Published && !project->upload_date) {
-        project->upload_date = today_utc();
+        project->upload_date = today_local();
     }
     if (auto saved = save_project(paths, *project); !saved) {
         return tl::unexpected(saved.error());
@@ -101,6 +116,72 @@ Result<models::Project> change_project_status(const Paths& paths, const std::str
         // Teaches the next shot list which shots this channel really uses. Not fatal: the status
         // change is what the user asked for.
         (void)record_shot_history(paths, project_id);
+    }
+    return *project;
+}
+
+Result<models::Project> change_project_plan(const Paths& paths, const std::string& project_id,
+                                            const nlohmann::json& changes) {
+    if (!changes.is_object()) {
+        return make_error(ErrorCode::InvalidArgument, "Perubahan proyek harus berupa objek JSON.");
+    }
+    auto project = load_project(paths, project_id);
+    if (!project) {
+        return tl::unexpected(project.error());
+    }
+    static const std::array<std::pair<std::string_view, std::string_view>, 3> kDates = {
+        {{"trip_start", "Tanggal mulai trip"},
+         {"trip_end", "Tanggal selesai trip"},
+         {"upload_date", "Tanggal tayang"}}};
+    for (const auto& [key, value] : changes.items()) {
+        if (key == "name") {
+            if (!value.is_string() || value.get<std::string>().empty()) {
+                return make_error(ErrorCode::InvalidArgument, "Nama proyek tidak boleh kosong.");
+            }
+            project->name = value.get<std::string>();
+        } else if (key == "trip_type") {
+            if (value == "syuting_penuh") {
+                project->trip_type = models::TripType::FullShoot;
+            } else if (value == "santai") {
+                project->trip_type = models::TripType::Casual;
+            } else {
+                return make_error(ErrorCode::InvalidArgument, "Tipe trip harus syuting_penuh atau santai.");
+            }
+        } else if (const auto* date =
+                       std::ranges::find(kDates, std::string_view(key), &decltype(kDates)::value_type::first);
+                   date != kDates.end()) {
+            std::optional<std::string> parsed;
+            if (!value.is_null()) {
+                if (!value.is_string() || !parse_day(value.get<std::string>())) {
+                    return make_error(ErrorCode::InvalidArgument,
+                                      std::format("{} harus berformat TTTT-BB-HH, misalnya 2027-01-02.", date->second));
+                }
+                parsed = value.get<std::string>();
+            }
+            if (key == "trip_start") {
+                project->trip_start = parsed;
+            } else if (key == "trip_end") {
+                project->trip_end = parsed;
+            } else {
+                if (!parsed && project->status == models::ProjectStatus::Scheduled) {
+                    return make_error(
+                        ErrorCode::Validation,
+                        "Video terjadwal butuh tanggal tayang. Ubah dulu statusnya jika jadwal dibatalkan.");
+                }
+                project->upload_date = parsed;
+            }
+        } else {
+            return make_error(ErrorCode::InvalidArgument,
+                              "\"" + key +
+                                  "\" tidak bisa diubah di sini. Yang bisa: name, trip_start, trip_end, "
+                                  "upload_date, trip_type.");
+        }
+    }
+    if (const auto &start = project->trip_start, end = project->trip_end; start && end && *end < *start) {
+        return make_error(ErrorCode::InvalidArgument, "Tanggal selesai trip tidak boleh sebelum tanggal mulai.");
+    }
+    if (auto saved = save_project(paths, *project); !saved) {
+        return tl::unexpected(saved.error());
     }
     return *project;
 }

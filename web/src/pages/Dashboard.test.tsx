@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { allStages, job, project } from '../test/data';
+import { allStages, calendarData, job, project } from '../test/data';
 import { fakeServer, FakeSocket, reply } from '../test/fakeServer';
 import { renderApp } from '../test/render';
 import { projectIdFrom } from './Dashboard';
@@ -32,8 +32,14 @@ describe('Dashboard', () => {
       'POST /api/projects/pantai-juli/stages/semua/run': reply(202, { ...job({ status: 'antri' }), job_id: 'job-1' }),
       'GET /api/trash': { entries: [{ entry: 'lama--1', project: 'lama', deleted_at: '2026-07-01T08:00:00Z' }] },
       'POST /api/trash/lama--1/restore': project({ id: 'lama' }),
+      'GET /api/calendar': calendarData(),
     });
     renderApp('/');
+    const rhythm = await screen.findByRole('region', { name: 'Bank video dan jadwal tayang' });
+    expect(rhythm).toHaveTextContent('1 siap tayang (patokan 2)');
+    expect(rhythm).toHaveTextContent('Sabtu, 19 Desember 2026');
+    expect(within(rhythm).getAllByRole('listitem')).toHaveLength(2); // the two most useful reminders
+    expect(within(rhythm).getByRole('link', { name: 'Buka kalender' })).toHaveAttribute('href', '/kalender');
     const card = (await screen.findByRole('link', { name: 'Pantai Juli' })).closest('li') as HTMLElement;
     await within(card).findByText(/Berikutnya: Transkripsi/);
     await userEvent.click(within(card).getByRole('button', { name: 'Lanjutkan semua tahap' }));

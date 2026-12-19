@@ -177,6 +177,75 @@
         "person_class_id",
         "min_confidence"
       ]
+    },
+    "calendar": {
+      "type": "object",
+      "properties": {
+        "cycle_days": {
+          "type": "integer",
+          "enum": [
+            7,
+            14,
+            21,
+            28
+          ]
+        },
+        "upload_weekday": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+        },
+        "cycle_start": {
+          "$ref": "common.schema.json#/definitions/date"
+        },
+        "long_videos_per_cycle": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "shorts_per_cycle": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 14
+        },
+        "yearly_target": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 366
+        },
+        "min_bank": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20
+        },
+        "stale_footage_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365
+        },
+        "review_every_days": {
+          "type": "integer",
+          "minimum": 7,
+          "maximum": 366
+        },
+        "target_hours_per_video": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 100
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "cycle_days",
+        "upload_weekday",
+        "long_videos_per_cycle",
+        "shorts_per_cycle",
+        "yearly_target",
+        "min_bank",
+        "stale_footage_days",
+        "review_every_days",
+        "target_hours_per_video"
+      ]
     }
   },
   "additionalProperties": false,
@@ -188,6 +257,7 @@
     "llm",
     "render",
     "server",
-    "shorts"
+    "shorts",
+    "calendar"
   ]
 }

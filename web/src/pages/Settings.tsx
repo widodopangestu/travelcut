@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { enableReminders } from '../hooks/useGentleReminders';
 import { keys, useDoctor, useSaveSettings, useServerInfo, useSettings } from '../api/queries';
 import type { Config, DoctorReport } from '../api/types';
 import { FormatEditor } from '../components/FormatEditor';
@@ -85,6 +86,49 @@ function Appearance() {
       <button type="button" className="btn" onClick={() => prefs.update({ tourDone: false })}>
         Buka tur pertama lagi
       </button>
+    </Section>
+  );
+}
+
+function WorkAndReminders() {
+  const prefs = usePreferences();
+  const [note, setNote] = useState('');
+  return (
+    <Section title="Waktu kerja & pengingat" id="set-pengingat">
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="h-5 w-5"
+          checked={prefs.trackWork}
+          onChange={(e) => prefs.update({ trackWork: e.target.checked })}
+        />
+        Catat waktu kerja otomatis saat halaman proyek dibuka
+      </label>
+      <p className="text-xs text-muted">
+        Hanya menit aktif yang dihitung (halaman terlihat dan dipakai dalam 2 menit terakhir, atau video sedang diputar).
+        Datanya tersimpan di worklog.json proyek di komputer ini.
+      </p>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="h-5 w-5"
+          checked={prefs.reminders}
+          onChange={(e) => {
+            setNote('');
+            if (!e.target.checked) {
+              prefs.update({ reminders: false });
+              return;
+            }
+            void enableReminders(prefs.update).then(setNote);
+          }}
+        />
+        Notifikasi pengingat lembut (paling banyak 1 per hari, tidak di malam hari)
+      </label>
+      {note && (
+        <p role="status" className="text-sm text-warn">
+          {note}
+        </p>
+      )}
     </Section>
   );
 }
@@ -260,6 +304,55 @@ function ConfigForm({ config }: { config: Config }) {
           </label>
         </div>
       </Section>
+      {draft.calendar && (
+        <Section title="Ritme konten" id="set-ritme">
+          <p className="text-sm text-muted">
+            Target berupa proses (jumlah video), bukan jumlah subscriber. Pengingat di Dashboard dan Kalender mengikuti
+            angka ini, dan bahasanya selalu santai.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Satu video panjang tiap" htmlFor="cfg-cycle" help="Panjang satu siklus dalam hari.">
+              <select
+                id="cfg-cycle"
+                className="input"
+                value={draft.calendar.cycle_days}
+                onChange={(e) => change(['calendar', 'cycle_days'], Number(e.target.value))}
+              >
+                <option value={7}>1 minggu</option>
+                <option value={14}>2 minggu</option>
+                <option value={21}>3 minggu</option>
+                <option value={28}>4 minggu</option>
+              </select>
+            </Field>
+            <Field label="Hari tayang" htmlFor="cfg-weekday" help="Hari video panjang tayang.">
+              <select
+                id="cfg-weekday"
+                className="input"
+                value={draft.calendar.upload_weekday}
+                onChange={(e) => change(['calendar', 'upload_weekday'], Number(e.target.value))}
+              >
+                {['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'].map((d, i) => (
+                  <option key={d} value={i}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Shorts per siklus" htmlFor="cfg-shorts">
+              {number(['calendar', 'shorts_per_cycle'], draft.calendar.shorts_per_cycle, 'cfg-shorts')}
+            </Field>
+            <Field label="Target video setahun" htmlFor="cfg-yearly">
+              {number(['calendar', 'yearly_target'], draft.calendar.yearly_target, 'cfg-yearly')}
+            </Field>
+            <Field label="Patokan bank video" htmlFor="cfg-bank" help="Pengingat lembut jika video siap tayang kurang dari angka ini.">
+              {number(['calendar', 'min_bank'], draft.calendar.min_bank, 'cfg-bank')}
+            </Field>
+            <Field label="Target jam kerja per video" htmlFor="cfg-hours">
+              {number(['calendar', 'target_hours_per_video'], draft.calendar.target_hours_per_video, 'cfg-hours', 0.5)}
+            </Field>
+          </div>
+        </Section>
+      )}
       <Section title="Server" id="set-server">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Port" htmlFor="cfg-port" help="Nomor port server, bawaan 8080.">
@@ -339,6 +432,7 @@ export function Settings() {
       </PageHeader>
       <div className="space-y-5">
         <Appearance />
+        <WorkAndReminders />
         <Phone />
         <SystemCheck />
         {settings.isLoading && <Loading what="pengaturan" />}

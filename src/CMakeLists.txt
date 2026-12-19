@@ -7,6 +7,7 @@ add_library(travelcut_core STATIC
   app/JobExecutor.cpp
   app/ShotJobs.cpp
   app/TripData.cpp
+  app/ContentCalendar.cpp
   app/JobManager.cpp
   app/ManualTasks.cpp
   app/Pipeline.cpp
@@ -46,6 +47,8 @@ add_library(travelcut_core STATIC
   core/ShotListRules.cpp
   core/ShotSync.cpp
   core/Cards.cpp
+  core/Calendar.cpp
+  core/WorkTime.cpp
   core/CropPath.cpp
   core/ShortsPlanner.cpp
   core/ShotTemplate.cpp

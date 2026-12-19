@@ -59,6 +59,26 @@ struct WorklogArgs {
     std::string date;  // YYYY-MM-DD, default today
 };
 
+struct ScheduleArgs {
+    std::string project;
+    std::string trip_start;  // --trip-mulai
+    std::string trip_end;    // --trip-selesai
+    std::string upload;      // --tayang (YYYY-MM-DD, or "kosong" to clear)
+    std::string trip_type;   // --tipe syuting_penuh | santai
+};
+
+struct CalendarArgs {
+    std::string month;  // --bulan YYYY-MM
+    bool json{false};
+};
+
+struct ReviewArgs {
+    std::string fun;  // --seru ya | lumayan | tidak; empty: show the period and past reviews
+    std::string keep;
+    std::string change;
+    std::string notes;
+};
+
 struct CleanArgs {
     std::string project;
     bool yes{false};    // --ya: no question
@@ -101,8 +121,11 @@ int cmd_new(const Paths& paths, const NewArgs& args);
 int cmd_run(const Paths& paths, const Config& config, const RunArgs& args, bool verbose);
 int cmd_clock(const Paths& paths, const ClockArgs& args);
 int cmd_render(const Paths& paths, const Config& config, const RenderArgs& args, bool verbose);
-// Shows or changes the project status (rencana ... tayang); until the calendar of Fase 10.
-int cmd_status(const Paths& paths, const std::string& project, const std::string& status);
+// Shows or changes the project status (rencana ... tayang); terjadwal takes --tanggal.
+int cmd_status(const Paths& paths, const std::string& project, const std::string& status, const std::string& date);
+int cmd_schedule(const Paths& paths, const ScheduleArgs& args);
+int cmd_calendar(const Paths& paths, const Config& config, const CalendarArgs& args);
+int cmd_review(const Paths& paths, const Config& config, const ReviewArgs& args);
 int cmd_backup(const Paths& paths, const BackupArgs& args);
 int cmd_check(const Paths& paths, const Config& config, const CheckArgs& args, bool verbose);
 int cmd_shotlist(const Paths& paths, const Config& config, const ShotListArgs& args, bool verbose);
@@ -110,9 +133,6 @@ int cmd_gaps(const Paths& paths, const Config& config, const GapsArgs& args, boo
 int cmd_worklog(const Paths& paths, const WorklogArgs& args);
 int cmd_clean(const Paths& paths, const CleanArgs& args);
 int cmd_archive(const Paths& paths, const ArchiveArgs& args);
-
-// Manual work steps of the user workflow (DESIGN: Alur kerja pengguna), as accepted by worklog.
-const std::vector<std::pair<std::string, std::string>>& worklog_steps();
 
 // Regenerable folders inside work/<project>/ removed by clean and archive.
 const std::vector<std::string>& temporary_folders();

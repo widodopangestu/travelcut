@@ -7,10 +7,12 @@ export interface Preferences {
   theme: ThemeChoice;
   textSize: TextSize;
   tourDone: boolean;
+  trackWork: boolean; // count active minutes per workflow step (stays on this computer's server)
+  reminders: boolean; // gentle notifications from the calendar (opt-in)
 }
 
 const STORAGE_KEY = 'travelcut.preferences';
-const defaults: Preferences = { theme: 'sistem', textSize: 'normal', tourDone: false };
+const defaults: Preferences = { theme: 'sistem', textSize: 'normal', tourDone: false, trackWork: true, reminders: false };
 
 export function loadPreferences(storage: Pick<Storage, 'getItem'> = localStorage): Preferences {
   try {

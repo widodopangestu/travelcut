@@ -60,6 +60,22 @@ struct ShortsConfig {
 };
 TC_DEFINE_JSON(ShortsConfig, person_model, person_model_config, person_class_id, min_confidence)
 
+// The content rhythm (Fase 10): one long video every cycle, uploaded on a fixed weekday.
+struct CalendarConfig {
+    int cycle_days{14};                      // 7, 14, 21 or 28
+    int upload_weekday{6};                   // 0 = Minggu ... 6 = Sabtu
+    std::optional<std::string> cycle_start;  // one upload day (YYYY-MM-DD) to align the cycle
+    int long_videos_per_cycle{1};
+    int shorts_per_cycle{3};
+    int yearly_target{26};
+    int min_bank{2};             // gentle reminder below this many finished videos
+    int stale_footage_days{21};  // gentle reminder when footage waits longer
+    int review_every_days{90};
+    double target_hours_per_video{4.0};
+};
+TC_DEFINE_JSON(CalendarConfig, cycle_days, upload_weekday, cycle_start, long_videos_per_cycle, shorts_per_cycle,
+               yearly_target, min_bank, stale_footage_days, review_every_days, target_hours_per_video)
+
 struct ServerConfig {
     int port{8080};
     bool lan{false};
@@ -75,11 +91,12 @@ struct Config {
     RenderConfig render;
     ServerConfig server;
     ShortsConfig shorts;
+    CalendarConfig calendar;
 
     // Ollama models referenced by routing and fallback, without the "ollama:" prefix, sorted.
     [[nodiscard]] std::vector<std::string> ollama_models() const;
 };
-TC_DEFINE_JSON(Config, schema_version, tools, ollama, whisper, llm, render, server, shorts)
+TC_DEFINE_JSON(Config, schema_version, tools, ollama, whisper, llm, render, server, shorts, calendar)
 
 struct StyleColors {
     std::string primary;

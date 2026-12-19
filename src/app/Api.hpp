@@ -84,6 +84,7 @@ private:
     void register_routes();
     void register_shot_routes();
     void register_format_routes();
+    void register_calendar_routes();
 
     ApiDeps deps_;
     std::vector<Route> routes_;

@@ -229,11 +229,17 @@ export function useSaveSettings() {
 export function useChangeStatus(project: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (status: ProjectStatus) =>
-      call(api.PATCH('/api/projects/{id}/status', { params: { path: { id: project } }, body: { status } })),
+    mutationFn: (change: ProjectStatus | { status: ProjectStatus; upload_date?: string }) =>
+      call(
+        api.PATCH('/api/projects/{id}/status', {
+          params: { path: { id: project } },
+          body: typeof change === 'string' ? { status: change } : change,
+        }),
+      ),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: keys.project(project) });
       void client.invalidateQueries({ queryKey: keys.projects });
+      void client.invalidateQueries({ queryKey: calendarKeys.all });
     },
   });
 }
@@ -429,5 +435,101 @@ export function useSun(lat: number | undefined, lon: number | undefined, date: s
     queryKey: formatKeys.sun(lat ?? 0, lon ?? 0, date, tz),
     queryFn: () => call(api.GET('/api/sun', { params: { query: { lat: lat ?? 0, lon: lon ?? 0, date, tz } } })),
     staleTime: Infinity,
+  });
+}
+
+// ---- Kalender konten (Fase 10)
+
+// The family's date, not the server's: the browser sends it with every calendar request.
+export function todayLocal(now: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+export const calendarKeys = {
+  all: ['calendar'] as const,
+  month: (month: string) => ['calendar', month] as const,
+  worklog: (id: string) => ['project', id, 'worklog'] as const,
+  reviews: ['calendar', 'reviews'] as const,
+};
+
+export function useCalendar(month = '') {
+  return useQuery({
+    queryKey: calendarKeys.month(month),
+    queryFn: () => call(api.GET('/api/calendar', { params: { query: { month: month || undefined, today: todayLocal() } } })),
+    // Moving to another month keeps the page (and the month shown so far) instead of a loader.
+    placeholderData: (previous) => previous,
+  });
+}
+
+export function usePatchProject(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (changes: {
+      name?: string;
+      trip_start?: string | null;
+      trip_end?: string | null;
+      upload_date?: string | null;
+      trip_type?: 'syuting_penuh' | 'santai';
+    }) => call(api.PATCH('/api/projects/{id}', { params: { path: { id } }, body: changes })),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: keys.projects });
+      void client.invalidateQueries({ queryKey: keys.project(id) });
+      void client.invalidateQueries({ queryKey: calendarKeys.all });
+    },
+  });
+}
+
+export function useWorklog(id: string) {
+  return useQuery({
+    queryKey: calendarKeys.worklog(id),
+    queryFn: () => call(api.GET('/api/projects/{id}/worklog', { params: { path: { id } } })),
+  });
+}
+
+export function useAddWork(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (entry: { step: string; minutes: number; date?: string; note?: string }) =>
+      call(
+        api.POST('/api/projects/{id}/worklog', {
+          params: { path: { id }, query: { today: todayLocal() } },
+          body: { ...entry, source: 'manual' },
+        }),
+      ),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: calendarKeys.worklog(id) });
+      void client.invalidateQueries({ queryKey: calendarKeys.all });
+    },
+  });
+}
+
+export function useReviews() {
+  return useQuery({
+    queryKey: calendarKeys.reviews,
+    queryFn: () => call(api.GET('/api/reviews', { params: { query: { today: todayLocal() } } })),
+  });
+}
+
+export function useSaveReview() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (answers: { still_fun: 'ya' | 'lumayan' | 'tidak'; keep: string; change: string; notes: string }) =>
+      call(api.POST('/api/reviews', { params: { query: { today: todayLocal() } }, body: answers })),
+    onSuccess: () => void client.invalidateQueries({ queryKey: calendarKeys.all }),
+  });
+}
+
+// Status change of any project (the board moves cards between columns).
+export function useMoveProject() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ project, status, upload_date }: { project: string; status: ProjectStatus; upload_date?: string }) =>
+      call(api.PATCH('/api/projects/{id}/status', { params: { path: { id: project } }, body: { status, upload_date } })),
+    onSuccess: (_data, { project }) => {
+      void client.invalidateQueries({ queryKey: keys.projects });
+      void client.invalidateQueries({ queryKey: keys.project(project) });
+      void client.invalidateQueries({ queryKey: calendarKeys.all });
+    },
   });
 }

@@ -4,6 +4,7 @@ import { HelpPanel } from '../guide/HelpPanel';
 import { HelpContext } from '../guide/HelpContext';
 import type { HelpTopic } from '../guide/guides';
 import { JobEventsContext } from '../hooks/JobEventsContext';
+import { useGentleReminders } from '../hooks/useGentleReminders';
 import { useJobEvents, type JobEventsOptions } from '../hooks/useJobEvents';
 import { usePreferences } from '../hooks/usePreferences';
 import { Tour } from '../pages/Tour';
@@ -14,6 +15,7 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
 export function Layout({ events }: { events?: JobEventsOptions }) {
   const live = useJobEvents(events);
   const prefs = usePreferences();
+  useGentleReminders();
   const [topic, setTopic] = useState<HelpTopic | null>(null);
   const open = useCallback((t: HelpTopic) => setTopic(t), []);
   const close = useCallback(() => setTopic(null), []);
@@ -33,6 +35,9 @@ export function Layout({ events }: { events?: JobEventsOptions }) {
             <nav aria-label="Menu utama" className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
               <NavLink to="/" end className={navClass}>
                 Proyek
+              </NavLink>
+              <NavLink to="/kalender" className={navClass}>
+                Kalender
               </NavLink>
               <NavLink to="/lokasi-wisata" className={navClass}>
                 Lokasi

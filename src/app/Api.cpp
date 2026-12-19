@@ -10,6 +10,7 @@
 #include <sstream>
 
 #include "app/AiFeedback.hpp"
+#include "app/ContentCalendar.hpp"
 #include "app/JobExecutor.hpp"
 #include "app/ManualTasks.hpp"
 #include "app/Projects.hpp"
@@ -400,6 +401,137 @@ json window_json(const std::optional<SunWindow>& w) {
 }
 
 }  // namespace
+
+// Content calendar, work time and the 3-monthly family review (Fase 10).
+void Api::register_calendar_routes() {
+    const Paths& paths = deps_.paths;
+    // The browser sends its own date (?today=), so "today" is the family's day, not the server's.
+    const auto today_of = [](const ApiRequest& r) -> Result<std::string> {
+        auto given = query_value(r, "today");
+        if (given.empty()) {
+            return today_local();
+        }
+        if (!parse_day(given)) {
+            return make_error(ErrorCode::InvalidArgument, "Tanggal \"" + given + "\" harus berformat TTTT-BB-HH.");
+        }
+        return given;
+    };
+    add("GET", "/api/calendar", [this, &paths, today_of](const ApiRequest& r, const Params&) {
+        auto config = deps_.load_config();
+        if (!config) {
+            return ApiResponse::error(config.error());
+        }
+        auto today = today_of(r);
+        if (!today) {
+            return ApiResponse::error(today.error());
+        }
+        auto view = load_calendar(paths, config->calendar, *today, query_value(r, "month"));
+        if (!view) {
+            return ApiResponse::error(view.error());
+        }
+        json out = *view;
+        out["work"] = load_work_overview(paths, config->calendar);
+        out["steps"] = work_steps();
+        return ApiResponse::json(kOk, out);
+    });
+    add("PATCH", "/api/projects/{id}", [&paths](const ApiRequest& r, const Params& p) {
+        auto body = parse_body(r);
+        if (!body) {
+            return ApiResponse::error(body.error());
+        }
+        return from(change_project_plan(paths, p.at("id"), *body));
+    });
+    add("GET", "/api/projects/{id}/worklog", [&paths](const ApiRequest&, const Params& p) {
+        auto project = load_project(paths, p.at("id"));
+        if (!project) {
+            return ApiResponse::error(project.error());
+        }
+        auto log = load_work_log(paths, project->id);
+        if (!log) {
+            return ApiResponse::error(log.error());
+        }
+        json out = *log;
+        out["summary"] = summarize_work(*project, *log);
+        out["steps"] = work_steps();
+        return ApiResponse::json(kOk, out);
+    });
+    add("POST", "/api/projects/{id}/worklog", [&paths, today_of](const ApiRequest& r, const Params& p) {
+        auto project = load_project(paths, p.at("id"));
+        if (!project) {
+            return ApiResponse::error(project.error());
+        }
+        auto body = parse_body(r);
+        if (!body) {
+            return ApiResponse::error(body.error());
+        }
+        auto today = today_of(r);
+        if (!today) {
+            return ApiResponse::error(today.error());
+        }
+        const auto number = [&](const char* key) {
+            const auto it = body->find(key);
+            return it != body->end() && it->is_number() ? it->get<double>() : 0.0;
+        };
+        const std::string step = body->value("step", "");
+        Result<models::WorkLog> log = make_error(ErrorCode::InvalidArgument, "");
+        if (body->value("source", "manual") == "otomatis") {
+            log = add_active_time(paths, project->id, step, number("seconds"), *today);
+        } else {
+            log = add_manual_work(paths, project->id,
+                                  {step, number("minutes"), body->value("date", *today), body->value("note", ""),
+                                   models::WorkSource::Manual});
+        }
+        if (!log) {
+            return ApiResponse::error(log.error());
+        }
+        return ApiResponse::json(kOk, {{"summary", summarize_work(*project, *log)}});
+    });
+    add("GET", "/api/reviews", [this, &paths, today_of](const ApiRequest& r, const Params&) {
+        auto config = deps_.load_config();
+        if (!config) {
+            return ApiResponse::error(config.error());
+        }
+        auto today = today_of(r);
+        if (!today) {
+            return ApiResponse::error(today.error());
+        }
+        auto list = load_reviews(paths);
+        if (!list) {
+            return ApiResponse::error(list.error());
+        }
+        auto period = current_review_period(paths, config->calendar, *today);
+        if (!period) {
+            return ApiResponse::error(period.error());
+        }
+        return ApiResponse::json(kOk, {{"reviews", list->reviews}, {"current", *period}});
+    });
+    add("POST", "/api/reviews", [this, &paths, today_of](const ApiRequest& r, const Params&) {
+        auto config = deps_.load_config();
+        if (!config) {
+            return ApiResponse::error(config.error());
+        }
+        auto body = parse_body(r);
+        if (!body) {
+            return ApiResponse::error(body.error());
+        }
+        auto today = today_of(r);
+        if (!today) {
+            return ApiResponse::error(today.error());
+        }
+        ReviewAnswers answers;
+        const auto fun = body->value("still_fun", "");
+        if (fun == "ya" || fun == "lumayan" || fun == "tidak") {
+            answers.still_fun = json(fun).get<models::FunAnswer>();
+        } else {
+            return ApiResponse::error(Error{
+                ErrorCode::InvalidArgument, "Pilih jawaban \"masih menyenangkan?\": ya, lumayan, atau tidak.", {}});
+        }
+        answers.keep = body->value("keep", "");
+        answers.change = body->value("change", "");
+        answers.notes = body->value("notes", "");
+        return from(save_review(paths, config->calendar, answers, *today), kCreated);
+    });
+}
 
 // Video formats, project outputs, costs, kids' rating, location library, sun times (Fase 9).
 void Api::register_format_routes() {
@@ -968,7 +1100,7 @@ void Api::register_routes() {
         if (!status) {
             return ApiResponse::error(status.error());
         }
-        return from(change_project_status(paths, p.at("id"), *status));
+        return from(change_project_status(paths, p.at("id"), *status, optional_string(*body, "upload_date")));
     });
     add("GET", "/api/trash", [&paths](const ApiRequest&, const Params&) {
         json list = json::array();
@@ -1139,6 +1271,7 @@ void Api::register_routes() {
 
     register_shot_routes();
     register_format_routes();
+    register_calendar_routes();
 
     // ---- metadata
     add("GET", "/api/projects/{id}/metadata", [&paths](const ApiRequest&, const Params& p) {

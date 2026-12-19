@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { useCancelJob, useChangeStatus, useDeleteProject, useJobs, useProject, useProjectLog, useRunStage } from '../api/queries';
+import { useCancelJob, useDeleteProject, useJobs, useProject, useProjectLog, useRunStage } from '../api/queries';
 import type { Job, JobEvent, ProjectStatus, StageState } from '../api/types';
+import { stepForPage } from '../calendar';
 import { OutputsPanel } from '../components/OutputsPanel';
+import { StatusChanger } from '../components/StatusChanger';
 import { NextStepBox } from '../components/NextStepBox';
 import {
   BackLink,
@@ -16,16 +18,21 @@ import {
   Tooltip,
 } from '../components/ui';
 import { useLiveEvents } from '../hooks/JobEventsContext';
+import { useWorkTimer } from '../hooks/useWorkTimer';
 import { estimateRemainingS, formatDuration } from '../hooks/useEta';
-import { jobStatusLabel, stageLabel, stages, statusLabel } from '../stages';
+import { jobStatusLabel, stageLabel, stages } from '../stages';
 
+// Project page tabs. They also run the automatic work timer of the page's workflow step.
 export function ProjectTabs({
   id,
   current,
+  status = 'rencana',
 }: {
   id: string;
   current: 'pipeline' | 'klip' | 'rencana' | 'evaluasi' | 'biaya' | 'nilai-anak';
+  status?: ProjectStatus;
 }) {
+  useWorkTimer(id, stepForPage(current, status));
   const tab = (to: string, label: string, active: boolean) => (
     <Link
       to={to}
@@ -193,37 +200,6 @@ function History({ project }: { project: string }) {
   );
 }
 
-function StatusSelect({ project, status }: { project: string; status: ProjectStatus }) {
-  const change = useChangeStatus(project);
-  return (
-    <div className="flex flex-col items-end">
-      <label className="sr-only" htmlFor="project-status">
-        Status proyek
-      </label>
-      <Tooltip text="Siap upload dan Terjadwal hanya bisa dipilih jika laporan kualitas terbaru tidak punya temuan merah.">
-        <select
-          id="project-status"
-          className="input w-auto"
-          value={status}
-          disabled={change.isPending}
-          onChange={(e) => change.mutate(e.target.value as ProjectStatus)}
-        >
-          {Object.entries(statusLabel).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </Tooltip>
-      {change.error && (
-        <div className="mt-2 max-w-sm">
-          <ErrorMessage error={change.error} />
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function Pipeline() {
   const { id = '' } = useParams();
   const detail = useProject(id);
@@ -248,9 +224,9 @@ export function Pipeline() {
     <>
       <BackLink to="/">Semua proyek</BackLink>
       <PageHeader title={project.name} page="pipeline">
-        <StatusSelect project={id} status={project.status} />
+        <StatusChanger project={id} status={project.status} uploadDate={project.upload_date} />
       </PageHeader>
-      <ProjectTabs id={id} current="pipeline" />
+      <ProjectTabs id={id} current="pipeline" status={project.status} />
       {active && <ActiveJob job={active} event={live} />}
       <div className="mb-5">
         <NextStepBox project={project} stages={states} active={active} shots={shots} />
