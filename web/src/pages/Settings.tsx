@@ -1,0 +1,350 @@
+import { useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { keys, useDoctor, useSaveSettings, useServerInfo, useSettings } from '../api/queries';
+import type { Config, DoctorReport } from '../api/types';
+import { Badge, ErrorMessage, Loading, PageHeader, Term, Tooltip } from '../components/ui';
+import { usePreferences, type TextSize, type ThemeChoice } from '../hooks/usePreferences';
+
+export function DoctorList({ report }: { report: DoctorReport }) {
+  const color = { hijau: 'text-good', kuning: 'text-warn', merah: 'text-bad' } as const;
+  const icon = { hijau: '✔', kuning: '!', merah: '✖' } as const;
+  return (
+    <ul className="space-y-2">
+      {report.checks.map((c) => (
+        <li key={c.id} className="flex gap-2 text-sm">
+          <span aria-hidden="true" className={`w-5 shrink-0 text-center font-bold ${color[c.level]}`}>
+            {icon[c.level]}
+          </span>
+          <div className="min-w-0">
+            <p>
+              <strong>{c.title}</strong> <span className="sr-only">({c.level})</span>
+              <span className="text-muted">{c.detail}</span>
+            </p>
+            {c.fix && <p className={color[c.level]}>→ {c.fix}</p>}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Section({ title, children, id }: { title: string; children: ReactNode; id?: string }) {
+  return (
+    <section className="card space-y-3" aria-labelledby={id}>
+      <h2 id={id} className="text-lg font-semibold">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function Field({ label, help, children, htmlFor }: { label: string; help?: string; children: ReactNode; htmlFor: string }) {
+  return (
+    <div>
+      <label className="label" htmlFor={htmlFor}>
+        {label}
+        {help && (
+          <>
+            {' '}
+            <Tooltip text={help}>
+              <span className="cursor-help text-muted" aria-hidden="true">
+                ⓘ
+              </span>
+            </Tooltip>
+          </>
+        )}
+      </label>
+      {children}
+      {help && <span className="sr-only">{help}</span>}
+    </div>
+  );
+}
+
+function Appearance() {
+  const prefs = usePreferences();
+  return (
+    <Section title="Tampilan" id="set-tampilan">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Tema" htmlFor="pref-theme">
+          <select id="pref-theme" className="input" value={prefs.theme} onChange={(e) => prefs.update({ theme: e.target.value as ThemeChoice })}>
+            <option value="sistem">Ikuti sistem</option>
+            <option value="terang">Terang</option>
+            <option value="gelap">Gelap</option>
+          </select>
+        </Field>
+        <Field label="Ukuran teks" htmlFor="pref-size">
+          <select id="pref-size" className="input" value={prefs.textSize} onChange={(e) => prefs.update({ textSize: e.target.value as TextSize })}>
+            <option value="normal">Normal</option>
+            <option value="besar">Besar</option>
+            <option value="sangat_besar">Sangat besar</option>
+          </select>
+        </Field>
+      </div>
+      <button type="button" className="btn" onClick={() => prefs.update({ tourDone: false })}>
+        Buka tur pertama lagi
+      </button>
+    </Section>
+  );
+}
+
+function Phone() {
+  const info = useServerInfo();
+  if (info.isLoading) {
+    return <Loading what="info server" />;
+  }
+  if (info.error || !info.data) {
+    return <ErrorMessage error={info.error} />;
+  }
+  const s = info.data;
+  const svg = (markup?: string) => (markup ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}` : '');
+  return (
+    <Section title="Buka dari HP" id="set-hp">
+      {!s.lan ? (
+        <p className="text-sm">
+          Server berjalan dalam <strong>mode lokal</strong>: hanya bisa dibuka dari komputer ini. Untuk membuka dari HP di Wi-Fi yang
+          sama, aktifkan <em>Mode LAN</em> di bagian Server di bawah, lalu jalankan ulang <code>travelcut-server</code>.
+        </p>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <p className="mb-1 text-sm font-medium">1. Pasang sertifikat (sekali saja)</p>
+            {s.ca?.qr_svg && <img src={svg(s.ca.qr_svg)} alt="QR untuk mengunduh sertifikat CA" className="w-40 rounded bg-white p-2" />}
+            <p className="mt-1 text-xs break-all">{s.ca?.download_url}</p>
+            <p className="mt-1 text-xs text-muted">Sidik jari: {s.ca?.fingerprint}</p>
+          </div>
+          <div>
+            <p className="mb-1 text-sm font-medium">2. Buka TravelCut di HP</p>
+            {s.open_qr_svg && <img src={svg(s.open_qr_svg)} alt="QR untuk membuka TravelCut di HP" className="w-40 rounded bg-white p-2" />}
+            <p className="mt-1 text-xs text-muted">QR ini berisi token; jangan dibagikan ke orang lain.</p>
+          </div>
+        </div>
+      )}
+      <p className="text-xs text-muted">
+        Alamat: {s.urls.join(', ')} · Folder data: <code>{s.data_dir}</code>
+      </p>
+    </Section>
+  );
+}
+
+function SystemCheck() {
+  const client = useQueryClient();
+  const doctor = useDoctor();
+  return (
+    <Section title="Cek sistem" id="set-cek">
+      {doctor.isFetching && <Loading what="hasil cek sistem" />}
+      {doctor.error && <ErrorMessage error={doctor.error} />}
+      {doctor.data && !doctor.isFetching && <DoctorList report={doctor.data} />}
+      <button type="button" className="btn" onClick={() => void client.invalidateQueries({ queryKey: keys.doctor })}>
+        Periksa ulang
+      </button>
+    </Section>
+  );
+}
+
+type Draft = Config;
+
+function set<T extends object>(obj: T, path: string[], value: unknown): T {
+  const [head, ...rest] = path;
+  if (head === undefined) {
+    return obj;
+  }
+  const current = (obj as Record<string, unknown>)[head];
+  return {
+    ...obj,
+    [head]: rest.length === 0 ? value : set((current ?? {}) as object, rest, value),
+  } as T;
+}
+
+const taskLabel: Record<string, string> = {
+  vision_keyframe: 'Membaca gambar keyframe',
+  clip_summary: 'Ringkasan klip',
+  shot_classify: 'Jenis shot',
+  shot_match: 'Mencocokkan shot list',
+  music_tagging: 'Label lagu',
+  story_plan: 'Rencana edit',
+  shot_plan: 'Shot list',
+  gap_report: 'Laporan kekurangan footage',
+  youtube_metadata: 'Judul & deskripsi',
+  thumbnail_text: 'Teks thumbnail',
+};
+
+function ConfigForm({ config }: { config: Config }) {
+  const [draft, setDraft] = useState<Draft>(config);
+  const save = useSaveSettings();
+  const [savedNote, setSavedNote] = useState('');
+  const change = (path: string[], value: unknown) => {
+    setSavedNote('');
+    setDraft((d) => set(d, path, value));
+  };
+  const text = (path: string[], value: string | undefined, id: string) => (
+    <input id={id} className="input" value={value ?? ''} onChange={(e) => change(path, e.target.value)} />
+  );
+  const number = (path: string[], value: number | undefined, id: string, step = 1) => (
+    <input id={id} type="number" step={step} className="input" value={value ?? 0} onChange={(e) => change(path, Number(e.target.value))} />
+  );
+  const dirty = JSON.stringify(draft) !== JSON.stringify(config);
+  const submit = () => {
+    const rest: Partial<Config> = { ...draft };
+    delete rest.schema_version;
+    save.mutate(
+      { config: rest },
+      {
+        onSuccess: (r) =>
+          setSavedNote(r.restart_needed ? 'Tersimpan. Jalankan ulang travelcut-server agar pengaturan server berlaku.' : 'Tersimpan.'),
+      },
+    );
+  };
+  return (
+    <>
+      <Section title="Model AI" id="set-ai">
+        <p className="text-sm text-muted">
+          TravelCut memakai model lokal lewat Ollama. Komputer tanpa GPU besar sebaiknya memakai model 7B. Tugas bertanda
+          <em> premium</em> memakai model cadangan sampai mode tempel manual tersedia.
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Alamat Ollama" htmlFor="cfg-ollama" help="Biasanya http://127.0.0.1:11434. Di WSL dengan Ollama di Windows, pakai mode jaringan mirrored.">
+            {text(['ollama', 'url'], draft.ollama.url, 'cfg-ollama')}
+          </Field>
+          <Field label="Batas waktu (detik)" htmlFor="cfg-timeout" help="Berapa lama menunggu jawaban model sebelum dianggap gagal.">
+            {number(['ollama', 'timeout_s'], draft.ollama.timeout_s, 'cfg-timeout')}
+          </Field>
+          <Field label="Model cadangan" htmlFor="cfg-fallback" help="Dipakai untuk tugas premium, misalnya ollama:qwen2.5:7b.">
+            {text(['llm', 'fallback'], draft.llm.fallback, 'cfg-fallback')}
+          </Field>
+          <label className="flex items-center gap-2 self-end pb-3 text-sm">
+            <input type="checkbox" className="h-5 w-5" checked={draft.llm.anonymize_names} onChange={(e) => change(['llm', 'anonymize_names'], e.target.checked)} />
+            Samarkan nama keluarga sebelum dikirim ke AI
+          </label>
+        </div>
+        <details>
+          <summary className="cursor-pointer text-sm font-medium">Model per tugas</summary>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+            {Object.entries(draft.llm.routing ?? {}).map(([task, model]) => (
+              <Field key={task} label={taskLabel[task] ?? task} htmlFor={`route-${task}`}>
+                {text(['llm', 'routing', task], model, `route-${task}`)}
+              </Field>
+            ))}
+          </div>
+        </details>
+      </Section>
+      <Section title="Transkripsi" id="set-whisper">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="File model whisper" htmlFor="cfg-wmodel" help="Nama file di folder models/ dalam folder data.">
+            {text(['whisper', 'model'], draft.whisper.model, 'cfg-wmodel')}
+          </Field>
+          <Field label="Bahasa" htmlFor="cfg-wlang" help="Kode bahasa ucapan, misalnya id untuk bahasa Indonesia.">
+            {text(['whisper', 'language'], draft.whisper.language, 'cfg-wlang')}
+          </Field>
+          <Field label="Jumlah thread" htmlFor="cfg-wthreads" help="0 = otomatis sesuai jumlah inti CPU.">
+            {number(['whisper', 'threads'], draft.whisper.threads, 'cfg-wthreads')}
+          </Field>
+        </div>
+      </Section>
+      <Section title="Render" id="set-render">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Encoder video" htmlFor="cfg-encoder" help="Otomatis memakai GPU NVIDIA (NVENC) jika ada, selain itu CPU (libx264).">
+            <select id="cfg-encoder" className="input" value={draft.render.encoder} onChange={(e) => change(['render', 'encoder'], e.target.value)}>
+              <option value="auto">Otomatis</option>
+              <option value="nvenc">NVIDIA (NVENC)</option>
+              <option value="libx264">CPU (libx264)</option>
+            </select>
+          </Field>
+          <Field label="Lama transisi (detik)" htmlFor="cfg-transition" help="Transisi antarbagian cerita; 0 = potong langsung.">
+            {number(['render', 'transition_s'], draft.render.transition_s, 'cfg-transition', 0.1)}
+          </Field>
+          <label className="flex items-center gap-2 self-end pb-3 text-sm">
+            <input type="checkbox" className="h-5 w-5" checked={draft.render.burn_subtitles} onChange={(e) => change(['render', 'burn_subtitles'], e.target.checked)} />
+            Bakar subtitle ke video
+          </label>
+        </div>
+      </Section>
+      <Section title="Server" id="set-server">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Port" htmlFor="cfg-port" help="Nomor port server, bawaan 8080.">
+            {number(['server', 'port'], draft.server.port, 'cfg-port')}
+          </Field>
+          <label className="flex items-center gap-2 self-end pb-3 text-sm">
+            <input type="checkbox" className="h-5 w-5" checked={draft.server.lan} onChange={(e) => change(['server', 'lan'], e.target.checked)} />
+            Mode LAN (buka dari HP; HTTPS + token)
+          </label>
+        </div>
+        <p className="text-xs text-muted">Perubahan bagian Server berlaku setelah travelcut-server dijalankan ulang.</p>
+      </Section>
+      <div className="sticky bottom-0 z-10 -mx-3 flex flex-wrap items-center gap-3 border-t border-line bg-bg/95 px-3 py-3 backdrop-blur">
+        <button type="button" className="btn btn-primary" disabled={!dirty || save.isPending} onClick={submit}>
+          Simpan pengaturan
+        </button>
+        <button type="button" className="btn" disabled={!dirty} onClick={() => setDraft(config)}>
+          Batalkan perubahan
+        </button>
+        {savedNote && (
+          <span role="status" className="text-sm text-good">
+            {savedNote}
+          </span>
+        )}
+        {dirty && !savedNote && <span className="text-sm text-muted">Ada perubahan yang belum disimpan.</span>}
+        {save.error && (
+          <div className="w-full">
+            <ErrorMessage error={save.error} title="Pengaturan tidak disimpan" />
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+function StyleEditor({ style }: { style: Record<string, unknown> }) {
+  const [text, setText] = useState(() => JSON.stringify(style, null, 2));
+  const [parseError, setParseError] = useState('');
+  const save = useSaveSettings();
+  const submit = () => {
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(text) as Record<string, unknown>;
+    } catch (e) {
+      setParseError(`Bukan JSON yang valid: ${(e as Error).message}`);
+      return;
+    }
+    setParseError('');
+    save.mutate({ style: parsed });
+  };
+  return (
+    <Section title="Lanjutan: gaya video (style.yaml)" id="set-style">
+      <p className="text-sm text-muted">
+        Warna, font, subtitle, thumbnail, dan <Term name="ducking" />. Ditulis sebagai JSON; disimpan ke <code>style.yaml</code> dan
+        divalidasi dulu. Versi lama disimpan sebagai <code>style.yaml.bak</code>.
+      </p>
+      <label className="sr-only" htmlFor="style-json">
+        Isi style.yaml dalam JSON
+      </label>
+      <textarea id="style-json" className="input min-h-64 py-2 font-mono text-xs" value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} />
+      {parseError && <p role="alert" className="text-sm text-bad">{parseError}</p>}
+      {save.error && <ErrorMessage error={save.error} title="Gaya tidak disimpan" />}
+      {save.isSuccess && <p role="status" className="text-sm text-good">Tersimpan.</p>}
+      <button type="button" className="btn" onClick={submit} disabled={save.isPending}>
+        Simpan gaya
+      </button>
+    </Section>
+  );
+}
+
+export function Settings() {
+  const settings = useSettings();
+  return (
+    <>
+      <PageHeader title="Pengaturan" page="pengaturan">
+        <Badge tone="neutral">config.yaml &amp; style.yaml</Badge>
+      </PageHeader>
+      <div className="space-y-5">
+        <Appearance />
+        <Phone />
+        <SystemCheck />
+        {settings.isLoading && <Loading what="pengaturan" />}
+        {settings.error && <ErrorMessage error={settings.error} />}
+        {settings.data && <ConfigForm key={JSON.stringify(settings.data.config)} config={settings.data.config} />}
+        {settings.data && <StyleEditor style={settings.data.style as Record<string, unknown>} />}
+      </div>
+    </>
+  );
+}

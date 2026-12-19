@@ -8,6 +8,7 @@
 
 #include "app/Api.hpp"
 #include "app/JobExecutor.hpp"
+#include "app/SampleProject.hpp"
 #include "core/Document.hpp"
 #include "core/QualityChecker.hpp"
 #include "core/TimeUtil.hpp"
@@ -51,6 +52,8 @@ struct ApiFixture : test::StageFixture {
                         return {};
                     }};
     bool config_ok{true};
+    std::vector<bool> sample_calls;
+    std::optional<fs::path> samples{};
     Api api{ApiDeps{paths, jobs,
                     [this]() -> Result<Config> {
                         if (!config_ok) {
@@ -76,7 +79,17 @@ struct ApiFixture : test::StageFixture {
                         info.ca_fingerprint = "AA:BB";
                         return info;
                     },
-                    dir.path()}};
+                    dir.path(),
+                    [this](bool use_samples) -> Result<models::Project> {
+                        sample_calls.push_back(use_samples);
+                        models::Project p;
+                        p.id = use_samples ? kSamplesProjectId : kSampleProjectId;
+                        p.name = "Contoh";
+                        p.created_at = "2026-07-12T08:00:00Z";
+                        p.input_dirs = {"/contoh"};
+                        return p;
+                    },
+                    std::nullopt}};
 
     ApiFixture() {
         jobs.start();
@@ -393,10 +406,19 @@ TEST_CASE("the job executor runs the check and pipeline stages", "[server][api]"
     {
         auto lock = lock_project(f.paths, f.project);
         REQUIRE(lock);
+        // Another program holds the project: server jobs wait (saying so) until cancelled.
+        std::stop_source stop;
+        std::vector<std::string> messages;
+        const ProgressCallback progress = [&](const StageProgress& p) {
+            messages.push_back(p.message);
+            stop.request_stop();
+        };
         job.stage = "check";
-        CHECK(executor(job, {}, {}).error().code == ErrorCode::Conflict);
+        CHECK(executor(job, progress, stop.get_token()).error().code == ErrorCode::Cancelled);
         job.stage = "ingest";
-        CHECK(executor(job, {}, {}).error().code == ErrorCode::Conflict);
+        CHECK(executor(job, progress, stop.get_token()).error().code == ErrorCode::Cancelled);
+        REQUIRE(messages.size() == 2);
+        CHECK(messages[0].find("Menunggu program TravelCut lain") != std::string::npos);
     }
 }
 
@@ -542,4 +564,41 @@ TEST_CASE("every API route is documented in docs/openapi.yaml", "[server][api][d
             CHECK(std::ranges::find(routes, std::pair{method, path}) != routes.end());
         }
     }
+}
+
+TEST_CASE("API project log returns the last lines", "[server][api]") {
+    ApiFixture f;
+    CHECK(f.call("GET", "/api/projects/trip/log").status == 200);
+    CHECK(ApiFixture::body(f.call("GET", "/api/projects/trip/log"))["lines"].empty());
+    std::string text;
+    for (int i = 1; i <= 300; ++i) {
+        text += "baris " + std::to_string(i) + "\n";
+    }
+    test::write_file(f.paths.project_logs_dir("trip") / "travelcut.log", text);
+    auto all = ApiFixture::body(f.call("GET", "/api/projects/trip/log"))["lines"];
+    REQUIRE(all.size() == 200);
+    CHECK(all.front() == "baris 101");
+    CHECK(all.back() == "baris 300");
+    auto few = ApiFixture::body(f.call("GET", "/api/projects/trip/log", "", {{"lines", "3"}}))["lines"];
+    CHECK(few == json::array({"baris 298", "baris 299", "baris 300"}));
+    CHECK(f.call("GET", "/api/projects/trip/log", "", {{"lines", "0"}}).status == 400);
+    CHECK(f.call("GET", "/api/projects/trip/log", "", {{"lines", "x"}}).status == 400);
+    CHECK(f.call("GET", "/api/projects/tidak-ada/log").status == 404);
+}
+
+TEST_CASE("API sample project for the first-run tour", "[server][api]") {
+    ApiFixture f;
+    auto info = ApiFixture::body(f.call("GET", "/api/sample-project"));
+    CHECK(info["exists"] == false);
+    CHECK(info["samples_dir"].is_null());
+    CHECK(info["project_id"] == kSampleProjectId);
+
+    auto made = f.call("POST", "/api/sample-project", "{}");
+    CHECK(made.status == 201);
+    CHECK(ApiFixture::body(made)["id"] == kSampleProjectId);
+    CHECK(f.call("POST", "/api/sample-project").status == 201);  // empty body is fine
+    auto no_samples = f.call("POST", "/api/sample-project", R"({"use_samples":true})");
+    CHECK(no_samples.status == 404);
+    CHECK(f.sample_calls == std::vector<bool>{false, false});
+    CHECK(f.call("POST", "/api/sample-project", "[").status == 400);
 }

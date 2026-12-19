@@ -2,6 +2,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "core/Config.hpp"
+#include "services/HttpClient.hpp"
 #include "services/llm/LlmCall.hpp"
 #include "services/llm/OllamaClient.hpp"
 #include "services/llm/OllamaProvider.hpp"
@@ -198,4 +199,24 @@ TEST_CASE("LlmProviders routes tasks from config", "[ollama][llm]") {
     auto missing = providers.for_task("music_tagging");
     REQUIRE_FALSE(missing.has_value());
     CHECK_THAT(missing.error().message, ContainsSubstring("llm.routing.music_tagging"));
+}
+
+// Regression (Fase 7B): a wrong Ollama address whose connection hangs (dead LAN IP, firewall,
+// WSL2 mirrored networking) waited for the whole request timeout and was reported as
+// "tidak menjawab". A timeout while connecting means the server cannot be reached.
+TEST_CASE("HTTP transport errors: connecting vs. waiting for an answer", "[ollama]") {
+    const std::string url = "http://127.0.0.1:9/api/chat";
+    auto connect =
+        transport_error(true, url, "Failed to connect to 127.0.0.1 port 9 after 10002 ms: Timeout was reached");
+    CHECK(connect.code == ErrorCode::Network);
+    CHECK(connect.message == "Tidak bisa terhubung ke " + url + ".");
+    CHECK(transport_error(true, url, "Connection timed out after 10001 milliseconds").code == ErrorCode::Network);
+    CHECK(transport_error(false, url, "Couldn't connect to server").code == ErrorCode::Network);
+
+    auto slow = transport_error(true, url, "Operation timed out after 300000 milliseconds with 0 bytes received");
+    CHECK(slow.code == ErrorCode::Timeout);
+    CHECK(slow.message == "Tidak ada jawaban dari " + url + ".");
+    CHECK(slow.detail.find("300000") != std::string::npos);
+    CHECK(connect_timeout(std::chrono::minutes(5)) == std::chrono::seconds(10));
+    CHECK(connect_timeout(std::chrono::seconds(3)) == std::chrono::seconds(3));
 }

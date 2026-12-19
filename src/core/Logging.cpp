@@ -46,6 +46,9 @@ void init_logging(bool verbose, const std::filesystem::path& global_log_file) {
     sinks.front()->set_level(verbose ? spdlog::level::debug : spdlog::level::warn);
     auto logger = std::make_shared<spdlog::logger>("travelcut", sinks.begin(), sinks.end());
     logger->set_level(spdlog::level::debug);
+    // Write every line at once: travelcut-server runs for hours and the GUI reads the log files
+    // while a job runs (volume is low, a few lines per second at most).
+    logger->flush_on(spdlog::level::debug);
     spdlog::set_default_logger(logger);
 }
 
@@ -57,6 +60,7 @@ std::shared_ptr<spdlog::logger> project_logger(const Paths& paths, std::string_v
     auto sinks = make_sinks(paths.project_logs_dir(project) / "travelcut.log");
     auto logger = std::make_shared<spdlog::logger>(name, sinks.begin(), sinks.end());
     logger->set_level(spdlog::level::debug);
+    logger->flush_on(spdlog::level::debug);
     spdlog::register_logger(logger);
     return logger;
 }

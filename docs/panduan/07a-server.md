@@ -47,9 +47,15 @@ satu per satu supaya GPU dan disk tidak berebut. Yang perlu diketahui:
   titik aman, dan hasil yang sudah selesai tetap tersimpan.
 - Server berhenti (Ctrl+C, komputer mati, listrik padam)? Saat server dijalankan lagi, pekerjaan
   yang antri dan yang terputus dilanjutkan otomatis dari tahap terakhir yang belum selesai.
-- Server dan perintah `travelcut` tidak bisa memproses proyek yang sama bersamaan. Jika dicoba,
-  muncul pesan "Proyek … sedang diproses oleh program TravelCut lain". Pekerjaan GPU
-  (transkripsi, render) juga bergiliran antara keduanya.
+- Server dan perintah `travelcut` tidak memproses proyek yang sama bersamaan. Perintah
+  `travelcut` di terminal langsung berhenti dengan pesan "Proyek … sedang diproses oleh program
+  TravelCut lain". Pekerjaan di server justru menunggu (pesan "Menunggu program TravelCut lain
+  selesai…") lalu mulai sendiri. Pekerjaan GPU (transkripsi, render) juga bergiliran antara
+  keduanya.
+- Hanya satu `travelcut-server` per folder data. Jika server dijalankan lagi sementara yang lama
+  masih berhenti (menghentikan transkripsi di CPU bisa butuh 1–2 menit), server baru menunggu
+  sampai 3 menit. Jika yang lama masih berjalan, muncul pesan "travelcut-server lain sudah
+  berjalan".
 
 Riwayat pekerjaan disimpan di `work/<proyek>/jobs.json` (50 pekerjaan terakhir per proyek).
 
@@ -269,6 +275,7 @@ spesifikasi API, bukan data Anda.
 
 | Masalah | Penyebab dan solusi |
 | --- | --- |
+| "travelcut-server lain sudah berjalan dengan folder data …" | Server lain masih memakai folder data yang sama. Buka server itu di browser, atau hentikan dulu dengan Ctrl+C |
 | "port 8080 sudah dipakai program lain" | Server lain masih jalan, atau program lain memakai port itu. Tutup program itu, atau `travelcut-server --port 8090` |
 | HP tidak bisa membuka alamatnya | Pastikan HP di Wi-Fi yang sama dan mode LAN aktif. Di WSL2, aktifkan jaringan *mirrored* dan izinkan port di firewall (lihat di atas) |
 | HP: "koneksi tidak pribadi" | Sertifikat CA belum dipasang atau belum dipercaya (iPhone: aktifkan di Pengaturan Kepercayaan Sertifikat) |

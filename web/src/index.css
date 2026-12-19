@@ -1,0 +1,166 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Colours as variables so light and dark themes share one set of utility names.
+   Pairs are chosen for WCAG AA contrast (4.5:1 for text). */
+:root {
+  --c-bg: #f6f4ef;
+  --c-surface: #ffffff;
+  --c-surface-2: #f0ede6;
+  --c-line: #d9d4c8;
+  --c-text: #1c2321;
+  --c-muted: #55605c;
+  --c-accent: #0e6b7c;
+  --c-accent-text: #ffffff;
+  --c-accent-soft: #d8eef1;
+  --c-good: #1f7a3d;
+  --c-warn: #8a5a00;
+  --c-bad: #b3261e;
+  --c-good-soft: #dcf2e3;
+  --c-warn-soft: #fbefd5;
+  --c-bad-soft: #fbe1de;
+}
+.dark {
+  --c-bg: #121614;
+  --c-surface: #1b201e;
+  --c-surface-2: #242a27;
+  --c-line: #39413d;
+  --c-text: #eef1ee;
+  --c-muted: #a9b3ae;
+  --c-accent: #5cc3d3;
+  --c-accent-text: #0b1d21;
+  --c-accent-soft: #163a40;
+  --c-good: #7fd39a;
+  --c-warn: #f2c063;
+  --c-bad: #ff9a8f;
+  --c-good-soft: #17301f;
+  --c-warn-soft: #3a2d10;
+  --c-bad-soft: #3d1c19;
+}
+
+@theme inline {
+  --color-bg: var(--c-bg);
+  --color-surface: var(--c-surface);
+  --color-surface-2: var(--c-surface-2);
+  --color-line: var(--c-line);
+  --color-ink: var(--c-text);
+  --color-muted: var(--c-muted);
+  --color-accent: var(--c-accent);
+  --color-accent-ink: var(--c-accent-text);
+  --color-accent-soft: var(--c-accent-soft);
+  --color-good: var(--c-good);
+  --color-warn: var(--c-warn);
+  --color-bad: var(--c-bad);
+  --color-good-soft: var(--c-good-soft);
+  --color-warn-soft: var(--c-warn-soft);
+  --color-bad-soft: var(--c-bad-soft);
+  --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, 'Noto Sans', sans-serif;
+}
+
+html {
+  background: var(--c-bg);
+  color: var(--c-text);
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  font-family: var(--font-sans);
+  line-height: 1.5;
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium text-ink transition-colors hover:bg-surface-2 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply border-accent bg-accent text-accent-ink hover:bg-accent hover:brightness-110;
+  }
+  .btn-danger {
+    @apply border-bad text-bad hover:bg-bad-soft;
+  }
+  .input {
+    @apply min-h-11 w-full rounded-lg border border-line bg-surface px-3 text-ink placeholder:text-muted focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-accent;
+  }
+  .card {
+    @apply rounded-xl border border-line bg-surface p-4 shadow-sm;
+  }
+  .label {
+    @apply mb-1 block text-sm font-medium;
+  }
+  .badge {
+    @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold;
+  }
+}
+
+/* Rendered guide (help panel, glossary page). */
+.guide {
+  @apply text-[0.95rem] leading-relaxed;
+}
+.guide h1 {
+  @apply mb-3 text-2xl font-bold;
+}
+.guide h2 {
+  @apply mt-7 mb-2 scroll-mt-4 text-xl font-semibold;
+}
+.guide h3 {
+  @apply mt-5 mb-2 scroll-mt-4 text-lg font-semibold;
+}
+.guide p,
+.guide ul,
+.guide ol,
+.guide pre,
+.guide table {
+  @apply mb-3;
+}
+.guide ul {
+  @apply list-disc pl-6;
+}
+.guide ol {
+  @apply list-decimal pl-6;
+}
+.guide a {
+  @apply text-accent underline;
+}
+.guide code {
+  @apply rounded bg-surface-2 px-1 py-0.5 text-[0.85em];
+}
+.guide pre {
+  @apply overflow-x-auto rounded-lg bg-surface-2 p-3 text-sm;
+}
+.guide pre code {
+  @apply bg-transparent p-0;
+}
+.guide table {
+  @apply w-full border-collapse text-sm;
+}
+.guide th,
+.guide td {
+  @apply border border-line px-2 py-1 text-left align-top;
+}
+.guide th {
+  @apply bg-surface-2;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  aside[aria-label='Bantuan'],
+  aside[aria-label='Bantuan'] * {
+    visibility: visible;
+  }
+  aside[aria-label='Bantuan'] {
+    position: absolute;
+    inset: 0;
+    max-width: none;
+    border: 0;
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

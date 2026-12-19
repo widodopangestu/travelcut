@@ -161,10 +161,14 @@ travelcut-server            # http://localhost:8080 (hanya komputer ini)
 travelcut-server --lan      # HTTPS + token, dibuka dari HP di Wi-Fi yang sama (pindai QR-nya)
 ```
 
-Semua tahap bisa dijalankan lewat API server (tampilan web menyusul di Fase 7B). Pekerjaan
-berjalan satu per satu dan dilanjutkan otomatis jika server dimulai ulang. Contoh `curl` dan cara
-memasang sertifikat di HP ada di [07a-server.md](docs/panduan/07a-server.md); daftar endpoint di
-[docs/openapi.yaml](docs/openapi.yaml).
+Buka alamatnya di browser. Saat pertama kali, tur singkat memeriksa sistem, menunjukkan folder
+musik, dan membuat proyek contoh dari klip fiktif agar Anda bisa mencoba pipeline tanpa footage
+sendiri. Dari browser Anda bisa membuat proyek, menjalankan dan memantau tiap tahap (dengan
+perkiraan sisa waktu dan tombol batal), melihat klip, scene, dan transkrip, serta mengubah
+pengaturan. Tombol **?** di tiap halaman membuka panduannya. Pekerjaan berjalan satu per satu dan
+dilanjutkan otomatis jika server dimulai ulang. Lihat [07b-gui.md](docs/panduan/07b-gui.md);
+contoh `curl` dan cara memasang sertifikat di HP ada di [07a-server.md](docs/panduan/07a-server.md);
+daftar endpoint di [docs/openapi.yaml](docs/openapi.yaml).
 
 `travelcut <perintah> --help` menampilkan bantuan berbahasa Indonesia untuk setiap perintah.
 Panduan per tahap:
@@ -179,6 +183,8 @@ Panduan per tahap:
 | [06-thumbnail-metadata.md](docs/panduan/06-thumbnail-metadata.md) | Thumbnail, judul, chapter, backup, jam kerja, bersih-bersih |
 | [06b-pemeriksa-kualitas.md](docs/panduan/06b-pemeriksa-kualitas.md) | Laporan kualitas, standar video, end screen, status siap upload |
 | [07a-server.md](docs/panduan/07a-server.md) | Server web, membuka dari HP, mode LAN, token, contoh `curl` |
+| [07b-gui.md](docs/panduan/07b-gui.md) | Tur pertama, Dashboard, Pipeline, Klip & Scene, Pengaturan |
+| [07b-glosarium.md](docs/panduan/07b-glosarium.md) | Arti istilah (proxy, LUFS, B-roll, …) |
 
 ## Untuk pengembang
 
@@ -187,6 +193,22 @@ Pasang hook pre-commit yang menolak footage, audio, model, dan file pribadi:
 ```bash
 tools/install_git_hooks.sh
 ```
+
+Frontend (`web/`, React + Vite + TypeScript + Tailwind + TanStack Query):
+
+```bash
+cmake --build --preset linux-release --target web   # npm ci + npm run build -> web/dist
+travelcut-server --web-dir web/dist                  # atau -DEMBED_WEB=ON untuk menanamnya
+
+cd web
+npm run dev        # http://localhost:5173, proxy /api dan /ws ke travelcut-server :8080
+npm run gen:api    # perbarui src/api/schema.d.ts setelah mengubah docs/openapi.yaml
+npm run lint && npm run typecheck && npm run coverage   # Vitest, cakupan minimal 70%
+npx playwright install chromium && npx playwright test # E2E desktop dan HP 375 px
+```
+
+E2E menjalankan `build/linux-release/src/travelcut-server` sendiri dengan folder data sementara
+(ubah dengan `TRAVELCUT_SERVER_BIN`); butuh ffmpeg, tetapi tidak butuh GPU, internet, atau Ollama.
 
 Repo hanya berisi kode, `defaults/`, `prompts/`, `docs/`, dan data contoh fiktif. Data pengguna
 ada di folder data (`~/.local/share/travelcut` atau `%APPDATA%\TravelCut`). Aturan kode, test, dan

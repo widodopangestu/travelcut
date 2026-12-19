@@ -81,6 +81,15 @@ Result<FileLock> lock_project(const Paths& paths, const std::string& project) {
     return lock;
 }
 
+Result<FileLock> wait_project_lock(const Paths& paths, const std::string& project, const ProgressCallback& progress,
+                                   const std::stop_token& stop) {
+    return FileLock::lock(paths.project_dir(project) / ".lock", stop, [&] {
+        if (progress) {
+            progress({"", 0.0, "Menunggu program TravelCut lain selesai memproses proyek ini…"});
+        }
+    });
+}
+
 Result<RunSummary> run_pipeline(const Paths& paths, const Config& config, const PipelineRequest& request,
                                 spdlog::logger& log, const ProgressCallback& progress, const std::stop_token& stop) {
     auto project = load_project(paths, request.project);
@@ -91,7 +100,8 @@ Result<RunSummary> run_pipeline(const Paths& paths, const Config& config, const 
     if (!footage) {
         return tl::unexpected(footage.error());
     }
-    auto lock = lock_project(paths, request.project);
+    auto lock = request.wait_for_lock ? wait_project_lock(paths, request.project, progress, stop)
+                                      : lock_project(paths, request.project);
     if (!lock) {
         return tl::unexpected(lock.error());
     }
