@@ -31,7 +31,8 @@ function server(list = shotList()) {
 describe('Di Lokasi', () => {
   it('shows today and sends a tick straight away when online', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(2026, 6, 11, 9, 0)); // day 2 of the trip
+    const now = new Date(2026, 6, 11, 9, 0); // day 2 of the trip, in the machine's own time zone
+    vi.setSystemTime(now);
     const api = server();
     renderApp('/lokasi/pantai-juli');
     expect(await screen.findByRole('heading', { name: /Di Lokasi · Pantai Contoh Fiktif/ })).toBeInTheDocument();
@@ -44,7 +45,7 @@ describe('Di Lokasi', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: /Kerang di pasir/ }));
     await waitFor(() => expect(api.find('POST', '/api/projects/pantai-juli/shotlist/sync')).toHaveLength(1));
     expect(api.find('POST', '/api/projects/pantai-juli/shotlist/sync')[0]?.body).toMatchObject({
-      changes: [{ item_id: 'h1-detail', checked: true, changed_at: '2026-07-11T02:00:00.000Z' }],
+      changes: [{ item_id: 'h1-detail', checked: true, changed_at: now.toISOString() }],
     });
     await waitFor(() => expect(screen.getByRole('checkbox', { name: /Kerang di pasir/ })).toBeChecked());
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Tersimpan di server'));
