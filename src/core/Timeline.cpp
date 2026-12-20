@@ -51,6 +51,9 @@ std::vector<SubtitleCue> timeline_cues(const models::EditPlan& plan, const Timel
     for (const auto& section : plan.sections) {
         for (const auto& seg : section.segments) {
             const double shift = timeline.segments.at(index++).start_s - seg.start_s;
+            if (seg.kind != models::SegmentKind::Clip) {
+                continue;  // a voiceover: the clip's own speech is turned down, not subtitled
+            }
             const auto clip =
                 std::ranges::find_if(transcript.clips, [&](const auto& c) { return c.clip_id == seg.clip_id; });
             if (clip == transcript.clips.end()) {

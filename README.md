@@ -161,6 +161,10 @@ travelcut clock pantai-juli            # bila jam kamera berbeda (lihat 02-inges
 
 # 4. Periksa dan perbaiki rencana edit, lalu tonton preview cepat
 travelcut plan-edit pantai-juli
+#    Opsional: narasi sendiri, warna antar kamera, dan font/logo channel (lihat 13-audio-warna-brand.md)
+travelcut narration import pantai-juli sambutan.m4a --tempat intro && travelcut narration place pantai-juli intro-1
+travelcut color pantai-juli
+travelcut brand font Nunito-Black.ttf --lisensi OFL.txt
 travelcut render pantai-juli --preview
 
 # 5. Render akhir 1080p, lalu thumbnail, judul, deskripsi, chapter, dan pemeriksa kualitas
@@ -220,6 +224,7 @@ Panduan per tahap:
 | [10-kalender.md](docs/panduan/10-kalender.md) | Kalender konten, papan status, jam kerja, evaluasi 3 bulanan |
 | [11-bank-musik.md](docs/panduan/11-bank-musik.md) | Mengimpor lagu, mengisi lisensi, stok per mood, saran lagu yang perlu dicari |
 | [12-pembagian-llm.md](docs/panduan/12-pembagian-llm.md) | Model lokal vs Claude, langkah demi langkah mode tempel manual, nama keluarga disamarkan |
+| [13-audio-warna-brand.md](docs/panduan/13-audio-warna-brand.md) | Merekam narasi, peredam noise, penyamaan warna antar kamera, logo/intro/outro, memilih font OFL |
 
 ## Untuk pengembang
 

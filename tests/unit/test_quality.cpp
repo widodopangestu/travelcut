@@ -427,6 +427,33 @@ TEST_CASE("rights, privacy, end screen, hook and rhythm", "[quality]") {
     CHECK(find(check_quality(c.in), "hook.durasi", FindingLevel::Red) != nullptr);
 }
 
+TEST_CASE("brand rules: logo after the hook, thumbnails with channel font and logo", "[quality][brand]") {
+    Clean c;
+    c.in.brand_logo = true;
+    auto f = check_quality(c.in);
+    CHECK(find(f, "hook.logo", FindingLevel::Yellow) != nullptr);  // logo in brand/ but not in the video
+
+    // The logo starts with the second section (crossfade: 0.5 s before the hook ends).
+    c.render.overlays.push_back({"logo", "logo.png", 9.5, 12.0, 1610, 43, 268, 120, 1});
+    f = check_quality(c.in);
+    INFO(describe(f));
+    CHECK(find(f, "hook.logo", FindingLevel::Green) != nullptr);
+    // The logo is not text: the text rules do not count it.
+    CHECK_THAT(find(f, "teks.area_aman", FindingLevel::Green)->message, ContainsSubstring("1 teks"));
+    CHECK(find(f, "teks.durasi", FindingLevel::Yellow) == nullptr);
+
+    c.render.overlays.back() = {"logo", "intro.mov", 2.0, 6.0, 0, 0, 1920, 1080, 1};
+    f = check_quality(c.in);
+    CHECK(with_level(f, FindingLevel::Yellow).size() == 2);  // too long and inside the hook
+
+    CHECK(find(f, "thumbnail.gaya", FindingLevel::NotApplicable) != nullptr);
+    c.thumbs.brand = models::BrandUse{"", false};
+    f = check_quality(c.in);
+    CHECK(find(f, "thumbnail.gaya", FindingLevel::Yellow) != nullptr);
+    c.thumbs.brand = models::BrandUse{"Nunito/Nunito-Black.ttf", true};
+    CHECK(find(check_quality(c.in), "thumbnail.gaya", FindingLevel::Green) != nullptr);
+}
+
 TEST_CASE("the report as text", "[quality]") {
     models::QualityReport r;
     r.render_path = "output/trip.uji.mp4";

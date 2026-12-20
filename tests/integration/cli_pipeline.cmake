@@ -314,6 +314,62 @@ if(NOT rc EQUAL 1)
   message(FATAL_ERROR "tugas yang tidak ada seharusnya ditolak (${rc})")
 endif()
 
+# ---------------------------------------------------------------- Fase 13: narasi, warna, brand
+
+run_ok("${TRAVELCUT}" --data-dir "${data}" narration list uji-cli)
+expect_contains("${out}" "Belum ada rekaman narasi" "narration list kosong")
+# A 0.8 s "voice" (440 Hz) with hiss, as a phone would record it.
+run_ok(ffmpeg -hide_banner -nostdin -y -loglevel error -f lavfi -i sine=frequency=440:duration=0.8
+       -f lavfi -i anoisesrc=color=white:amplitude=0.02:duration=0.8 -filter_complex amix=inputs=2
+       -c:a aac "${WORK}/suara.m4a")
+run_ok("${TRAVELCUT}" --data-dir "${data}" narration import uji-cli "${WORK}/suara.m4a" --tempat intro
+       --label sambutan)
+expect_contains("${out}" "Narasi intro-1 tersimpan" "narration import")
+if(NOT EXISTS "${data}/work/uji-cli/narration/intro-1.wav" OR NOT EXISTS "${data}/work/uji-cli/narration/intro-1.raw.m4a")
+  message(FATAL_ERROR "rekaman asli dan hasil bersih seharusnya ada di work/uji-cli/narration/")
+endif()
+execute_process(COMMAND "${TRAVELCUT}" --data-dir "${data}" narration import uji-cli "${WORK}/suara.m4a"
+                        --filter arnndn OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
+if(NOT rc EQUAL 1)
+  message(FATAL_ERROR "arnndn tanpa model seharusnya gagal (${rc})")
+endif()
+expect_contains("${err}" ".rnnn" "narration import arnndn")
+execute_process(COMMAND "${TRAVELCUT}" --data-dir "${data}" narration place uji-cli intro-1
+                OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
+expect_contains("${out}" "Narasi intro-1 ditempatkan" "narration place")
+expect_contains("${out}" "[narasi-intro-1]" "narration place")
+run_ok("${TRAVELCUT}" --data-dir "${data}" narration list uji-cli)
+expect_contains("${out}" "hook posisi" "narration list")
+run_ok("${TRAVELCUT}" --data-dir "${data}" narration filter uji-cli intro-1 tanpa)
+expect_contains("${out}" "filter tanpa" "narration filter")
+run_ok("${TRAVELCUT}" --data-dir "${data}" narration delete uji-cli intro-1)
+file(READ "${data}/work/uji-cli/edit_plan.panduan_keluarga.json" plan_json)
+string(FIND "${plan_json}" "narasi-intro-1" found)
+if(NOT found EQUAL -1)
+  message(FATAL_ERROR "narration delete seharusnya juga menghapus segmennya dari rencana edit")
+endif()
+
+run_ok("${TRAVELCUT}" --data-dir "${data}" color uji-cli)
+expect_contains("${out}" "Penyamaan warna: nyala" "color")
+run_ok("${TRAVELCUT}" --data-dir "${data}" color uji-cli --mati --json)
+expect_contains("${out}" "\"enabled\": false" "color --mati")
+
+run_ok("${TRAVELCUT}" --data-dir "${data}" brand)
+expect_contains("${out}" "Logo         – belum ada" "brand")
+file(WRITE "${WORK}/Contoh-Bold.ttf" "bukan font sungguhan")
+file(WRITE "${WORK}/hak-cipta.txt" "Hak cipta dilindungi. Dilarang dipakai tanpa izin.")
+execute_process(COMMAND "${TRAVELCUT}" --data-dir "${data}" brand font "${WORK}/Contoh-Bold.ttf"
+                        --lisensi "${WORK}/hak-cipta.txt" ERROR_VARIABLE err RESULT_VARIABLE rc)
+if(NOT rc EQUAL 1)
+  message(FATAL_ERROR "font tanpa lisensi bebas seharusnya ditolak (${rc})")
+endif()
+expect_contains("${err}" "Font ditolak" "brand font tanpa lisensi")
+file(WRITE "${WORK}/OFL.txt" "This Font Software is licensed under the SIL Open Font License, Version 1.1.")
+run_ok("${TRAVELCUT}" --data-dir "${data}" brand font "${WORK}/Contoh-Bold.ttf" --lisensi "${WORK}/OFL.txt")
+expect_contains("${out}" "Contoh-Bold.ttf (SIL Open Font License)" "brand font")
+run_ok("${TRAVELCUT}" --data-dir "${data}" brand --json)
+expect_contains("${out}" "\"usable\": true" "brand --json")
+
 run_ok("${TRAVELCUT}" --data-dir "${data}" backup uji-cli)
 expect_contains("${out}" "Belum ada salinan cadangan" "backup status")
 expect_contains("${out}" "baru punya 0 salinan" "backup status")

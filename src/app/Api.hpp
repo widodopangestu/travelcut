@@ -14,6 +14,7 @@
 #include "core/Config.hpp"
 #include "core/Doctor.hpp"
 #include "core/Paths.hpp"
+#include "services/ProcessRunner.hpp"
 
 namespace tc {
 
@@ -61,7 +62,8 @@ struct ApiDeps {
     // First-run tour: makes the example project (synthetic clips, or `samples_dir` when asked).
     std::function<Result<models::Project>(bool use_samples)> create_sample;
     std::optional<std::filesystem::path> samples_dir;
-    MusicJobs* music{nullptr};  // Bank Musik worker (null: those endpoints answer 400)
+    MusicJobs* music{nullptr};         // Bank Musik worker (null: those endpoints answer 400)
+    IProcessRunner* process{nullptr};  // ffmpeg for narration recordings (null: those endpoints answer 400)
 };
 
 class Api {
@@ -88,6 +90,7 @@ private:
     void register_format_routes();
     void register_calendar_routes();
     void register_music_routes();
+    void register_studio_routes();  // narration, colour matching, brand (Fase 13)
 
     ApiDeps deps_;
     std::vector<Route> routes_;

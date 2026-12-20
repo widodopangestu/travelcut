@@ -205,6 +205,20 @@ std::vector<std::string> thumbnail_args(const ToolsConfig& tools, const std::fil
         args.insert(args.end(), {"-gravity", "South", "(", "-size", std::to_string(kThumbWidth) + "x18",
                                  "xc:" + style.accent_color, ")", "-composite"});
     }
+    if (style.logo) {
+        // The channel logo in a corner the text does not use.
+        std::string corner = "NorthEast";
+        if (layout == ThumbnailLayout::TopLeft) {
+            corner = "SouthEast";
+        } else if (layout == ThumbnailLayout::RightBox) {
+            corner = "NorthWest";
+        }
+        const int bottom_gap = layout == ThumbnailLayout::TopLeft ? kMargin / 2 : 0;
+        args.insert(args.end(),
+                    {"(", style.logo->string(), "-resize", std::to_string(kThumbLogoWidth) + "x", ")", "-gravity",
+                     corner, "-geometry",
+                     "+" + std::to_string(kMargin / 2) + "+" + std::to_string(kMargin / 2 + bottom_gap), "-composite"});
+    }
     args.insert(args.end(), {"-strip", "-quality", "90", "JPEG:" + output.string()});
     return args;
 }

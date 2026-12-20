@@ -9,7 +9,9 @@ colors:
   accent: "#FFC107"
   text: "#FFFFFF"
 
-# Hanya font berlisensi bebas (misalnya OFL). Kosong = font bawaan sistem.
+# Font channel: nama file di <DATA>/brand/fonts/ (misalnya "Nunito-Black.ttf"). Hanya font
+# berlisensi bebas (misalnya OFL) dengan file lisensinya di folder yang sama; font lain ditolak
+# dan diganti font bawaan. Kosong = font bawaan. Panduan: docs/panduan/13-audio-warna-brand.md
 fonts:
   title: ""
   body: ""

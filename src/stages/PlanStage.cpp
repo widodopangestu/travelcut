@@ -118,8 +118,14 @@ std::size_t error_count(const std::vector<PlanIssue>& issues) {
 }  // namespace
 
 PlanContext PlanInputs::context(double target) const {
-    return make_plan_context(format, target, clips, transcript ? &*transcript : nullptr, scenes ? &*scenes : nullptr,
-                             places);
+    auto ctx = make_plan_context(format, target, clips, transcript ? &*transcript : nullptr,
+                                 scenes ? &*scenes : nullptr, places);
+    if (narration) {
+        for (const auto& take : narration->takes) {
+            ctx.narrations[take.id] = take.duration_s;
+        }
+    }
+    return ctx;
 }
 
 double PlanInputs::target_s() const {
@@ -164,6 +170,9 @@ Result<PlanInputs> load_plan_inputs(const Paths& paths, const std::string& proje
     }
     if (auto s = load_document<models::SceneList>(file_of<models::SceneList>(paths, project))) {
         in.scenes = std::move(*s);
+    }
+    if (auto n = load_document<models::NarrationList>(file_of<models::NarrationList>(paths, project))) {
+        in.narration = std::move(*n);
     }
     auto glossary = load_glossary(paths.glossary_file());
     if (!glossary) {

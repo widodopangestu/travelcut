@@ -470,7 +470,7 @@ TEST_CASE("shot history is recorded from the final edit", "[shots][stage]") {
     s.title = "Spot";
     s.chapter_title = "Spot";
     s.music_mood = "pantai_ceria";
-    s.segments = {{"g1", models::SegmentKind::Clip, "a", 0.0, 16.0, "", std::nullopt}};
+    s.segments = {{"g1", models::SegmentKind::Clip, "a", 0.0, 16.0, "", std::nullopt, std::nullopt}};
     plan.sections = {s};
     REQUIRE(save_document(f.project_dir() / models::edit_plan_file("panduan_keluarga"), plan).has_value());
     REQUIRE(record_shot_history(f.paths, f.project).has_value());

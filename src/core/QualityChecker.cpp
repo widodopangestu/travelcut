@@ -103,6 +103,41 @@ void check_spans(Report& r, const std::string& rule, const std::vector<TimeSpan>
 
 // ------------------------------------------------------------------ hook & rhythm
 
+void check_logo(Report& r, const QualityInputs& in) {
+    const auto& render = *in.render;
+    const auto logo = std::ranges::find_if(render.overlays, [](const auto& o) { return o.kind == "logo"; });
+    if (logo == render.overlays.end()) {
+        if (in.brand_logo) {
+            r.add("hook.logo", FindingLevel::Yellow, "Logo channel ada di folder brand, tetapi tidak ada di video ini.",
+                  "Render ulang video agar logonya ikut.");
+        } else {
+            r.not_yet("hook.logo", "Belum ada logo channel. Simpan logo.png (atau intro animasi) di halaman Brand.");
+        }
+        return;
+    }
+    const double length = logo->to_s - logo->from_s;
+    const double hook_end = render.sections.empty() ? 0.0 : render.sections.front().end_s;
+    // A crossfade lets the next section start a little before the hook ends.
+    const double slack = render.sections.size() > 1 ? render.sections.front().end_s - render.sections[1].start_s : 0.0;
+    bool ok = true;
+    if (length > in.standard.hook.logo_max_s + kEps) {
+        ok = false;
+        r.add("hook.logo", FindingLevel::Yellow,
+              std::format("Logo channel tampil {} detik, lebih lama dari {:.0f} detik.", seconds(length),
+                          in.standard.hook.logo_max_s),
+              "Pendekkan intro animasi di folder brand, lalu render ulang.", logo->from_s);
+    }
+    if (logo->from_s + slack + kEps < hook_end) {
+        ok = false;
+        r.add("hook.logo", FindingLevel::Yellow,
+              std::format("Logo channel muncul di {}, sebelum hook selesai.", at_time(logo->from_s)),
+              "Render ulang video; logo dipasang otomatis sesudah hook.", logo->from_s);
+    }
+    if (ok) {
+        r.green("hook.logo", std::format("Logo channel tampil {} detik sesudah hook.", seconds(length)));
+    }
+}
+
 void check_hook_and_rhythm(Report& r, const QualityInputs& in) {
     const auto& render = *in.render;
     const auto& st = in.standard;
@@ -117,7 +152,7 @@ void check_hook_and_rhythm(Report& r, const QualityInputs& in) {
     } else {
         r.green("hook.durasi", std::format("Bagian pembuka selesai dalam {:.0f} detik.", st.hook.max_s));
     }
-    r.not_yet("hook.logo", "Logo channel ditambahkan mulai Fase 13 (folder brand).");
+    check_logo(r, in);
 
     if (in.plan == nullptr) {
         r.not_yet("ritme.broll", "Rencana edit tidak ditemukan.");
@@ -149,7 +184,7 @@ void check_hook_and_rhythm(Report& r, const QualityInputs& in) {
         const auto it = by_id.find(rs.id);
         const double length = rs.end_s - rs.start_s;
         if (it == by_id.end() || length <= st.rhythm.broll_max_s + kEps ||
-            speech_in(*it->second) >= kSpeechShare * length) {
+            it->second->kind == models::SegmentKind::Narration || speech_in(*it->second) >= kSpeechShare * length) {
             continue;
         }
         if (rs.start_s >= render.duration_s - in.format->end_screen_s - kEps && in.format->end_screen_s > 0.0) {
@@ -261,7 +296,9 @@ void check_image(Report& r, const QualityInputs& in) {
 
 void check_text(Report& r, const QualityInputs& in) {
     const auto& render = *in.render;
-    if (render.overlays.empty()) {
+    std::vector<models::TextPlacement> texts;
+    std::ranges::copy_if(render.overlays, std::back_inserter(texts), [](const auto& o) { return o.kind != "logo"; });
+    if (texts.empty()) {
         r.green("teks.area_aman", "Tidak ada teks di layar.");
         return;
     }
@@ -270,7 +307,7 @@ void check_text(Report& r, const QualityInputs& in) {
     std::size_t bad_lines = 0;
     std::size_t bad_time = 0;
     std::size_t in_end = 0;
-    for (const auto& o : render.overlays) {
+    for (const auto& o : texts) {
         const double w = std::max(1, render.width);
         const double h = std::max(1, render.height);
         if (in.safe_zone) {
@@ -309,7 +346,7 @@ void check_text(Report& r, const QualityInputs& in) {
         r.not_yet("teks.area_aman",
                   "Tidak ada peta area aman untuk rasio " + in.format->aspect + " di data/safe_zones.yaml.");
     } else if (bad_zone == 0) {
-        r.green("teks.area_aman", std::format("{} teks di dalam area aman.", render.overlays.size()));
+        r.green("teks.area_aman", std::format("{} teks di dalam area aman.", texts.size()));
     }
     if (bad_lines == 0) {
         r.green("teks.baris", std::format("Semua teks paling banyak {} baris.", in.standard.text.max_lines));
@@ -545,6 +582,8 @@ void check_youtube_text(Report& r, const QualityInputs& in) {
 
 // ------------------------------------------------------------------ thumbnails
 
+void check_thumbnail_style(Report& r, const QualityInputs& in);
+
 void check_thumbnails(Report& r, const QualityInputs& in) {
     const std::string regenerate = "Hapus thumbnails.json lalu jalankan travelcut run <proyek>.";
     if (in.thumbnails == nullptr) {
@@ -614,7 +653,31 @@ void check_thumbnails(Report& r, const QualityInputs& in) {
         r.green("thumbnail.aturan", std::format("{} thumbnail {}×{}, teks pendek dan terbaca saat diperkecil.",
                                                 in.thumbnail_facts.size(), st.width, st.height));
     }
-    r.not_yet("thumbnail.gaya", "Gaya konsisten antar video diperiksa mulai Fase 13 (folder brand).");
+    check_thumbnail_style(r, in);
+}
+
+void check_thumbnail_style(Report& r, const QualityInputs& in) {
+    if (in.thumbnails == nullptr || !in.thumbnails->brand) {
+        r.not_yet("thumbnail.gaya", "Thumbnail dibuat sebelum ada folder brand; buat ulang untuk memeriksanya.");
+        return;
+    }
+    const auto& brand = *in.thumbnails->brand;
+    bool ok = true;
+    if (brand.font.empty()) {
+        ok = false;
+        r.add("thumbnail.gaya", FindingLevel::Yellow,
+              "Thumbnail memakai font bawaan, bukan font channel; gaya antar video jadi kurang dikenali.",
+              "Unggah font OFL beserta lisensinya di halaman Brand, pilih sebagai font judul, lalu buat ulang "
+              "thumbnail.");
+    }
+    if (!brand.logo) {
+        ok = false;
+        r.add("thumbnail.gaya", FindingLevel::Yellow, "Thumbnail tanpa logo channel.",
+              "Simpan logo.png di halaman Brand, lalu buat ulang thumbnail.");
+    }
+    if (ok) {
+        r.green("thumbnail.gaya", "Thumbnail memakai font " + brand.font + " dan logo channel dari folder brand.");
+    }
 }
 
 // ------------------------------------------------------------------ rights, privacy, end screen

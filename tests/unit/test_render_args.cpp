@@ -4,6 +4,7 @@
 
 #include "core/Cards.hpp"
 #include "services/Magick.hpp"
+#include "services/NarrationAudio.hpp"
 #include "services/RenderArgs.hpp"
 #include "support/TestSupport.hpp"
 
@@ -49,9 +50,10 @@ TEST_CASE("render settings follow the aspect, preview and theme", "[render][args
 
 TEST_CASE("render argument lists match the golden files", "[render][args][golden]") {
     ToolsConfig tools;
-    const SegmentSource landscape{"/footage/IMG_0001.MOV", 12.25, 4.5, 3840, 2160, true};
-    const SegmentSource vertical{"/footage/VID_0002.mp4", 0.0, 3.0, 1080, 1920, true};
-    const SegmentSource silent{"/footage/GOPR0003.MP4", 5.0, 2.0, 1440, 1080, false};
+    const SegmentSource landscape{
+        "/footage/IMG_0001.MOV", 12.25, 4.5, 3840, 2160, true, std::nullopt, "", std::nullopt};
+    const SegmentSource vertical{"/footage/VID_0002.mp4", 0.0, 3.0, 1080, 1920, true, std::nullopt, "", std::nullopt};
+    const SegmentSource silent{"/footage/GOPR0003.MP4", 5.0, 2.0, 1440, 1080, false, std::nullopt, "", std::nullopt};
     golden("render_segment", segment_args(tools, full_hd(), landscape, std::nullopt, "/work/p/render/seg-001.mkv"));
     golden("render_segment_vertical_text",
            segment_args(tools, full_hd(), vertical, TextOverlay{"/work/p/render/text-1.png", 0.5, 2.7},
@@ -86,10 +88,64 @@ TEST_CASE("render argument lists match the golden files", "[render][args][golden
                               "/work/p/render/text-1.png"));
 }
 
+TEST_CASE("narration, camera colour and brand arguments match the golden files", "[render][args][golden][brand]") {
+    ToolsConfig tools;
+    SegmentSource narrated{"/footage/IMG_0004.MOV", 3.0, 6.5, 1920, 1080, true, std::nullopt, "", std::nullopt};
+    narrated.voice = "/work/p/narration/intro-1.wav";
+    narrated.color_fix =
+        "lutrgb=r='clip(val*1.1000-8.000,0,255)':g='clip(val*1.0000+0.000,0,255)':b='clip(val*0.9000+12.000,0,255)'";
+    golden("render_segment_narration",
+           segment_args(tools, full_hd(), narrated, std::nullopt, "/work/p/render/seg-004.mkv"));
+    SegmentSource quiet = narrated;
+    quiet.has_audio = false;
+    quiet.color_fix.clear();
+    const auto quiet_filter = segment_filter(full_hd(), quiet, TextOverlay{"/work/p/render/text-1.png", 0.5, 4.0});
+    CHECK_THAT(quiet_filter, ContainsSubstring("[ca];[2:a]"));  // the voice comes after the text picture
+    CHECK(quiet_filter.find("lutrgb") == std::string::npos);
+
+    FinalInputs in;
+    in.sections = {"/work/p/render/section-01.mkv", "/work/p/render/section-02.mkv"};
+    in.section_lengths = {10.0, 40.0};
+    in.transition_s = 0.5;
+    in.end_screen_s = 20.0;
+    in.end_screen_video = "/data/brand/outro.mp4";
+    in.end_screen_image = "/data/brand/end_screen.png";  // the outro video wins
+    in.logo = BrandLogo{"/data/brand/logo.png", false, 9.5, kLogoSeconds};
+    golden("render_final_brand_logo", final_args(tools, in, full_hd(), "/work/p/render/timeline.mkv"));
+
+    FinalInputs animated = in;
+    animated.end_screen_video.reset();
+    animated.end_screen_image.reset();
+    animated.logo = BrandLogo{"/data/brand/intro.mov", true, 9.5, 3.0};
+    golden("render_final_brand_intro", final_args(tools, animated, full_hd(), "/work/p/render/timeline.mkv"));
+    CHECK(logo_width(full_hd()) == 268);
+    CHECK(logo_margin(full_hd()) == 43);
+
+    const std::string clean = narration_clean_filter(models::NoiseFilter::Afftdn, "", -37.7);
+    CHECK_THAT(clean, ContainsSubstring("highpass=f=80,afftdn=nr=15:nf=-36"));
+    CHECK_THAT(narration_clean_filter(models::NoiseFilter::Afftdn, "", -95.0), ContainsSubstring("nf=-80"));
+    CHECK_THAT(narration_clean_filter(models::NoiseFilter::Afftdn, "", -3.0), ContainsSubstring("nf=-20"));
+    golden("narration_noise_floor", noise_floor_args(tools, "/work/p/narration/intro-1.raw.webm"));
+    CHECK(parse_noise_floor("[Parsed_astats_3 @ 0x1] RMS level dB: -30.117\n[Parsed_astats_3 @ 0x1] RMS trough dB: "
+                            "-37.704353\n") == -37.704353);
+    // No pause in the recording: the quietest moment is speech, not noise.
+    CHECK_FALSE(parse_noise_floor("RMS level dB: -21.0\nRMS trough dB: -21.3\n").has_value());
+    CHECK_FALSE(parse_noise_floor("RMS level dB: -30.0\nRMS trough dB: -inf\n").has_value());
+    CHECK_FALSE(parse_noise_floor("RMS trough dB: -40.0\n").has_value());
+    CHECK_FALSE(parse_noise_floor("tidak ada").has_value());
+    CHECK_THAT(narration_clean_filter(models::NoiseFilter::Arnndn, "std.rnnn"), ContainsSubstring("arnndn=m=std.rnnn"));
+    CHECK(narration_clean_filter(models::NoiseFilter::None, "").ends_with("highpass=f=80"));
+    golden("narration_measure", narration_measure_args(tools, "/work/p/narration/intro-1.raw.webm", clean, -18.0));
+    LoudnormMeasurement m{-27.4, -6.1, 5.2, -37.6, 0.3, std::nullopt, std::nullopt, std::nullopt};
+    golden("narration_apply", narration_apply_args(tools, "/work/p/narration/intro-1.raw.webm", clean, -18.0, m,
+                                                   "/work/p/narration/intro-1.wav"));
+    golden("speech_level", speech_level_args(tools, "/footage/IMG_0001.MOV", 12.0, 30.0));
+}
+
 TEST_CASE("Shorts crop wide clips and cards sit in the middle", "[render][args][golden][crop]") {
     ToolsConfig tools;
     const auto vertical = render_settings("9:16", false, VideoEncoder::X264, models::Theme::Beach);
-    SegmentSource wide{"/footage/IMG_0001.MOV", 12.25, 4.5, 3840, 2160, true};
+    SegmentSource wide{"/footage/IMG_0001.MOV", 12.25, 4.5, 3840, 2160, true, std::nullopt, "", std::nullopt};
     CHECK(scaled_width(vertical, wide) == 3414);
     wide.crop = std::vector<CropKey>{{0.0, 0.3}, {2.0, 0.45}};
     golden("render_segment_crop",

@@ -64,6 +64,9 @@ export const pageHelp: Record<string, HelpTopic> = {
   musik: { file: '11-bank-musik.md', section: 'Halaman Bank Musik' },
   'tempel-manual': { file: '12-pembagian-llm.md', section: 'Langkah demi langkah mode tempel manual ke chat Claude' },
   'model-ai': { file: '12-pembagian-llm.md', section: 'Siapa mengerjakan apa' },
+  narasi: { file: '13-audio-warna-brand.md', section: 'Merekam narasi' },
+  brand: { file: '13-audio-warna-brand.md', section: 'Folder brand' },
+  'font-ofl': { file: '13-audio-warna-brand.md', section: 'Memilih font berlisensi bebas (OFL)' },
 };
 
 export interface GlossaryEntry {

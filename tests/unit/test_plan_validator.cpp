@@ -169,8 +169,15 @@ TEST_CASE("validator checks sections, order, end screen and known places", "[pla
     CHECK(mentions(validate_plan(short_closing, f.ctx), "minimal 20.0 detik untuk end screen"));
 
     auto narration = f.valid_plan();
-    narration.sections[1].segments[0].kind = models::SegmentKind::Narration;
-    CHECK(mentions(validate_plan(narration, f.ctx), "Fase 13"));
+    auto& voiced = narration.sections[1].segments[0];
+    voiced.kind = models::SegmentKind::Narration;
+    voiced.narration_id = "intro-1";
+    CHECK(mentions(validate_plan(narration, f.ctx), "tidak ada di narration.json"));
+    auto with_take = f.ctx;
+    with_take.narrations["intro-1"] = voiced.end_s - voiced.start_s;
+    CHECK(validate_plan(narration, with_take).empty());
+    with_take.narrations["intro-1"] = voiced.end_s - voiced.start_s + 2.0;
+    CHECK(mentions(validate_plan(narration, with_take), "tempatkan ulang narasinya"));
 
     auto duplicate_id = f.valid_plan();
     duplicate_id.sections[1].segments[0].id = "s1";

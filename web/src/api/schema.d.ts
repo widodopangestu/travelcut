@@ -607,6 +607,372 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/narration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Daftar rekaman narasi, level acuan, dan bagian rencana edit untuk menempatkannya */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Format video; kosong = format proyek */
+                    format?: components["parameters"]["format"];
+                };
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NarrationOverview"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /** Unggah rekaman narasi (isi body = isi file dari MediaRecorder); dibersihkan dari noise dan disamakan levelnya dengan suara klip */
+        post: {
+            parameters: {
+                query: {
+                    slot?: "intro" | "rekap_biaya" | "penutup" | "lainnya";
+                    /** @description Catatan singkat */
+                    label?: string;
+                    /** @description Peredam noise; arnndn butuh file .rnnn di folder models */
+                    filter?: "afftdn" | "arnndn" | "tanpa";
+                    ext: string;
+                };
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            responses: {
+                /** @description Tersimpan dan diproses */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NarrationTake"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Invalid"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/narration/{take}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Hapus rekaman beserta filenya dan segmennya di semua rencana edit */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                    /** @description ID rekaman narasi, mis. intro-1 */
+                    take: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["Ok"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/narration/{take}/reprocess": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Proses ulang rekaman dari file aslinya dengan filter noise lain */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                    /** @description ID rekaman narasi, mis. intro-1 */
+                    take: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        filter?: "afftdn" | "arnndn" | "tanpa";
+                    };
+                };
+            };
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NarrationTake"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Invalid"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/narration/{take}/place": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Tempatkan (atau pindahkan) narasi sebagai segmen di rencana edit; panjang bagian dirapikan otomatis */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                    /** @description ID rekaman narasi, mis. intro-1 */
+                    take: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        format?: string;
+                        section_id?: string;
+                        position?: number;
+                        /** @description Klip untuk gambarnya; kosong = dipilih otomatis (tanpa obrolan) */
+                        clip_id?: string;
+                        start_s?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlanResponse"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Invalid"];
+            };
+        };
+        post?: never;
+        /** Keluarkan narasi dari rencana edit (rekamannya tetap ada) */
+        delete: {
+            parameters: {
+                query?: {
+                    /** @description Format video; kosong = format proyek */
+                    format?: components["parameters"]["format"];
+                };
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                    /** @description ID rekaman narasi, mis. intro-1 */
+                    take: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlanResponse"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/color": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Profil warna per perangkat dan koreksi ke kamera acuan (diukur dari keyframe bila belum ada) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ColorMatchResponse"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Nyalakan/matikan penyamaan warna, pilih kamera acuan, atau ukur ulang */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        enabled?: boolean;
+                        reference_device?: string;
+                        remeasure?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ColorMatchResponse"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        trace?: never;
+    };
+    "/api/projects/{id}/color/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Buat gambar sebelum/sesudah per perangkat di work/<proyek>/color/ */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            active?: boolean;
+                            previews: {
+                                device: string;
+                                before: string;
+                                after: string;
+                            }[];
+                        };
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/plan/history": {
         parameters: {
             query?: never;
@@ -2156,6 +2522,119 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/brand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Isi folder brand: logo, intro, outro, latar end screen, font beserta status lisensinya, warna dan font di style.yaml */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Brand"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unggah file brand (isi body = isi file). Font ditolak bila lisensinya belum diunggah atau bukan lisensi bebas */
+        post: {
+            parameters: {
+                query?: {
+                    /** @description intro/outro: mov, webm, mp4, atau mkv */
+                    ext?: string;
+                    /** @description font: nama file .ttf/.otf */
+                    name?: string;
+                    /** @description font_license: font yang dilisensikan */
+                    font?: string;
+                };
+                header?: never;
+                path: {
+                    kind: "logo" | "intro" | "outro" | "end_screen" | "font" | "font_license";
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            responses: {
+                /** @description Tersimpan */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Brand"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Invalid"];
+            };
+        };
+        /** Hapus file brand */
+        delete: {
+            parameters: {
+                query?: {
+                    /** @description font: nama font */
+                    name?: string;
+                };
+                header?: never;
+                path: {
+                    kind: "logo" | "intro" | "outro" | "end_screen" | "font" | "font_license";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Brand"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/music": {
         parameters: {
             query?: never;
@@ -3576,6 +4055,57 @@ export interface components {
             /** @description Pekerjaan yang dilanjutkan karena jawaban ini, atau null */
             job?: components["schemas"]["items"] | null;
         };
+        NarrationTake: components["schemas"]["takes-items"] & {
+            slot_label?: string;
+            url?: string;
+            raw_url?: string;
+            place?: {
+                section_id?: string;
+                position?: number;
+            };
+        };
+        NarrationOverview: {
+            takes: components["schemas"]["NarrationTake"][];
+            reference_lufs?: number;
+            rnnoise_available: boolean;
+            format?: string;
+            sections: {
+                id: string;
+                title: string;
+                segments: {
+                    id: string;
+                    kind: string;
+                    clip_id: string;
+                    length_s: number;
+                    narration_id: string;
+                }[];
+            }[];
+        };
+        ColorMatchResponse: components["schemas"]["color_match.schema"] & {
+            active: boolean;
+            preview_base?: string;
+        };
+        Brand: {
+            folder: string;
+            logo: string | null;
+            intro: string | null;
+            outro: string | null;
+            end_screen: string | null;
+            fonts: {
+                name: string;
+                license: string;
+                license_file: string;
+                usable: boolean;
+                problem: string;
+            }[];
+            style_fonts?: {
+                title?: string;
+                body?: string;
+            };
+            colors?: {
+                [key: string]: string;
+            };
+        };
         schema_version: number;
         /** @enum {string} */
         theme: "pantai" | "pegunungan" | "lainnya";
@@ -3736,10 +4266,44 @@ export interface components {
                     end_s: number;
                     reason?: string;
                     location_text?: string;
+                    narration_id?: components["schemas"]["id"];
                 }[];
             }[];
             generated_by?: components["schemas"]["generated_by"];
             title?: string;
+        };
+        "takes-items": {
+            id: components["schemas"]["id"];
+            /** @enum {string} */
+            slot: "intro" | "rekap_biaya" | "penutup" | "lainnya";
+            label: string;
+            raw_file: string;
+            processed_file: string;
+            /** @enum {string} */
+            noise_filter: "afftdn" | "arnndn" | "tanpa";
+            duration_s: number;
+            loudness_lufs: number;
+            target_lufs: number;
+            created_at: string;
+        };
+        /** work/<proyek>/color_match.json */
+        "color_match.schema": {
+            schema_version: components["schemas"]["schema_version"];
+            enabled: boolean;
+            reference_device: string;
+            reference_chosen: boolean;
+            devices: {
+                device: string;
+                clips: number;
+                footage_s: number;
+                frames: number;
+                mean: number[];
+                stddev: number[];
+                gain: number[];
+                offset: number[];
+            }[];
+            measured_at: string;
+            keyframes_hash: string;
         };
         /** work/<proyek>/youtube.json */
         "youtube.schema": {

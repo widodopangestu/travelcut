@@ -163,6 +163,18 @@ Result<fs::path> resolve_media_path(const Paths& paths, std::string_view url_pat
     if (music && relative.find('/') != std::string_view::npos) {
         return refuse();
     }
+    if (project == kBrandMediaFolder) {
+        const fs::path name{std::string(relative)};
+        const auto stem = name.stem().string();
+        const bool known = relative == "logo.png" || relative == "end_screen.png" || stem == "intro" || stem == "outro";
+        const auto file = paths.brand_dir() / name;
+        std::error_code ec;
+        if (!known || relative.find('/') != std::string_view::npos || !fs::is_regular_file(file, ec) ||
+            !path_is_within(file, paths.brand_dir())) {
+            return refuse();
+        }
+        return fs::canonical(file, ec);
+    }
     if ((!music && !validate_project_id(project)) || relative.empty() ||
         relative.find('\\') != std::string_view::npos || relative.find('\0') != std::string_view::npos ||
         relative.find(':') != std::string_view::npos) {

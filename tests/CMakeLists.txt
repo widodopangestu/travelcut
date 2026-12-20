@@ -4,6 +4,8 @@ include(Catch)
 add_executable(travelcut_unit_tests
   unit/test_analyze_stage.cpp
   unit/test_api.cpp
+  unit/test_api_studio.cpp
+  unit/test_audio_color_brand.cpp
   unit/test_sample_project.cpp
   unit/test_shot_core.cpp
   unit/test_suncalc.cpp
@@ -68,7 +70,8 @@ add_executable(travelcut_integration_tests
   integration/test_process_runner.cpp
   integration/test_render_real.cpp)
 target_include_directories(travelcut_integration_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(travelcut_integration_tests PRIVATE travelcut_core Catch2::Catch2WithMain)
+target_link_libraries(travelcut_integration_tests PRIVATE travelcut_core Catch2::Catch2WithMain
+  opencv_core opencv_imgcodecs opencv_imgproc)
 target_compile_definitions(travelcut_integration_tests PRIVATE
   TC_CMAKE_COMMAND="${CMAKE_COMMAND}"
   TC_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"

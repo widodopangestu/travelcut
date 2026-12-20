@@ -239,6 +239,14 @@ TEST_CASE("disk thresholds", "[doctor]") {
     CHECK(level(f.run(), "disk") == CheckLevel::Warn);
     f.system.disk = std::nullopt;
     CHECK(level(f.run(), "disk") == CheckLevel::Warn);
+
+    // Brand: empty is fine; a font without a free licence is a warning.
+    CHECK(level(f.run(), "brand") == CheckLevel::Ok);
+    test::write_file(f.paths.brand_dir() / "fonts" / "Toko.ttf", "font");
+    CHECK(level(f.run(), "brand") == CheckLevel::Warn);
+    test::write_file(f.paths.brand_dir() / "fonts" / "OFL.txt", "SIL Open Font License, Version 1.1");
+    test::write_file(f.paths.brand_dir() / "logo.png", "png");
+    CHECK(level(f.run(), "brand") == CheckLevel::Ok);
 }
 
 TEST_CASE("unwritable data folder is red", "[doctor]") {

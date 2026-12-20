@@ -370,6 +370,280 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '422':
           $ref: '#/components/responses/Invalid'
+  /api/projects/{id}/narration:
+    get:
+      summary: Daftar rekaman narasi, level acuan, dan bagian rencana edit untuk menempatkannya
+      tags:
+      - Narasi & Warna
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - $ref: '#/components/parameters/format'
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NarrationOverview'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      summary: Unggah rekaman narasi (isi body = isi file dari MediaRecorder); dibersihkan dari noise dan disamakan levelnya
+        dengan suara klip
+      tags:
+      - Narasi & Warna
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - name: slot
+        in: query
+        schema:
+          type: string
+          enum:
+          - intro
+          - rekap_biaya
+          - penutup
+          - lainnya
+      - name: label
+        in: query
+        schema:
+          type: string
+        description: Catatan singkat
+      - name: filter
+        in: query
+        schema:
+          type: string
+          enum:
+          - afftdn
+          - arnndn
+          - tanpa
+        description: Peredam noise; arnndn butuh file .rnnn di folder models
+      - name: ext
+        in: query
+        required: true
+        schema:
+          type: string
+          example: webm
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: Tersimpan dan diproses
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NarrationTake'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+  /api/projects/{id}/narration/{take}:
+    delete:
+      summary: Hapus rekaman beserta filenya dan segmennya di semua rencana edit
+      tags:
+      - Narasi & Warna
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - name: take
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ID rekaman narasi, mis. intro-1
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/projects/{id}/narration/{take}/reprocess:
+    post:
+      summary: Proses ulang rekaman dari file aslinya dengan filter noise lain
+      tags:
+      - Narasi & Warna
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - name: take
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ID rekaman narasi, mis. intro-1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                filter:
+                  type: string
+                  enum:
+                  - afftdn
+                  - arnndn
+                  - tanpa
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NarrationTake'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+  /api/projects/{id}/narration/{take}/place:
+    put:
+      summary: Tempatkan (atau pindahkan) narasi sebagai segmen di rencana edit; panjang bagian dirapikan otomatis
+      tags:
+      - Narasi & Warna
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - name: take
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ID rekaman narasi, mis. intro-1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                format:
+                  type: string
+                section_id:
+                  type: string
+                position:
+                  type: integer
+                  minimum: 0
+                clip_id:
+                  type: string
+                  description: Klip untuk gambarnya; kosong = dipilih otomatis (tanpa obrolan)
+                start_s:
+                  type: number
+                  minimum: 0
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+    delete:
+      summary: Keluarkan narasi dari rencana edit (rekamannya tetap ada)
+      tags:
+      - Narasi & Warna
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - name: take
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ID rekaman narasi, mis. intro-1
+      - $ref: '#/components/parameters/format'
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/projects/{id}/color:
+    get:
+      summary: Profil warna per perangkat dan koreksi ke kamera acuan (diukur dari keyframe bila belum ada)
+      tags:
+      - Narasi & Warna
+      parameters:
+      - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ColorMatchResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      summary: Nyalakan/matikan penyamaan warna, pilih kamera acuan, atau ukur ulang
+      tags:
+      - Narasi & Warna
+      parameters:
+      - $ref: '#/components/parameters/id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                reference_device:
+                  type: string
+                remeasure:
+                  type: boolean
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ColorMatchResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/projects/{id}/color/preview:
+    post:
+      summary: Buat gambar sebelum/sesudah per perangkat di work/<proyek>/color/
+      tags:
+      - Narasi & Warna
+      parameters:
+      - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - previews
+                properties:
+                  active:
+                    type: boolean
+                  previews:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - device
+                      - before
+                      - after
+                      properties:
+                        device:
+                          type: string
+                        before:
+                          type: string
+                        after:
+                          type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/projects/{id}/plan/history:
     get:
       summary: Versi rencana edit sebelumnya (maksimal 50)
@@ -1318,6 +1592,101 @@ paths:
               schema:
                 type: string
                 format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/brand:
+    get:
+      summary: 'Isi folder brand: logo, intro, outro, latar end screen, font beserta status lisensinya, warna dan font di
+        style.yaml'
+      tags:
+      - Brand
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Brand'
+  /api/brand/{kind}:
+    post:
+      summary: Unggah file brand (isi body = isi file). Font ditolak bila lisensinya belum diunggah atau bukan lisensi bebas
+      tags:
+      - Brand
+      parameters:
+      - name: kind
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - logo
+          - intro
+          - outro
+          - end_screen
+          - font
+          - font_license
+      - name: ext
+        in: query
+        schema:
+          type: string
+        description: 'intro/outro: mov, webm, mp4, atau mkv'
+      - name: name
+        in: query
+        schema:
+          type: string
+        description: 'font: nama file .ttf/.otf'
+      - name: font
+        in: query
+        schema:
+          type: string
+        description: 'font_license: font yang dilisensikan'
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: Tersimpan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Brand'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+    delete:
+      summary: Hapus file brand
+      tags:
+      - Brand
+      parameters:
+      - name: kind
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - logo
+          - intro
+          - outro
+          - end_screen
+          - font
+          - font_license
+      - name: name
+        in: query
+        schema:
+          type: string
+        description: 'font: nama font'
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Brand'
         '404':
           $ref: '#/components/responses/NotFound'
   /api/music:
@@ -3002,6 +3371,146 @@ components:
           oneOf:
           - $ref: '#/components/schemas/Job'
           - type: 'null'
+    NarrationTake:
+      allOf:
+      - $ref: ../schemas/narration.schema.json#/properties/takes/items
+      - type: object
+        properties:
+          slot_label:
+            type: string
+          url:
+            type: string
+          raw_url:
+            type: string
+          place:
+            type: object
+            properties:
+              section_id:
+                type: string
+              position:
+                type: integer
+    NarrationOverview:
+      type: object
+      required:
+      - takes
+      - rnnoise_available
+      - sections
+      properties:
+        takes:
+          type: array
+          items:
+            $ref: '#/components/schemas/NarrationTake'
+        reference_lufs:
+          type: number
+        rnnoise_available:
+          type: boolean
+        format:
+          type: string
+        sections:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - title
+            - segments
+            properties:
+              id:
+                type: string
+              title:
+                type: string
+              segments:
+                type: array
+                items:
+                  type: object
+                  required:
+                  - id
+                  - kind
+                  - clip_id
+                  - length_s
+                  - narration_id
+                  properties:
+                    id:
+                      type: string
+                    kind:
+                      type: string
+                    clip_id:
+                      type: string
+                    length_s:
+                      type: number
+                    narration_id:
+                      type: string
+    ColorMatchResponse:
+      allOf:
+      - $ref: ../schemas/color_match.schema.json
+      - type: object
+        required:
+        - active
+        properties:
+          active:
+            type: boolean
+          preview_base:
+            type: string
+    Brand:
+      type: object
+      required:
+      - folder
+      - logo
+      - intro
+      - outro
+      - end_screen
+      - fonts
+      properties:
+        folder:
+          type: string
+        logo:
+          type:
+          - string
+          - 'null'
+        intro:
+          type:
+          - string
+          - 'null'
+        outro:
+          type:
+          - string
+          - 'null'
+        end_screen:
+          type:
+          - string
+          - 'null'
+        fonts:
+          type: array
+          items:
+            type: object
+            required:
+            - name
+            - license
+            - license_file
+            - usable
+            - problem
+            properties:
+              name:
+                type: string
+              license:
+                type: string
+              license_file:
+                type: string
+              usable:
+                type: boolean
+              problem:
+                type: string
+        style_fonts:
+          type: object
+          properties:
+            title:
+              type: string
+            body:
+              type: string
+        colors:
+          type: object
+          additionalProperties:
+            type: string
   responses:
     Ok:
       description: Berhasil
@@ -3056,3 +3565,7 @@ components:
 tags:
 - name: Bank Musik
   description: 'Lagu bebas royalti: inbox, analisis audio, mood, lisensi, saran lagu (Fase 11)'
+- name: Narasi & Warna
+  description: Rekam narasi, peredam noise, level suara, dan penyamaan warna antar kamera (Fase 13)
+- name: Brand
+  description: 'Folder brand: logo, intro/outro, latar end screen, font berlisensi bebas (Fase 13)'

@@ -1,0 +1,13 @@
+ffmpeg
+-hide_banner
+-nostdin
+-i
+/work/p/narration/intro-1.raw.webm
+-vn
+-sn
+-dn
+-af
+aformat=channel_layouts=mono,aresample=48000,highpass=f=80,astats=length=0.05:measure_overall=RMS_trough+RMS_level:measure_perchannel=none
+-f
+null
+-

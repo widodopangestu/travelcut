@@ -301,6 +301,87 @@ int main(int argc, char** argv) {
         tc::cli::localize(*sub);
     }
 
+    tc::cli::NarrationArgs narration_args;
+    auto* narration_cmd = app.add_subcommand(
+        "narration", "Narasi: impor rekaman suara, bersihkan noise, samakan level, dan tempatkan di rencana edit");
+    narration_cmd->group("PERINTAH");
+    narration_cmd->require_subcommand(1);
+    tc::cli::localize(*narration_cmd);
+    const auto add_project = [&](CLI::App* sub) {
+        sub->add_option("project", narration_args.project, "ID proyek")->required();
+    };
+    const auto add_take = [&](CLI::App* sub) {
+        sub->add_option("rekaman", narration_args.take, "ID rekaman, misalnya intro-1 (lihat narration list)")
+            ->required();
+    };
+    auto* narration_import = narration_cmd->add_subcommand(
+        "import",
+        "Impor file rekaman (m4a, webm, ogg, wav, mp3): peredam noise lalu level disamakan dengan suara klip");
+    add_project(narration_import);
+    narration_import->add_option("file", narration_args.file, "File rekaman")->required()->check(CLI::ExistingFile);
+    narration_import->add_option("--tempat", narration_args.slot, "intro, rekap_biaya, penutup, atau lainnya");
+    narration_import->add_option("--label", narration_args.label, "Catatan singkat, misalnya \"sambutan\"");
+    narration_import->add_option("--filter", narration_args.filter,
+                                 "Peredam noise: afftdn (bawaan), arnndn (butuh file .rnnn di folder models), tanpa");
+    auto* narration_list = narration_cmd->add_subcommand("list", "Daftar rekaman narasi dan tempatnya di rencana edit");
+    add_project(narration_list);
+    narration_list->add_option("--format", narration_args.format, "Format video (bawaan: format proyek)");
+    auto* narration_place = narration_cmd->add_subcommand(
+        "place", "Tempatkan narasi di rencana edit; gambarnya diambil dari klip tanpa obrolan");
+    add_project(narration_place);
+    add_take(narration_place);
+    narration_place->add_option("--format", narration_args.format, "Format video (bawaan: format proyek)");
+    narration_place->add_option("--bagian", narration_args.section, "ID bagian cerita (bawaan: sesuai tempat rekaman)");
+    narration_place->add_option("--posisi", narration_args.position, "Urutan di dalam bagian, mulai dari 1");
+    narration_place->add_option("--klip", narration_args.clip, "Klip untuk gambarnya (bawaan: dipilih otomatis)");
+    narration_place->add_option("--mulai", narration_args.start_s, "Detik mulai di klip itu");
+    auto* narration_unplace =
+        narration_cmd->add_subcommand("unplace", "Keluarkan narasi dari rencana edit (rekamannya tetap disimpan)");
+    add_project(narration_unplace);
+    add_take(narration_unplace);
+    narration_unplace->add_option("--format", narration_args.format, "Format video (bawaan: format proyek)");
+    auto* narration_filter =
+        narration_cmd->add_subcommand("filter", "Proses ulang rekaman dari file aslinya dengan peredam noise lain");
+    add_project(narration_filter);
+    add_take(narration_filter);
+    narration_filter->add_option("filter", narration_args.filter, "afftdn, arnndn, atau tanpa")->required();
+    auto* narration_delete =
+        narration_cmd->add_subcommand("delete", "Hapus rekaman narasi beserta segmennya di rencana edit");
+    add_project(narration_delete);
+    add_take(narration_delete);
+    for (auto* sub :
+         {narration_import, narration_list, narration_place, narration_unplace, narration_filter, narration_delete}) {
+        tc::cli::localize(*sub);
+    }
+
+    tc::cli::ColorArgs color_args;
+    auto* color_cmd = app.add_subcommand(
+        "color", "Penyamaan warna antar kamera: profil warna per perangkat dan koreksi ke kamera acuan");
+    color_cmd->group("PERINTAH");
+    color_cmd->add_option("project", color_args.project, "ID proyek")->required();
+    color_cmd->add_option("--acuan", color_args.reference, "Perangkat acuan (bawaan: yang footage-nya paling banyak)");
+    color_cmd->add_flag("--nyala", color_args.on, "Pakai koreksi warna saat render (bawaan)");
+    color_cmd->add_flag("--mati", color_args.off, "Jangan pakai koreksi warna");
+    color_cmd->add_flag("--ukur-ulang", color_args.remeasure, "Ukur ulang dari keyframe");
+    color_cmd->add_flag("--json", color_args.json, "Tampilkan dalam format JSON");
+    tc::cli::localize(*color_cmd);
+
+    tc::cli::BrandArgs brand_args;
+    auto* brand_cmd = app.add_subcommand(
+        "brand",
+        "Folder brand: logo, intro/outro, latar end screen, dan font berlisensi bebas untuk video & thumbnail");
+    brand_cmd->group("PERINTAH");
+    brand_cmd->add_flag("--json", brand_args.json, "Tampilkan dalam format JSON");
+    tc::cli::localize(*brand_cmd);
+    auto* brand_font = brand_cmd->add_subcommand(
+        "font", "Tambah font ke brand/fonts. Ditolak tanpa file lisensi bebas (misalnya OFL.txt)");
+    brand_font->add_option("file", brand_args.font_file, "File font .ttf atau .otf")
+        ->required()
+        ->check(CLI::ExistingFile);
+    brand_font->add_option("--lisensi", brand_args.license_file, "File lisensi dari unduhan font (OFL.txt)")
+        ->required();
+    tc::cli::localize(*brand_font);
+
     tc::cli::AnswerArgs answer_args;
     auto* answer_cmd = app.add_subcommand(
         "answer", "Mode tempel manual: tampilkan paket prompt tugas Claude, simpan jawabannya, atau lewati");
@@ -465,6 +546,21 @@ int main(int argc, char** argv) {
             music_args.action = sub->get_name();
         }
         return tc::cli::cmd_music(*paths, *config, music_args, verbose);
+    }
+    if (narration_cmd->parsed()) {
+        for (auto* sub : narration_cmd->get_subcommands()) {
+            narration_args.action = sub->get_name();
+        }
+        return tc::cli::cmd_narration(*paths, *config, narration_args);
+    }
+    if (color_cmd->parsed()) {
+        return tc::cli::cmd_color(*paths, color_args);
+    }
+    if (brand_cmd->parsed()) {
+        if (brand_font->parsed()) {
+            brand_args.action = "font";
+        }
+        return tc::cli::cmd_brand(*paths, brand_args);
     }
     if (answer_cmd->parsed()) {
         return tc::cli::cmd_answer(*paths, answer_args);

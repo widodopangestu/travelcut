@@ -81,3 +81,13 @@ export type MusicTrackChange = NonNullable<
 >['content']['application/json'];
 export type ManualTask = Schemas['ManualTask'];
 export type ManualResult = Schemas['ManualResult'];
+export type NarrationOverview = Schemas['NarrationOverview'];
+export type NarrationTake = Schemas['NarrationTake'];
+export type NarrationSlot = NarrationTake['slot'];
+export type NoiseFilter = NarrationTake['noise_filter'];
+export type NarrationSection = NarrationOverview['sections'][number];
+export type ColorMatchInfo = Schemas['ColorMatchResponse'];
+export type DeviceColor = ColorMatchInfo['devices'][number] & { filter?: string };
+export type BrandInfo = Schemas['Brand'];
+export type BrandFont = BrandInfo['fonts'][number];
+export type BrandKind = 'logo' | 'intro' | 'outro' | 'end_screen' | 'font' | 'font_license';

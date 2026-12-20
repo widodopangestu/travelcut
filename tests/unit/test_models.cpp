@@ -139,8 +139,8 @@ EditPlan sample(EditPlan* /*tag*/) {
     EditPlan e;
     e.format = "panduan_keluarga";
     e.target_duration_s = 720;
-    Segment seg{"seg1", SegmentKind::Clip, "c1", 1.0, 5.0, "momen terbaik", std::string("Pantai Contoh")};
-    Segment narration{"seg2", SegmentKind::Narration, "", 0.0, 8.0, "intro", std::nullopt};
+    Segment seg{"seg1", SegmentKind::Clip, "c1", 1.0, 5.0, "momen terbaik", std::string("Pantai Contoh"), std::nullopt};
+    Segment narration{"seg2", SegmentKind::Narration, "c1", 6.0, 14.0, "intro", std::nullopt, std::string("intro-1")};
     e.sections = {{"hook", "Hook", "Pembuka", "pantai_ceria", {seg, narration}}};
     e.generated_by = gen();
     e.title = "Reaksi anak pertama kali lihat laut";
@@ -193,6 +193,7 @@ ThumbnailSet sample(ThumbnailSet* /*tag*/) {
         {"output/p.panduan_keluarga.thumb-1.jpg", "a", 12.5, "Pantai Rahasia!", "kiri_bawah", Box{56, 400, 700, 260}}};
     t.warnings = {"x"};
     t.generated_by = gen();
+    t.brand = BrandUse{"Nunito/Nunito-Bold.ttf", true};
     return t;
 }
 RenderInfo sample(RenderInfo* /*tag*/) {
@@ -342,6 +343,29 @@ ReviewList sample(ReviewList* /*tag*/) {
     return ReviewList{1, {r}};
 }
 
+NarrationList sample(NarrationList* /*tag*/) {
+    NarrationTake t;
+    t.id = "intro-1";
+    t.slot = NarrationSlot::Intro;
+    t.label = "Sambutan";
+    t.raw_file = "narration/intro-1.raw.webm";
+    t.processed_file = "narration/intro-1.wav";
+    t.noise_filter = NoiseFilter::Arnndn;
+    t.duration_s = 8.5;
+    t.loudness_lufs = -18.1;
+    t.target_lufs = -18.0;
+    t.created_at = "2026-12-20T08:00:00Z";
+    return NarrationList{1, -18.0, {t}};
+}
+
+ColorMatch sample(ColorMatch* /*tag*/) {
+    DeviceColor phone{"HP Contoh",    12, 340.0, 30, {120.0, 110.0, 100.0}, {50.0, 48.0, 45.0}, {1.0, 1.0, 1.0},
+                      {0.0, 0.0, 0.0}};
+    DeviceColor action{"Kamera Aksi",       4, 90.0, 10, {100.0, 115.0, 130.0}, {40.0, 45.0, 50.0}, {1.25, 1.07, 0.9},
+                       {-5.0, -13.0, -17.0}};
+    return ColorMatch{1, true, "HP Contoh", false, {phone, action}, "2026-12-20T08:00:00Z", "abc123"};
+}
+
 ShotHistory sample(ShotHistory* /*tag*/) {
     return ShotHistory{1,
                        {{"pantai-juli",
@@ -368,7 +392,7 @@ TEMPLATE_TEST_CASE("model round-trips through JSON and matches its schema", "[mo
                    ClipList, Transcript, SceneList, GapReport, EditPlan, MusicPlan, MusicLibrary, MusicHistory,
                    RenderInfo, ThumbnailSet, YoutubeMetadata, QualityReport, BackupStatus, WorkLog, Costs, KidsRating,
                    JobList, FeedbackList, FewShotSet, EvalHistory, ShotHistory, LocationLibrary, ReviewList,
-                   SongSearchList) {
+                   SongSearchList, NarrationList, ColorMatch) {
     const TestType original = sample_of<TestType>();
     const json first = original;
     const auto kind = DocumentTraits<TestType>::kind;
@@ -391,7 +415,7 @@ TEMPLATE_TEST_CASE("schema rejects documents without schema_version or with unkn
                    ShotList, ClipList, Transcript, SceneList, GapReport, EditPlan, MusicPlan, MusicLibrary,
                    MusicHistory, RenderInfo, ThumbnailSet, YoutubeMetadata, QualityReport, BackupStatus, WorkLog, Costs,
                    KidsRating, JobList, FeedbackList, FewShotSet, EvalHistory, ShotHistory, LocationLibrary, ReviewList,
-                   SongSearchList) {
+                   SongSearchList, NarrationList, ColorMatch) {
     const auto kind = DocumentTraits<TestType>::kind;
     json doc = sample_of<TestType>();
 

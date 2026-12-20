@@ -164,7 +164,7 @@ TEST_CASE("thumbnail text helpers", "[thumbnail]") {
 
 TEST_CASE("thumbnail magick arguments match the golden files", "[thumbnail][golden]") {
     const ToolsConfig tools;
-    const ThumbnailStyle style{"DejaVu-Sans-Bold", "#FFFFFF", "#FFC107", "#1E88E5"};
+    const ThumbnailStyle style{"DejaVu-Sans-Bold", "#FFFFFF", "#FFC107", "#1E88E5", {}};
     for (const auto layout : {ThumbnailLayout::BottomLeft, ThumbnailLayout::TopLeft, ThumbnailLayout::RightBox}) {
         const auto args = thumbnail_args(tools, "/work/p/tmp/thumb-frame-1.png", "PANTAI 100% SERU", layout, style,
                                          "/work/p/output/p.thumb-1.jpg");
@@ -172,6 +172,14 @@ TEST_CASE("thumbnail magick arguments match the golden files", "[thumbnail][gold
         INFO(diff);
         CHECK(diff.empty());
     }
+    auto branded = style;
+    branded.font = "/data/brand/fonts/Nunito/Nunito-Black.ttf";
+    branded.logo = "/data/brand/logo.png";
+    const auto diff = test::golden_mismatch(
+        "thumbnail_brand_logo", thumbnail_args(tools, "/work/p/tmp/thumb-frame-1.png", "PANTAI 100% SERU",
+                                               ThumbnailLayout::TopLeft, branded, "/work/p/output/p.thumb-1.jpg"));
+    INFO(diff);
+    CHECK(diff.empty());
     const auto no_font = thumbnail_args(tools, "/f.png", "X", ThumbnailLayout::TopLeft, ThumbnailStyle{}, "/o.jpg");
     CHECK(std::ranges::find(no_font, "-font") == no_font.end());
 }

@@ -1,5 +1,7 @@
 #include "services/RenderArgs.hpp"
 
+#include "services/NarrationAudio.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -21,6 +23,7 @@ constexpr double kOverlayBottomShare = 0.86;
 constexpr double kVerticalMarginShare = 0.08;
 constexpr double kVerticalBottomShare = 0.64;
 constexpr double kEndScreenFade = 1.5;
+constexpr double kLogoFade = 0.3;
 constexpr double kEndScreenBlur = 18.0;
 constexpr double kMusicFadeIn = 1.0;
 constexpr double kMusicFadeOut = 2.0;
@@ -157,6 +160,14 @@ int overlay_bottom_y(const RenderSettings& s) {
     return static_cast<int>(std::lround(s.height * (s.height > s.width ? kVerticalBottomShare : kOverlayBottomShare)));
 }
 
+int logo_width(const RenderSettings& settings) {
+    return static_cast<int>(std::lround(settings.width * kLogoWidthShare / 2.0)) * 2;
+}
+
+int logo_margin(const RenderSettings& settings) {
+    return static_cast<int>(std::lround(std::min(settings.width, settings.height) * kLogoMarginShare));
+}
+
 double final_length(const FinalInputs& in) {
     double total = 0.0;
     for (const auto l : in.section_lengths) {
@@ -204,8 +215,8 @@ std::string segment_filter(const RenderSettings& settings, const SegmentSource& 
     const SegmentSource& src = source;
     const std::string w = std::to_string(s.width);
     const std::string h = std::to_string(s.height);
-    const std::string tail =
-        std::string(",setsar=1") + (s.color_filter.empty() ? "" : "," + s.color_filter) + ",format=yuv420p";
+    const std::string tail = std::string(",setsar=1") + (src.color_fix.empty() ? "" : "," + src.color_fix) +
+                             (s.color_filter.empty() ? "" : "," + s.color_filter) + ",format=yuv420p";
     const std::string video_out = overlay ? "[base]" : "[v]";
     std::string g;
     const double src_ar = src.height > 0 ? static_cast<double>(src.width) / src.height : 0.0;
@@ -242,11 +253,19 @@ std::string segment_filter(const RenderSettings& settings, const SegmentSource& 
     const std::string fade_out_at = num(std::max(0.0, src.duration_s - kEdgeFade));
     const std::string fmt =
         "aformat=sample_fmts=fltp:sample_rates=" + std::to_string(kAudioRate) + ":channel_layouts=stereo";
+    const std::string edges =
+        "afade=t=in:d=" + num(kEdgeFade) + ",afade=t=out:st=" + fade_out_at + ":d=" + num(kEdgeFade);
+    const std::string clip_label = src.voice ? "[ca]" : "[a]";
     if (src.has_audio) {
-        g += ";[0:a]" + fmt + ",apad,atrim=duration=" + d + ",asetpts=PTS-STARTPTS,afade=t=in:d=" + num(kEdgeFade) +
-             ",afade=t=out:st=" + fade_out_at + ":d=" + num(kEdgeFade) + "[a]";
+        g += ";[0:a]" + fmt + ",apad,atrim=duration=" + d + ",asetpts=PTS-STARTPTS," +
+             (src.voice ? "volume=" + num(kNarrationClipVolumeDb) + "dB" : edges) + clip_label;
     } else {
-        g += ";anullsrc=r=" + std::to_string(kAudioRate) + ":cl=stereo,atrim=duration=" + d + "," + fmt + "[a]";
+        g += ";anullsrc=r=" + std::to_string(kAudioRate) + ":cl=stereo,atrim=duration=" + d + "," + fmt + clip_label;
+    }
+    if (src.voice) {
+        const int voice_input = overlay ? 2 : 1;
+        g += ";[" + std::to_string(voice_input) + ":a]" + fmt + ",apad,atrim=duration=" + d +
+             ",asetpts=PTS-STARTPTS[vo];[ca][vo]amix=inputs=2:duration=first:normalize=0," + edges + "[a]";
     }
     return g;
 }
@@ -259,6 +278,9 @@ std::vector<std::string> segment_args(const ToolsConfig& tools, const RenderSett
     if (overlay) {
         args.insert(args.end(),
                     {"-loop", "1", "-framerate", std::to_string(settings.fps), "-i", overlay->png.string()});
+    }
+    if (source.voice) {
+        args.insert(args.end(), {"-i", source.voice->string()});
     }
     args.insert(args.end(), {"-filter_complex", segment_filter(settings, source, overlay), "-map", "[v]", "-map", "[a]",
                              "-t", num(source.duration_s)});
@@ -342,18 +364,49 @@ std::string final_filter(const FinalInputs& in, const RenderSettings& settings) 
         voice = "[acat]";
     }
     const double length = final_length(in);
-    if (in.end_screen_s > 0.0 && length > in.end_screen_s) {
+    const bool end_screen = in.end_screen_s > 0.0 && length > in.end_screen_s;
+    const bool end_screen_input = end_screen && (in.end_screen_video || in.end_screen_image);
+    if (in.logo && in.logo->length_s > 0.0) {
+        const auto index = in.sections.size() + in.music.size() + (end_screen_input ? 1 : 0);
+        const auto& l = *in.logo;
+        const double fade = std::min(kLogoFade, l.length_s / 4.0);
+        if (l.animated) {
+            g += std::format(
+                "[{}:v]fps={},scale={}:{}:force_original_aspect_ratio=decrease,format=yuva420p,trim=duration={},"
+                "setpts=PTS-STARTPTS+{}/TB[logo];{}[logo]overlay=x=(W-w)/2:y=(H-h)/2:eof_action=pass[lg];",
+                index, settings.fps, settings.width, settings.height, num(l.length_s), num(l.at_s), video);
+        } else {
+            g += std::format(
+                "[{}:v]scale={}:-2,format=rgba,fade=t=in:st={}:d={}:alpha=1,fade=t=out:st={}:d={}:alpha=1[logo];"
+                "{}[logo]overlay=x=W-w-{}:y={}:enable='between(t,{},{})'[lg];",
+                index, logo_width(settings), num(l.at_s), num(fade), num(l.at_s + l.length_s - fade), num(fade), video,
+                logo_margin(settings), logo_margin(settings), num(l.at_s), num(l.at_s + l.length_s));
+        }
+        video = "[lg]";
+    }
+    if (end_screen) {
         const std::string at = num(length - in.end_screen_s);
         const std::string fade = "format=yuva420p,fade=t=in:st=" + at + ":d=" + num(kEndScreenFade) + ":alpha=1";
-        if (in.end_screen_image) {
+        if (in.end_screen_video) {
+            const auto index = in.sections.size() + in.music.size();
+            g += std::format(
+                "[{}:v]fps={},scale={}:{}:force_original_aspect_ratio=increase,crop={}:{},setsar=1,trim=duration={},"
+                "setpts=PTS-STARTPTS+{}/TB,{}[esb];",
+                index, settings.fps, settings.width, settings.height, settings.width, settings.height,
+                num(in.end_screen_s), at, fade);
+            g += video + "[esb]overlay=eof_action=pass[es];";
+        } else if (in.end_screen_image) {
             const auto index = in.sections.size() + in.music.size();
             g += std::format("[{}:v]scale={}:{}:force_original_aspect_ratio=increase,crop={}:{},setsar=1,{}[esb];",
                              index, settings.width, settings.height, settings.width, settings.height, fade);
             g += video + "[esb]overlay=eof_action=pass[es];";
         } else {
-            g += video + "split=2[esm][ess];[ess]trim=start=" + at + ",setpts=PTS-STARTPTS+" + at +
-                 "/TB,gblur=sigma=" + num(kEndScreenBlur) + ",eq=brightness=-0.18:saturation=0.8," + fade +
-                 "[esb];[esm][esb]overlay=eof_action=pass[es];";
+            // Both branches run from the first frame (the copy stays transparent until the end
+            // screen; blur and darkening are switched on only there). A trim on one branch of a
+            // split made ffmpeg 6.1 cut the soundtrack off without a word.
+            const std::string from = "enable='gte(t," + at + ")'";
+            g += video + "split=2[esm][ess];[ess]gblur=sigma=" + num(kEndScreenBlur) + ":" + from +
+                 ",eq=brightness=-0.18:saturation=0.8:" + from + "," + fade + "[esb];[esm][esb]overlay[es];";
         }
         video = "[es]";
     }
@@ -407,9 +460,20 @@ std::vector<std::string> final_args(const ToolsConfig& tools, const FinalInputs&
     for (const auto& m : in.music) {
         args.insert(args.end(), {"-stream_loop", "-1", "-i", m.file.string()});
     }
-    if (in.end_screen_image && in.end_screen_s > 0.0) {
+    const bool end_screen = in.end_screen_s > 0.0 && final_length(in) > in.end_screen_s;
+    if (end_screen && in.end_screen_video) {
+        args.insert(args.end(), {"-stream_loop", "-1", "-i", in.end_screen_video->string()});
+    } else if (end_screen && in.end_screen_image) {
         args.insert(args.end(), {"-loop", "1", "-framerate", std::to_string(settings.fps), "-t", num(final_length(in)),
                                  "-i", in.end_screen_image->string()});
+    }
+    if (in.logo && in.logo->length_s > 0.0) {
+        if (in.logo->animated) {
+            args.insert(args.end(), {"-i", in.logo->file.string()});
+        } else {
+            args.insert(args.end(), {"-loop", "1", "-framerate", std::to_string(settings.fps), "-t",
+                                     num(final_length(in)), "-i", in.logo->file.string()});
+        }
     }
     args.insert(args.end(), {"-filter_complex", final_filter(in, settings), "-map", "[vout]", "-map", "[aout]"});
     add_video_codec(args, settings, false);

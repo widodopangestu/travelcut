@@ -50,6 +50,10 @@ struct SegmentSource {
     // A clip wider than the video (landscape clip in a 9:16 Short) is cropped along this path
     // instead of shrunk onto a blurred background. One key = a still crop.
     std::optional<std::vector<CropKey>> crop;
+    // Camera colour correction towards the reference camera ("lutrgb=..."), before the theme preset.
+    std::string color_fix;
+    // Narration segment: the recorded voice (.wav) over the clip's own sound, which is turned down.
+    std::optional<std::filesystem::path> voice;
 };
 
 enum class OverlayPlace { LowerLeft, Center };
@@ -68,8 +72,9 @@ int overlay_bottom_y(const RenderSettings& settings);
 
 // The -filter_complex graph of one segment: fit into the frame (other aspect ratios, e.g.
 // vertical phone clips, get a blurred copy of themselves behind them; wide clips in a vertical
-// video may be cropped along source.crop), colour preset, optional overlay (location text at the
-// lower left, a card in the middle) with fades, and audio (silence for clips without sound)
+// video may be cropped along source.crop), camera colour correction, colour preset, optional
+// overlay (location text at the lower left, a card in the middle) with fades, and audio (silence
+// for clips without sound; under a voiceover the clip's sound turned down and the voice on top)
 // with tiny edge fades.
 std::string segment_filter(const RenderSettings& settings, const SegmentSource& source,
                            const std::optional<TextOverlay>& overlay);
@@ -109,6 +114,23 @@ std::vector<MusicSpan> music_spans(const models::MusicPlan& music, const std::ve
 // Compressor ratio that lowers music under normal speech by about `ducking_db`.
 double ducking_ratio(double ducking_db);
 
+// The channel logo for a moment after the hook: logo.png in the top right corner, or the
+// animated intro.* over the whole picture.
+struct BrandLogo {
+    std::filesystem::path file;
+    bool animated{false};
+    double at_s{0.0};
+    double length_s{0.0};
+};
+
+constexpr double kLogoSeconds = 2.5;
+constexpr double kLogoWidthShare = 0.14;  // logo.png width as a share of the video width
+constexpr double kLogoMarginShare = 0.04;
+
+// Where logo.png lands: top right, inside the margin.
+int logo_width(const RenderSettings& settings);
+int logo_margin(const RenderSettings& settings);
+
 struct FinalInputs {
     std::vector<std::filesystem::path> sections;  // section .mkv files in order
     std::vector<double> section_lengths;
@@ -118,6 +140,8 @@ struct FinalInputs {
     int subtitle_font_size{0};
     double end_screen_s{0.0};  // the last seconds get a calm background for YouTube's end screen
     std::optional<std::filesystem::path> end_screen_image;  // brand/end_screen.png, else blurred footage
+    std::optional<std::filesystem::path> end_screen_video;  // brand/outro.*: wins over the image
+    std::optional<BrandLogo> logo;                          // brand logo after the hook
 };
 
 // Length of the whole video after cross-fades.

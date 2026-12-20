@@ -1574,3 +1574,40 @@ Bagian ini diisi oleh Claude Code selama pengembangan: keputusan yang menyimpang
     - Rencana edit diuji di test unit `PlanStage`: jawaban ditempel, satu putaran perbaikan, nama dikembalikan.
     - Metadata diuji di test integrasi `MetadataStage` setelah render nyata, tanpa satu pun panggilan HTTP.
     - Alurnya di web diuji di E2E (desktop + 375 px). Belum dicoba dengan chat Claude sungguhan pada footage sungguhan.
+
+**2026-12-20 – Fase 13 (Audio, warna, dan brand).**
+
+1. **Panel penempatan narasi sederhana.** Rancangan menyebut penempatan narasi di editor timeline, tetapi tidak ada fase yang membangun editor itu. Karena itu tab **Narasi & Warna** punya panel sendiri: pilih bagian dan posisi, atau tempat bawaan menurut jenis narasi (intro → sesudah hook, rekap biaya → bagian dengan kartu biaya, penutup → awal bagian terakhir). CLI juga bisa menempatkan di klip dan detik tertentu (`--klip --mulai`).
+   - Narasi menjadi segmen `narasi` dengan `narration_id`. Gambarnya dipilih `pick_broll` dari scene tanpa obrolan yang belum dipakai.
+   - `tidy_plan` dijalankan sesudahnya agar target bagian tetap terpenuhi. Jika rencana masih bermasalah, peringatannya dikembalikan dan penempatan tetap disimpan.
+   - Penempatan yang gagal tidak mengubah rencana (posisi divalidasi lebih dulu).
+   - `edit_plan.<format>.ai.json` tidak pernah disentuh.
+2. **afftdn butuh lantai noise yang tepat.** Dengan nilai bawaan, afftdn hampir tidak meredam (SNR 7,6 → 8,1 dB pada audio uji). Karena itu ada satu langkah ukur lebih dulu dengan `astats` (`RMS_trough` per jendela 50 ms) untuk mendapat `nf`.
+   - Lantai noise hanya dipercaya bila level keseluruhan ≥ 6 dB di atasnya. Tanpa jeda, misalnya pada nada terus-menerus, lantai = level suara dan afftdn akan menghapus suaranya sendiri; di situ dipakai −50 dB.
+   - `tn=1` (pelacakan noise) tidak dipakai karena mematikan peredaman pada uji.
+3. **Model RNNoise tidak dibundel.** `arnndn` memakai file `.rnnn` pertama (urut abjad) di `models/`. GUI menonaktifkan pilihan itu bila filenya tidak ada, dan panduan menunjuk ke `GregorR/rnnoise-models`.
+4. **Level narasi** disamakan dengan median loudness obrolan dari paling banyak 4 klip yang paling banyak bicara (masing-masing maks. 60 detik). Hasilnya dibatasi −30..−12 LUFS, cadangannya −18 LUFS, dan nilainya disimpan di `narration.json`. Di render, suara klip di bawah narasi diturunkan 20 dB lalu digabung dengan `amix normalize=0`. Loudnorm akhir tetap −14 LUFS.
+5. **Durasi WAV dibaca dari header RIFF.** `FFmpegRunner::probe` menolak file tanpa video, dan memanggil ffprobe lagi untuk file yang baru kita tulis sendiri tidak perlu.
+6. **Rekaman asli disimpan** (`narration/<id>.raw.<ext>`) supaya filter bisa diganti tanpa kehilangan kualitas. Rekaman di bawah 0,5 detik, di atas 180 detik, atau tanpa suara ditolak, dan file mentahnya dihapus.
+7. **Penyamaan warna** disimpan di `color_match.json` (schema baru):
+   - Isinya rata-rata dan sebaran RGB per perangkat dari keyframe tajam; piksel yang terlalu gelap atau terang tidak dihitung.
+   - Koreksinya gain/offset per kanal (dibatasi) lewat `lutrgb`, dipasang sebelum preset tema.
+   - Hasil diukur ulang otomatis bila hash daftar keyframe berubah. Acuan pilihan pengguna (`reference_chosen`) dipertahankan.
+   - Pratinjau sebelum/sesudah dibuat dengan LUT OpenCV yang sama; bedanya dengan `lutrgb` ffmpeg ≤ 3 level pada test.
+8. **Logo, intro, outro:**
+   - Logo diam muncul 2,5 detik di kanan atas pada awal bagian kedua (sesudah hook). Intro animasi (≤ 3 detik) dipusatkan di waktu yang sama.
+   - Outro adalah input dengan `-stream_loop -1` untuk latar end screen dan lebih diutamakan daripada `end_screen.png`. Tanpa keduanya, latar end screen tetap footage yang diburamkan.
+   - Logo tidak mengubah timeline. QC `hook.logo`: kuning bila logo ada di folder brand tetapi tidak di video, lebih dari `logo_max_s`, atau sebelum hook selesai.
+9. **Perbaikan bug end screen (sejak Fase 6B):**
+   - Gejala: ffmpeg 6.1 memotong audio diam-diam bila cabang `split` di-`trim` dengan `setpts` tertunda. Test baru menemukan video 11,5 detik dengan audio hanya 5 detik.
+   - Perbaikan: kedua cabang kini berjalan dari frame 0; `gblur` dan `eq` diberi `enable='gte(t,at)'`.
+   - Test regresi: render preview sekarang memeriksa panjang audio ≈ panjang video.
+10. **Font dipilih dengan nama di `brand/fonts/`** (`fonts.title`, `fonts.body` di `style.yaml`): path relatif seperti `Nunito/Nunito-Black.ttf`, atau cukup nama filenya bila tidak ada yang kembar. Path di luar folder brand tidak diterima, karena lisensinya tidak bisa diperiksa.
+    - Lisensi dikenali dari isi file: OFL, Apache 2.0, Ubuntu Font Licence, Bitstream Vera, MIT, atau CC0.
+    - File lisensi bisa `<nama>.license.txt` untuk satu font, atau `OFL.txt` / `LICENSE*` di folder yang sama.
+    - Lisensi diperiksa di empat tempat: saat unggah (font tanpa lisensi ditolak), saat menyimpan Pengaturan, saat render/thumbnail (diganti font bawaan + peringatan), dan di `doctor` (kuning).
+11. **Media brand** dilayani di `/media/_brand/` dan hanya untuk `logo.png`, `end_screen.png`, `intro.*`, `outro.*` (tanpa subfolder). Font tidak dilayani.
+12. **Thumbnail tidak dibuat ulang otomatis** saat brand berubah. Thumbnail adalah pilihan pengguna, jadi menimpanya diam-diam tidak diinginkan. QC `thumbnail.gaya` memberi tanda dan panduan menjelaskan cara membuat ulang. Sebaliknya, render dibuat ulang otomatis: kunci cache render memuat file brand, filter warna, dan cap waktu WAV narasi.
+13. **Kriteria selesai** "Video dengan narasi dan footage dua kamera tampil seragam, memakai logo dan font channel":
+    - Diuji di test integrasi render nyata dengan video sintetis dua "kamera" (warna berbeda), satu narasi, logo, dan font DejaVu berlisensi Bitstream Vera. Test memeriksa bahwa kamera kedua mendapat koreksi warna, pita suara narasi, logo di pojok, panjang audio = video, loudness akhir, dan `hook.logo` hijau. Hasil koreksi warnanya sendiri diukur di test terpisah (gambar uji lewat ffmpeg `lutrgb`).
+    - Belum dicoba dengan rekaman mikrofon sungguhan di HP lewat mode LAN.
