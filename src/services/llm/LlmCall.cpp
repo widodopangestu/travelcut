@@ -2,11 +2,17 @@
 
 #include <spdlog/spdlog.h>
 
+#include "core/Anonymizer.hpp"
+#include "core/Document.hpp"
 #include "core/Embedded.hpp"
+#include "core/Models.hpp"
 #include "core/Prompt.hpp"
 #include "core/Schema.hpp"
+#include "services/llm/ManualProvider.hpp"
 #include "services/llm/OllamaClient.hpp"
 #include "services/llm/OllamaProvider.hpp"
+
+namespace fs = std::filesystem;
 
 namespace tc {
 
@@ -14,6 +20,8 @@ namespace {
 
 constexpr std::string_view kOllamaPrefix = "ollama:";
 constexpr std::string_view kVisionTask = "vision_keyframe";
+constexpr std::string_view kPremiumRoute = "premium";
+constexpr std::string_view kManualProvider = "manual";
 
 std::string retry_hint(const Error& error) {
     return "\n\nJawabanmu sebelumnya tidak bisa dipakai: " + error.message + "\n" + error.detail +
@@ -93,39 +101,111 @@ Result<LlmResponse> request_json(ILlmProvider& provider, const LlmRequest& reque
                       last.message + "\n" + last.detail);
 }
 
-struct LlmProviders::Impl {
-    Impl(const Config& c, IHttpClient& http)
-        : config(c), ollama(http, c.ollama.url, std::chrono::seconds(c.ollama.timeout_s), c.ollama.num_ctx) {}
+struct LlmRouter::Impl {
+    Impl(const Config& c, IHttpClient& http, std::optional<ManualContext> m)
+        : config(c),
+          ollama(http, c.ollama.url, std::chrono::seconds(c.ollama.timeout_s), c.ollama.num_ctx),
+          manual(std::move(m).value_or(ManualContext{})) {}
+
+    Result<std::unique_ptr<ILlmProvider>> ollama_provider(std::string_view task, const std::string& route,
+                                                          const std::string& setting) {
+        if (!route.starts_with(kOllamaPrefix) || route.size() == kOllamaPrefix.size()) {
+            return make_error(ErrorCode::Validation, "Pengaturan " + setting + " = \"" + route +
+                                                         "\" tidak dikenal. Tulis seperti ollama:qwen2.5:7b.");
+        }
+        return std::unique_ptr<ILlmProvider>(
+            std::make_unique<OllamaProvider>(ollama, route.substr(kOllamaPrefix.size()), task == kVisionTask));
+    }
+
+    // Names to hide: data/glossary.yaml plus the members of the project's trip brief.
+    [[nodiscard]] Anonymizer anonymizer() const {
+        if (!config.llm.anonymize_names || manual.paths == nullptr) {
+            return {};
+        }
+        std::optional<Glossary> glossary;
+        if (auto loaded = load_glossary(manual.paths->glossary_file())) {
+            glossary = std::move(*loaded);
+        }
+        std::optional<models::Brief> brief;
+        const auto brief_file =
+            manual.paths->project_dir(manual.project) / std::string(models::DocumentTraits<models::Brief>::file_name);
+        std::error_code ec;
+        if (fs::exists(brief_file, ec)) {
+            if (auto loaded = load_document<models::Brief>(brief_file)) {
+                brief = std::move(*loaded);
+            } else {
+                spdlog::warn("Anggota keluarga di {} tidak terbaca: {}", brief_file.string(), loaded.error().message);
+            }
+        }
+        return Anonymizer::from(glossary ? &*glossary : nullptr, brief ? &brief->members : nullptr);
+    }
 
     const Config& config;
     OllamaClient ollama;
+    ManualContext manual;  // paths == nullptr: no project (paste mode is not possible)
 };
 
-LlmProviders::LlmProviders(const Config& config, IHttpClient& http) : impl_(std::make_unique<Impl>(config, http)) {}
+LlmRouter::LlmRouter(const Config& config, IHttpClient& http, std::optional<ManualContext> manual)
+    : impl_(std::make_unique<Impl>(config, http, std::move(manual))) {}
 
-IModelReleaser& LlmProviders::model_releaser() {
+IModelReleaser& LlmRouter::model_releaser() {
     return impl_->ollama;
 }
 
-LlmProviders::~LlmProviders() = default;
+LlmRouter::~LlmRouter() = default;
 
-Result<std::unique_ptr<ILlmProvider>> LlmProviders::for_task(std::string_view task) {
-    const auto& routing = impl_->config.llm.routing;
-    const auto it = routing.find(std::string(task));
-    if (it == routing.end() || it->second.empty()) {
+std::string LlmRouter::provider_for(std::string_view task) const {
+    const auto& llm = impl_->config.llm;
+    const auto it = llm.routing.find(std::string(task));
+    if (it == llm.routing.end()) {
+        return {};
+    }
+    if (it->second != kPremiumRoute) {
+        return it->second;
+    }
+    if (llm.premium_provider == kManualProvider && impl_->manual.paths != nullptr) {
+        return std::string(kManualProvider);
+    }
+    return llm.fallback;
+}
+
+Result<std::unique_ptr<ILlmProvider>> LlmRouter::for_task(std::string_view task) {
+    const auto& llm = impl_->config.llm;
+    const auto it = llm.routing.find(std::string(task));
+    if (it == llm.routing.end() || it->second.empty()) {
         return make_error(ErrorCode::Validation,
                           "Pengaturan llm.routing." + std::string(task) + " belum diisi di config.yaml.");
     }
-    std::string route = it->second;
-    if (route == "premium") {
-        route = impl_->config.llm.fallback;  // ManualProvider arrives in Phase 12
+    const std::string setting = "llm.routing." + std::string(task);
+    if (it->second != kPremiumRoute) {
+        return impl_->ollama_provider(task, it->second, setting);
     }
-    if (!route.starts_with(kOllamaPrefix) || route.size() == kOllamaPrefix.size()) {
-        return make_error(ErrorCode::Validation, "Pengaturan llm.routing." + std::string(task) + " = \"" + route +
-                                                     "\" tidak dikenal. Tulis seperti ollama:qwen2.5:7b.");
+    if (task == kVisionTask) {
+        return make_error(ErrorCode::Validation, "Tugas " + std::string(task) +
+                                                     " mengirim gambar dan tidak boleh diarahkan ke premium. Pilih "
+                                                     "model vision lokal di config.yaml.");
     }
-    return std::unique_ptr<ILlmProvider>(
-        std::make_unique<OllamaProvider>(impl_->ollama, route.substr(kOllamaPrefix.size()), task == kVisionTask));
+    const std::string task_name(task);
+    auto fallback = [this, task_name]() {
+        return impl_->ollama_provider(task_name, impl_->config.llm.fallback, "llm.fallback");
+    };
+    if (llm.premium_provider == kManualProvider) {
+        if (impl_->manual.paths == nullptr) {
+            return fallback();  // no project to keep a prompt package in (e.g. the music bank)
+        }
+        return std::unique_ptr<ILlmProvider>(std::make_unique<ManualProvider>(
+            *impl_->manual.paths, impl_->manual.project, impl_->anonymizer(), fallback));
+    }
+    if (llm.premium_provider == "none") {
+        return fallback();
+    }
+    if (llm.premium_provider == "claude_code" || llm.premium_provider == "anthropic_api") {
+        return make_error(ErrorCode::Unsupported, "llm.premium_provider = " + llm.premium_provider +
+                                                      " belum tersedia. Pakai manual (tempel ke chat Claude) atau "
+                                                      "none (model lokal) di config.yaml.");
+    }
+    return make_error(ErrorCode::Validation,
+                      "llm.premium_provider = \"" + llm.premium_provider + "\" tidak dikenal. Pilih manual atau none.");
 }
 
 }  // namespace tc

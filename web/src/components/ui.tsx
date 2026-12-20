@@ -67,6 +67,16 @@ export function HelpButton({ page }: { page: string }) {
   );
 }
 
+// A text link that opens one part of the guide, for cards and sections inside a page.
+export function GuideLink({ topic, children }: { topic: string; children: ReactNode }) {
+  const help = useHelp();
+  return (
+    <button type="button" className="text-sm text-accent underline" onClick={() => help.open(pageHelp[topic] ?? { file: '07b-gui.md' })}>
+      {children}
+    </button>
+  );
+}
+
 export function PageHeader({ title, page, children }: { title: string; page: string; children?: ReactNode }) {
   return (
     <div className="mb-5 flex flex-wrap items-center gap-3">

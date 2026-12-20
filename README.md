@@ -151,6 +151,12 @@ travelcut music license ombak-pagi --sumber pixabay --lisensi "Pixabay Content L
 # 3. Proses semua tahap: ingest → transkripsi → analisis → rencana edit → musik → render
 #    → thumbnail → metadata → check. Bisa dihentikan dan dilanjutkan kapan saja.
 travelcut run pantai-juli
+#    Rencana edit, teks thumbnail, dan judul dikerjakan Claude lewat mode tempel manual (tanpa
+#    API key): pipeline berhenti (kode keluar 3), salin paket prompt ke chat Claude, simpan
+#    jawabannya, lalu lanjutkan. Nama keluarga diganti perannya sebelum dikirim.
+travelcut answer pantai-juli story_plan-panduan_keluarga --prompt   # tempel ke claude.ai
+travelcut answer pantai-juli story_plan-panduan_keluarga jawaban.txt
+travelcut run pantai-juli
 travelcut clock pantai-juli            # bila jam kamera berbeda (lihat 02-ingest.md)
 
 # 4. Periksa dan perbaiki rencana edit, lalu tonton preview cepat
@@ -188,7 +194,8 @@ musik, dan membuat proyek contoh dari klip fiktif agar Anda bisa mencoba pipelin
 sendiri. Dari browser Anda bisa membuat proyek, menjalankan dan memantau tiap tahap (dengan
 perkiraan sisa waktu dan tombol batal), melihat klip, scene, dan transkrip, membuat shot list
 (Rencana Rekam), mencentangnya di HP tanpa sinyal (mode Di Lokasi, bisa dipasang sebagai aplikasi),
-mengevaluasi footage tiap malam, mengelola Bank Musik (impor lagu, lisensi, stok per mood), serta mengubah pengaturan. Tombol **?** di tiap halaman membuka panduannya. Pekerjaan berjalan satu per satu dan
+mengevaluasi footage tiap malam, mengelola Bank Musik (impor lagu, lisensi, stok per mood), menempel jawaban
+Claude untuk tugas premium, serta mengubah pengaturan. Tombol **?** di tiap halaman membuka panduannya. Pekerjaan berjalan satu per satu dan
 dilanjutkan otomatis jika server dimulai ulang. Lihat [07b-gui.md](docs/panduan/07b-gui.md);
 contoh `curl` dan cara memasang sertifikat di HP ada di [07a-server.md](docs/panduan/07a-server.md);
 daftar endpoint di [docs/openapi.yaml](docs/openapi.yaml).
@@ -212,6 +219,7 @@ Panduan per tahap:
 | [09-format-tema.md](docs/panduan/09-format-tema.md) | Format video, Shorts, tema pantai/pegunungan, biaya, nilai anak, perpustakaan lokasi |
 | [10-kalender.md](docs/panduan/10-kalender.md) | Kalender konten, papan status, jam kerja, evaluasi 3 bulanan |
 | [11-bank-musik.md](docs/panduan/11-bank-musik.md) | Mengimpor lagu, mengisi lisensi, stok per mood, saran lagu yang perlu dicari |
+| [12-pembagian-llm.md](docs/panduan/12-pembagian-llm.md) | Model lokal vs Claude, langkah demi langkah mode tempel manual, nama keluarga disamarkan |
 
 ## Untuk pengembang
 

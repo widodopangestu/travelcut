@@ -21,6 +21,9 @@ struct LlmRequest {
     std::string user;
     nlohmann::json schema;
     std::vector<std::string> images_base64;  // only for local vision models
+    // Paste mode: what the request is about when a task runs more than once per project (e.g. the
+    // output id for story_plan). Part of the manual/ file names; "" = the task alone.
+    std::string scope;
 };
 
 struct LlmResponse {
@@ -29,7 +32,8 @@ struct LlmResponse {
 };
 
 // Every LLM call in the pipeline goes through this interface; stages never talk to Ollama
-// directly. Implementations: OllamaProvider (Phase 3), ManualProvider and LlmRouter (Phase 12).
+// directly. Implementations: OllamaProvider (Phase 3) and ManualProvider (Phase 12); LlmRouter
+// picks one per task.
 class ILlmProvider {
 public:
     ILlmProvider() = default;

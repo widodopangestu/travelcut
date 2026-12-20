@@ -3,12 +3,14 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <stop_token>
 #include <string>
 #include <string_view>
 
 #include "core/Config.hpp"
 #include "core/Error.hpp"
+#include "core/Paths.hpp"
 #include "services/GpuScheduler.hpp"
 #include "services/HttpClient.hpp"
 #include "services/llm/ILlmProvider.hpp"
@@ -28,18 +30,30 @@ Result<LlmRequest> build_llm_request(std::string_view task, std::string_view pro
 Result<LlmResponse> request_json(ILlmProvider& provider, const LlmRequest& request, const std::stop_token& stop,
                                  int max_attempts = kMaxLlmAttempts);
 
-// Owns the Ollama client and creates the provider for a task from config.llm.routing.
-// Until Phase 12 a "premium" task uses config.llm.fallback.
-class LlmProviders {
+// Where paste-mode packages go: the project a pipeline run (or shot job) works on.
+struct ManualContext {
+    const Paths* paths{nullptr};
+    std::string project;
+};
+
+// Owns the Ollama client and creates the provider for a task from config.llm.routing:
+//   "ollama:<model>"  that local model
+//   "premium"         llm.premium_provider: "manual" -> ManualProvider (paste mode; needs a
+//                     project, otherwise the fallback), "none" -> llm.fallback.
+//                     "claude_code" and "anthropic_api" are reserved for later and refused.
+class LlmRouter {
 public:
-    LlmProviders(const Config& config, IHttpClient& http);
-    ~LlmProviders();
-    LlmProviders(const LlmProviders&) = delete;
-    LlmProviders& operator=(const LlmProviders&) = delete;
-    LlmProviders(LlmProviders&&) = delete;
-    LlmProviders& operator=(LlmProviders&&) = delete;
+    LlmRouter(const Config& config, IHttpClient& http, std::optional<ManualContext> manual = std::nullopt);
+    ~LlmRouter();
+    LlmRouter(const LlmRouter&) = delete;
+    LlmRouter& operator=(const LlmRouter&) = delete;
+    LlmRouter(LlmRouter&&) = delete;
+    LlmRouter& operator=(LlmRouter&&) = delete;
 
     Result<std::unique_ptr<ILlmProvider>> for_task(std::string_view task);
+
+    // "ollama:qwen2.5:7b", "manual" or the fallback model: what for_task would use.
+    [[nodiscard]] std::string provider_for(std::string_view task) const;
 
     // Ollama, to free GPU memory before transcription and render.
     IModelReleaser& model_releaser();

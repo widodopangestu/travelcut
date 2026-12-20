@@ -713,10 +713,11 @@ TC_DEFINE_JSON(BackupStatus, schema_version, copies)
 
 // ---------------------------------------------------------------- worklog.json
 
-enum class RunStatus { Ok, Failed, Cancelled };
+enum class RunStatus { Ok, Failed, Cancelled, Waiting };
 NLOHMANN_JSON_SERIALIZE_ENUM(RunStatus, {{RunStatus::Ok, "berhasil"},
                                          {RunStatus::Failed, "gagal"},
-                                         {RunStatus::Cancelled, "dibatalkan"}})
+                                         {RunStatus::Cancelled, "dibatalkan"},
+                                         {RunStatus::Waiting, "menunggu_jawaban"}})
 
 struct StageRun {
     std::string stage;
@@ -835,12 +836,14 @@ TC_DEFINE_JSON(LocationLibrary, schema_version, locations)
 
 // ---------------------------------------------------------------- jobs.json
 
-enum class JobStatus { Queued, Running, Done, Failed, Cancelled };
+// Waiting: a Claude task (paste mode) needs an answer; the job continues once it is given.
+enum class JobStatus { Queued, Running, Done, Failed, Cancelled, Waiting };
 NLOHMANN_JSON_SERIALIZE_ENUM(JobStatus, {{JobStatus::Queued, "antri"},
                                          {JobStatus::Running, "berjalan"},
                                          {JobStatus::Done, "selesai"},
                                          {JobStatus::Failed, "gagal"},
-                                         {JobStatus::Cancelled, "dibatalkan"}})
+                                         {JobStatus::Cancelled, "dibatalkan"},
+                                         {JobStatus::Waiting, "menunggu_jawaban"}})
 
 // A unit of heavy work run by the server's JobManager, one at a time. `stage` is a pipeline
 // stage (the pipeline runs up to and including it), "semua" (whole pipeline) or "backup".

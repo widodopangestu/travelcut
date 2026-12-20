@@ -79,6 +79,16 @@ struct ReviewArgs {
     std::string notes;
 };
 
+// travelcut answer <proyek> [<tugas> [<file>]] [--prompt | --lewati | --tanya-lagi]
+struct AnswerArgs {
+    std::string project;
+    std::string task;
+    std::string file;  // Claude's answer as pasted ("-" = standard input)
+    bool show_prompt{false};
+    bool skip{false};
+    bool reopen{false};
+};
+
 struct CleanArgs {
     std::string project;
     bool yes{false};    // --ya: no question
@@ -126,6 +136,7 @@ int cmd_status(const Paths& paths, const std::string& project, const std::string
 int cmd_schedule(const Paths& paths, const ScheduleArgs& args);
 int cmd_calendar(const Paths& paths, const Config& config, const CalendarArgs& args);
 int cmd_review(const Paths& paths, const Config& config, const ReviewArgs& args);
+int cmd_answer(const Paths& paths, const AnswerArgs& args);
 int cmd_backup(const Paths& paths, const BackupArgs& args);
 int cmd_check(const Paths& paths, const Config& config, const CheckArgs& args, bool verbose);
 int cmd_shotlist(const Paths& paths, const Config& config, const ShotListArgs& args, bool verbose);

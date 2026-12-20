@@ -11,19 +11,21 @@ export function NextStepBox({
   active,
   showPipelineLink,
   shots,
+  waiting,
 }: {
   project: Project;
   stages?: StageState[];
   active?: Job;
   showPipelineLink?: boolean;
   shots?: { has_shotlist: boolean };
+  waiting?: number;
 }) {
   const live = useLiveEvents().latest[project.id];
   const current =
     active && live && live.job_id === active.id
       ? { ...active, current_stage: live.stage ?? active.current_stage, percent: live.percent ?? active.percent }
       : active;
-  const step = nextStep(project, stages, current, shots);
+  const step = nextStep(project, stages, current, shots, waiting);
   const run = useRunStage(project.id);
   return (
     <section aria-label="Langkah berikutnya" className="rounded-lg border border-accent/40 bg-accent-soft p-3">

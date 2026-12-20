@@ -4,7 +4,8 @@ import { enableReminders } from '../hooks/useGentleReminders';
 import { keys, useDoctor, useSaveSettings, useServerInfo, useSettings } from '../api/queries';
 import type { Config, DoctorReport } from '../api/types';
 import { FormatEditor } from '../components/FormatEditor';
-import { Badge, ErrorMessage, Loading, PageHeader, Term, Tooltip } from '../components/ui';
+import { Badge, ErrorMessage, GuideLink, Loading, PageHeader, Term, Tooltip } from '../components/ui';
+import { imageTasks, premiumLabel, routeOwner, taskLabel, type PremiumProvider } from '../llm';
 import { usePreferences, type TextSize, type ThemeChoice } from '../hooks/usePreferences';
 
 export function DoctorList({ report }: { report: DoctorReport }) {
@@ -201,19 +202,6 @@ function set<T extends object>(obj: T, path: string[], value: unknown): T {
   } as T;
 }
 
-const taskLabel: Record<string, string> = {
-  vision_keyframe: 'Membaca gambar keyframe',
-  clip_summary: 'Ringkasan klip',
-  shot_classify: 'Jenis shot',
-  shot_match: 'Mencocokkan shot list',
-  music_tagging: 'Label lagu',
-  story_plan: 'Rencana edit',
-  shot_plan: 'Shot list',
-  gap_report: 'Laporan kekurangan footage',
-  youtube_metadata: 'Judul & deskripsi',
-  thumbnail_text: 'Teks thumbnail',
-};
-
 function ConfigForm({ config }: { config: Config }) {
   const [draft, setDraft] = useState<Draft>(config);
   const save = useSaveSettings();
@@ -244,32 +232,77 @@ function ConfigForm({ config }: { config: Config }) {
     <>
       <Section title="Model AI" id="set-ai">
         <p className="text-sm text-muted">
-          TravelCut memakai model lokal lewat Ollama. Komputer tanpa GPU besar sebaiknya memakai model 7B. Tugas bertanda
-          <em> premium</em> memakai model cadangan sampai mode tempel manual tersedia.
+          Tugas yang banyak dan berulang memakai model lokal lewat Ollama. Tugas bertanda <Term name="AI premium">premium</Term>{' '}
+          (rencana edit, shot list, judul, teks thumbnail) menentukan kualitas cerita: bawaannya dikerjakan Claude lewat{' '}
+          <Term name="Mode tempel manual">mode tempel manual</Term>, tanpa API key. Claude hanya menerima ringkasan teks, tidak
+          pernah gambar atau video. <GuideLink topic="model-ai">Pembagian kerja AI</GuideLink>
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
+          <Field
+            label="Tugas premium dikerjakan oleh"
+            htmlFor="cfg-premium"
+            help="Tempel manual: pipeline berhenti, Anda menyalin paket prompt ke chat Claude lalu menempel jawabannya. Model lokal: tanpa jeda, memakai model cadangan."
+          >
+            <select
+              id="cfg-premium"
+              className="input"
+              value={draft.llm.premium_provider}
+              onChange={(e) => change(['llm', 'premium_provider'], e.target.value)}
+            >
+              {(Object.keys(premiumLabel) as PremiumProvider[]).map((p) => (
+                <option key={p} value={p}>
+                  {premiumLabel[p]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Model cadangan" htmlFor="cfg-fallback" help="Dipakai saat tugas premium dilewati atau memakai model lokal, misalnya ollama:qwen2.5:7b.">
+            {text(['llm', 'fallback'], draft.llm.fallback, 'cfg-fallback')}
+          </Field>
           <Field label="Alamat Ollama" htmlFor="cfg-ollama" help="Biasanya http://127.0.0.1:11434. Di WSL dengan Ollama di Windows, pakai mode jaringan mirrored.">
             {text(['ollama', 'url'], draft.ollama.url, 'cfg-ollama')}
           </Field>
           <Field label="Batas waktu (detik)" htmlFor="cfg-timeout" help="Berapa lama menunggu jawaban model sebelum dianggap gagal.">
             {number(['ollama', 'timeout_s'], draft.ollama.timeout_s, 'cfg-timeout')}
           </Field>
-          <Field label="Model cadangan" htmlFor="cfg-fallback" help="Dipakai untuk tugas premium, misalnya ollama:qwen2.5:7b.">
-            {text(['llm', 'fallback'], draft.llm.fallback, 'cfg-fallback')}
-          </Field>
-          <label className="flex items-center gap-2 self-end pb-3 text-sm">
+          <label className="flex items-center gap-2 self-end pb-3 text-sm sm:col-span-2">
             <input type="checkbox" className="h-5 w-5" checked={draft.llm.anonymize_names} onChange={(e) => change(['llm', 'anonymize_names'], e.target.checked)} />
-            Samarkan nama keluarga sebelum dikirim ke AI
+            Ganti nama keluarga dengan perannya (Kakak, Adik) sebelum dikirim ke Claude
           </label>
         </div>
         <details>
           <summary className="cursor-pointer text-sm font-medium">Model per tugas</summary>
-          <div className="mt-2 grid gap-3 sm:grid-cols-2">
-            {Object.entries(draft.llm.routing ?? {}).map(([task, model]) => (
-              <Field key={task} label={taskLabel[task] ?? task} htmlFor={`route-${task}`}>
-                {text(['llm', 'routing', task], model, `route-${task}`)}
-              </Field>
-            ))}
+          <p className="mt-2 text-sm text-muted">
+            Tulis <code>premium</code> atau model lokal seperti <code>ollama:qwen2.5:7b</code>. Tugas yang membaca gambar tidak bisa
+            diarahkan ke premium.
+          </p>
+          <div className="mt-2 overflow-x-auto">
+            <table className="w-full min-w-[32rem] text-left text-sm">
+              <thead>
+                <tr className="border-b border-line">
+                  <th className="py-1 pr-3">Tugas</th>
+                  <th className="py-1 pr-3">Pengaturan</th>
+                  <th className="py-1">Dikerjakan oleh</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(draft.llm.routing ?? {}).map(([task, model]) => (
+                  <tr key={task} className="border-b border-line/60">
+                    <td className="py-1 pr-3">
+                      <label htmlFor={`route-${task}`}>{taskLabel[task] ?? task}</label>
+                    </td>
+                    <td className="py-1 pr-3">{text(['llm', 'routing', task], model, `route-${task}`)}</td>
+                    <td className="py-1">
+                      {imageTasks.has(task) && model === 'premium' ? (
+                        <span className="text-bad">Tidak boleh premium (mengirim gambar)</span>
+                      ) : (
+                        routeOwner(model, draft.llm.premium_provider, draft.llm.fallback)
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </details>
       </Section>

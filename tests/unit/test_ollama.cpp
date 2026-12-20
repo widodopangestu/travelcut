@@ -178,13 +178,13 @@ TEST_CASE("request_json refuses images for a text-only model", "[ollama][llm]") 
     CHECK(o.http.posts.empty());
 }
 
-TEST_CASE("LlmProviders routes tasks from config", "[ollama][llm]") {
+TEST_CASE("LlmRouter routes tasks from config", "[ollama][llm]") {
     test::FakeHttpClient http;
     Config config;
     config.llm.fallback = "ollama:qwen2.5:7b";
     config.llm.routing = {
         {"vision_keyframe", "ollama:qwen2.5vl:3b"}, {"story_plan", "premium"}, {"clip_summary", "openai:gpt"}};
-    LlmProviders providers(config, http);
+    LlmRouter providers(config, http);
     auto vision = providers.for_task("vision_keyframe");
     REQUIRE(vision.has_value());
     CHECK((*vision)->id() == "ollama:qwen2.5vl:3b");

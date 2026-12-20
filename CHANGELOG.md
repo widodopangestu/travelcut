@@ -5,6 +5,43 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Fase 12 – Pembagian kerja LLM dan mode tempel manual
+- `LlmRouter` (pengganti `LlmProviders`): setiap tugas AI dipilihkan penyedianya dari
+  `llm.routing`.
+  - `premium` diarahkan ke `llm.premium_provider`: `manual` (bawaan) atau `none` (model cadangan).
+  - `claude_code` dan `anthropic_api` dikenali tetapi ditolak sebagai "belum tersedia"; tidak
+    ada dependensi API baru.
+- `ManualProvider` (mode tempel manual):
+  - tugas premium membuat paket `work/<proyek>/manual/<tugas>.prompt.md` (instruksi, data
+    ringkas, JSON schema, contoh bentuk jawaban), lalu pipeline berhenti dengan status baru
+    `menunggu_jawaban`;
+  - jawaban yang ditempel diambil blok JSON-nya, divalidasi terhadap schema, dan disimpan per
+    hash permintaan (`answers/<hash>.json`), jadi tahap yang diulang dengan data sama tidak
+    bertanya lagi dan putaran perbaikan rencana edit tetap jalan;
+  - "Lewati, pakai model lokal" memakai `llm.fallback` sampai dipilih "Tanya Claude lagi";
+  - nama tugas memuat format atau output (`story_plan-shorts`), jadi tiap format punya paketnya
+    sendiri.
+- Anonimisasi: nama keluarga dari kamus istilah dan brief diganti perannya (Kakak, Adik; peran
+  kembar diberi nomor) sebelum paket dibuat, dan dikembalikan di jawaban. File di `manual/` tidak
+  pernah berisi nama asli. Bisa dimatikan dengan `llm.anonymize_names: false`.
+- Validasi config: tugas yang mengirim gambar (`vision_keyframe`) tidak boleh diarahkan ke
+  premium; rute harus `premium` atau `ollama:<model>`; `llm.fallback` harus model lokal.
+- Pekerjaan yang menunggu jawaban tidak menahan antrean. Mengirim jawaban atau melewati tugas
+  lewat API melanjutkan pekerjaan itu otomatis.
+- CLI: `travelcut answer <proyek> [tugas] [file|-] [--prompt|--lewati|--tanya-lagi]`;
+  `travelcut run` keluar dengan kode 3 dan menampilkan langkahnya saat menunggu jawaban.
+- Endpoint: `POST /api/projects/{id}/manual/{task}/reopen`. Jawaban dan lewati mengembalikan
+  pekerjaan yang dilanjutkan (`job`), dan daftar tugas menyertakan `prompt`.
+- Frontend:
+  - kartu "Menunggu jawaban Claude" di halaman Pipeline (Salin prompt, kotak tempel, daftar
+    masalah format, Lewati, Tanya Claude lagi);
+  - Langkah berikutnya dan riwayat pekerjaan menampilkan status menunggu;
+  - Pengaturan → Model AI: pilihan penyedia premium, tabel "Dikerjakan oleh" per tugas, dan
+    pilihan anonimisasi nama.
+- Panduan `docs/panduan/12-pembagian-llm.md`; glosarium, 07a, dan 07b diperbarui.
+- Test: unit (router, anonimisasi bolak-balik, ekstraksi dan validasi jawaban, rencana edit lewat
+  jawaban yang ditempel, status menunggu dan lanjut), API, CLI, komponen, dan E2E.
+
 ### Fase 11 – Bank Musik
 - Inbox lagu: file di `music/inbox/` (atau unggahan dari web) dianalisis, dipindah ke
   `music/library/`, lalu dicatat di `music_library.json` (schema v2, migrasi otomatis dari v1

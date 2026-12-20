@@ -1546,3 +1546,31 @@ Bagian ini diisi oleh Claude Code selama pengembangan: keputusan yang menyimpang
     - "Lagu tanpa lisensi lengkap tidak bisa dipakai render" diuji di test unit pemilih dan stage, di test integrasi render nyata, dan di test CLI.
     - "Halaman Bank Musik menampilkan stok per mood" diuji di test komponen dan E2E (desktop + 375 px).
     - Analisis BPM dan vokal baru dicoba pada audio sintetis; akurasinya pada lagu sungguhan perlu diamati.
+
+**2026-12-20 – Fase 12 (Pembagian LLM dan mode tempel manual).**
+
+1. **`LlmRouter`** menggantikan `LlmProviders`. Stage tetap menerima `LlmProviderFactory`, jadi tidak ada stage yang tahu penyedia mana yang dipakai.
+   - `premium_provider` `claude_code` dan `anthropic_api` dikenali tetapi ditolak dengan pesan "belum tersedia". Tidak ada kode atau dependensi API.
+   - Tanpa konteks proyek (misalnya label lagu dan saran lagu di Bank Musik), tugas premium memakai `llm.fallback`, karena tidak ada halaman Pipeline untuk menempel jawaban.
+2. **Nama tugas memuat cakupannya**: `<tugas>-<format/output>`, misalnya `story_plan-panduan_keluarga` dan `shorts_plan-shorts`. Rancangan menyebut `<tugas>.prompt.md`, tetapi satu proyek bisa punya beberapa format dan Shorts; tanpa cakupan, paketnya saling menimpa. `LlmRequest.scope` diisi oleh stage.
+3. **Jawaban disimpan per hash permintaan** (`answers/<hash>.json`; hash = SHA-256 dari prompt, versi, data setelah anonimisasi, dan schema).
+   - Tahap yang diulang dengan data sama memakai jawaban lama tanpa bertanya lagi.
+   - Putaran perbaikan rencana edit (maks. 3) tetap jalan: setiap putaran adalah permintaan baru, jadi muncul paket baru yang memuat daftar perbaikan.
+   - `<tugas>.answer.json` tetap ditulis sesuai rancangan, sebagai jawaban terakhir yang lolos pemeriksaan.
+4. **Paket prompt dibungkus `prompts/manual_package.md`** (v1), supaya teks untuk LLM tetap hanya ada di `prompts/`. File ini tidak punya schema sendiri; schema jawabannya milik tugas yang dibungkus, dan test prompt mengecualikannya. Hash permintaan tidak memakai teks pembungkus, jadi mengubah pembungkus tidak membuang jawaban lama.
+5. **"Lewati" berlaku tetap** (`<tugas>.skipped`) sampai "Tanya Claude lagi" (`/reopen`, `travelcut answer --tanya-lagi`). Tanpa itu, tugas yang dilewati akan bertanya lagi setiap kali tahap dijalankan ulang.
+6. **Status baru `menunggu_jawaban`** untuk pekerjaan dan catatan `worklog`.
+   - Pekerjaan yang menunggu tidak dianggap aktif, jadi antrean proyek lain tetap jalan.
+   - Jawaban atau lewati lewat API melanjutkan pekerjaan yang menunggu (`resume_waiting`). Jika ada pekerjaan lain yang sedang berjalan, pengguna menjalankan ulang tahapnya.
+   - Di CLI, `travelcut run` keluar dengan kode 3 (bukan 1), karena tidak ada yang gagal.
+7. **Anonimisasi**:
+   - Nama dari kamus istilah dan brief digabung per nama (huruf kecil) dan ejaan lain ikut diganti.
+   - Peran yang sama diberi nomor ("Anak 1", "Anak 2") agar jawaban bisa dikembalikan tanpa salah orang. Penggantian memakai batas kata (huruf UTF-8 dihitung sebagai huruf), nama terpanjang lebih dulu.
+   - File di `manual/` dan `answers/` hanya berisi peran; nama asli dimasukkan kembali saat jawaban dipakai. Kunci JSON tidak diubah.
+8. **Validasi config** (`validate_llm_config`) dijalankan saat memuat `config.yaml` dan saat menyimpan dari Pengaturan. Satu-satunya tugas gambar sekarang `vision_keyframe`, tercatat di `kImageTasks`. Frontend menyimpan salinan daftar itu (`imageTasks`) hanya untuk tanda di tabel; penolakannya tetap dari server. Selain itu, `LlmRouter` menolak permintaan bergambar ke premium apa pun isi config.
+9. **`ManualTasks` pindah ke `services/llm/`**, karena dipakai oleh `ManualProvider` di lapisan layanan, bukan hanya oleh API.
+10. **Paket prompt di HP**: menyalin ke clipboard butuh HTTPS atau localhost. Karena itu kartu selalu menampilkan isi paket agar bisa disalin manual saat browser menolak.
+11. **Kriteria selesai** "Rencana edit dan metadata satu video dibuat lewat paket prompt yang ditempel ke Claude, tanpa API key":
+    - Rencana edit diuji di test unit `PlanStage`: jawaban ditempel, satu putaran perbaikan, nama dikembalikan.
+    - Metadata diuji di test integrasi `MetadataStage` setelah render nyata, tanpa satu pun panggilan HTTP.
+    - Alurnya di web diuji di E2E (desktop + 375 px). Belum dicoba dengan chat Claude sungguhan pada footage sungguhan.

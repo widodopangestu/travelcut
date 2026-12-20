@@ -29,6 +29,7 @@ add_executable(travelcut_unit_tests
   unit/test_models.cpp
   unit/test_music.cpp
   unit/test_music_bank.cpp
+  unit/test_paste_mode.cpp
   unit/test_ollama.cpp
   unit/test_paths.cpp
   unit/test_plan_stage.cpp

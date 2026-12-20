@@ -28,7 +28,8 @@
             "enum": [
               "berhasil",
               "gagal",
-              "dibatalkan"
+              "dibatalkan",
+              "menunggu_jawaban"
             ]
           }
         },

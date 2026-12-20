@@ -79,3 +79,5 @@ export type MusicSource = NonNullable<MusicTrack['source']>;
 export type MusicTrackChange = NonNullable<
   paths['/api/music/{id}']['patch']['requestBody']
 >['content']['application/json'];
+export type ManualTask = Schemas['ManualTask'];
+export type ManualResult = Schemas['ManualResult'];

@@ -47,4 +47,5 @@ export const jobStatusLabel: Record<string, string> = {
   selesai: 'Selesai',
   gagal: 'Gagal',
   dibatalkan: 'Dibatalkan',
+  menunggu_jawaban: 'Menunggu jawaban Claude',
 };

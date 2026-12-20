@@ -12,7 +12,6 @@
 #include "app/AiFeedback.hpp"
 #include "app/ContentCalendar.hpp"
 #include "app/JobExecutor.hpp"
-#include "app/ManualTasks.hpp"
 #include "app/MusicBank.hpp"
 #include "app/Projects.hpp"
 #include "app/SampleProject.hpp"
@@ -37,6 +36,7 @@
 #include "core/Yaml.hpp"
 #include "core/YoutubeText.hpp"
 #include "services/SunCalc.hpp"
+#include "services/llm/ManualTasks.hpp"
 #include "stages/OutputStages.hpp"
 #include "stages/PlanStage.hpp"
 #include "stages/QualityStage.hpp"
@@ -78,6 +78,8 @@ std::string error_code_name(ErrorCode code) {
         return "cancelled";
     case ErrorCode::Conflict:
         return "conflict";
+    case ErrorCode::AwaitingAnswer:
+        return "awaiting_answer";
     case ErrorCode::Internal:
         break;
     }
@@ -264,6 +266,7 @@ int http_status(ErrorCode code) {
         return kUnprocessable;
     case ErrorCode::Conflict:
     case ErrorCode::Cancelled:
+    case ErrorCode::AwaitingAnswer:
         return kConflict;
     case ErrorCode::Network:
         return kBadGateway;
@@ -1603,6 +1606,11 @@ void Api::register_routes() {
             if (auto valid = SchemaRegistry::builtin().validate(kind, merged, std::string(kind) + ".yaml"); !valid) {
                 return ApiResponse::error(valid.error());
             }
+            if (std::string_view(key) == "config" && merged.contains("llm")) {
+                if (auto valid = validate_llm_config(merged.at("llm").get<LlmConfig>()); !valid) {
+                    return ApiResponse::error(valid.error());
+                }
+            }
             if (std::string_view(key) == "config" &&
                 merged.value("server", json::object()) != current->value("server", json::object())) {
                 restart = true;
@@ -1716,7 +1724,12 @@ void Api::register_routes() {
         response.content_type = "text/markdown; charset=utf-8";
         return response;
     });
-    add("POST", "/api/projects/{id}/manual/{task}/answer", [&paths](const ApiRequest& r, const Params& p) {
+    // Continues the job that waited for this answer, if any (not an error when none waits).
+    const auto resume = [this](const std::string& project) -> json {
+        auto job = deps_.jobs.resume_waiting(project);
+        return job ? json(*job) : json(nullptr);
+    };
+    add("POST", "/api/projects/{id}/manual/{task}/answer", [&paths, resume](const ApiRequest& r, const Params& p) {
         std::string pasted = r.body;
         if (auto body = json::parse(r.body, nullptr, false);
             body.is_object() && body.contains("text") && body.at("text").is_string() && body.size() == 1) {
@@ -1726,13 +1739,20 @@ void Api::register_routes() {
         if (!answer) {
             return ApiResponse::error(answer.error());
         }
-        return ApiResponse::json(kOk, {{"task", p.at("task")}, {"status", "terjawab"}, {"answer", *answer}});
+        return ApiResponse::json(
+            kOk, {{"task", p.at("task")}, {"status", "terjawab"}, {"answer", *answer}, {"job", resume(p.at("id"))}});
     });
-    add("POST", "/api/projects/{id}/manual/{task}/skip", [&paths](const ApiRequest&, const Params& p) {
+    add("POST", "/api/projects/{id}/manual/{task}/skip", [&paths, resume](const ApiRequest&, const Params& p) {
         if (auto skipped = skip_manual_task(paths, p.at("id"), p.at("task")); !skipped) {
             return ApiResponse::error(skipped.error());
         }
-        return ApiResponse::json(kOk, {{"task", p.at("task")}, {"status", "dilewati"}});
+        return ApiResponse::json(kOk, {{"task", p.at("task")}, {"status", "dilewati"}, {"job", resume(p.at("id"))}});
+    });
+    add("POST", "/api/projects/{id}/manual/{task}/reopen", [&paths](const ApiRequest&, const Params& p) {
+        if (auto reopened = reopen_manual_task(paths, p.at("id"), p.at("task")); !reopened) {
+            return ApiResponse::error(reopened.error());
+        }
+        return ApiResponse::json(kOk, {{"task", p.at("task")}, {"status", "menunggu"}});
     });
 
     // ---- AI quality (Fase 15 API)

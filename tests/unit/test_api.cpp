@@ -47,10 +47,15 @@ models::PlanSection section(const std::string& id, std::vector<models::Segment> 
 struct ApiFixture : test::StageFixture {
     std::vector<models::Job> executed;
     std::mutex mutex;
+    int waits{0};  // the first `waits` jobs stop for a Claude answer (paste mode)
     JobManager jobs{paths,
                     [this](const models::Job& j, const ProgressCallback&, const std::stop_token&) -> Result<void> {
                         const std::scoped_lock lock(mutex);
                         executed.push_back(j);
+                        if (waits > 0) {
+                            --waits;
+                            return make_error(ErrorCode::AwaitingAnswer, "Menunggu jawaban Claude untuk tugas x.");
+                        }
                         return {};
                     }};
     std::vector<MusicTask> music_tasks;
@@ -507,6 +512,26 @@ TEST_CASE("API paste mode and AI feedback", "[server][api]") {
                      json{{"text", "```json\n{\"texts\": [\"PANTAI!\"]}\n```"}}.dump());
     REQUIRE(ok.status == 200);
     CHECK(ApiFixture::body(ok)["answer"]["texts"][0] == "PANTAI!");
+    CHECK(ApiFixture::body(ok)["job"].is_null());  // nothing was waiting
+
+    // A job that waits for the answer continues once it is given (or skipped).
+    f.waits = 1;
+    models::Job run;
+    run.project = "trip";
+    run.stage = "semua";
+    REQUIRE(f.jobs.submit(run));
+    REQUIRE(f.jobs.wait_idle(5s));
+    auto listed = ApiFixture::body(f.call("GET", "/api/jobs", "", {{"project", "trip"}}));
+    CHECK(listed.dump().find("menunggu_jawaban") != std::string::npos);
+    auto resumed = f.call("POST", "/api/projects/trip/manual/thumbnail_text/skip");
+    REQUIRE(resumed.status == 200);
+    CHECK(ApiFixture::body(resumed)["job"]["stage"] == "semua");
+    REQUIRE(f.jobs.wait_idle(5s));
+    CHECK(f.executed.size() == 2);
+    auto reopened = f.call("POST", "/api/projects/trip/manual/thumbnail_text/reopen");
+    CHECK(reopened.status == 200);
+    CHECK(ApiFixture::body(reopened)["status"] == "menunggu");
+    CHECK(f.call("POST", "/api/projects/trip/manual/lain/reopen").status == 404);
     CHECK(f.call("POST", "/api/projects/trip/manual/thumbnail_text/skip").status == 200);
     CHECK(f.call("POST", "/api/projects/trip/manual/lain/skip").status == 404);
     CHECK(f.call("GET", "/api/projects/tidak-ada/manual").status == 404);

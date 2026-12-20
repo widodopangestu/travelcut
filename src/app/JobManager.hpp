@@ -64,6 +64,10 @@ public:
     // "dibatalkan" when its stage notices.
     Result<models::Job> cancel(const std::string& id);
 
+    // Paste mode: the project's latest job that waits for Claude's answer runs again (its
+    // finished stages are skipped). NotFound when no job waits; Conflict when another job is active.
+    Result<models::Job> resume_waiting(const std::string& project);
+
     [[nodiscard]] std::vector<models::Job> list(const std::optional<std::string>& project = std::nullopt) const;
     [[nodiscard]] std::optional<models::Job> find(const std::string& id) const;
     [[nodiscard]] std::optional<models::Job> active_for(const std::string& project) const;

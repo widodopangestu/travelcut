@@ -125,6 +125,7 @@ Result<void> ShortsPlanStage::run(StageContext& ctx) {
             if (!request) {
                 return tl::unexpected(request.error());
             }
+            request->scope = format_;
             auto answer = request_json(**provider, *request, ctx.stop);
             if (!answer) {
                 if (answer.error().code == ErrorCode::Cancelled) {

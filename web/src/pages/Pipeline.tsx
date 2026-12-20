@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { useCancelJob, useDeleteProject, useJobs, useProject, useProjectLog, useRunStage } from '../api/queries';
+import { useCancelJob, useDeleteProject, useJobs, useManualTasks, useProject, useProjectLog, useRunStage } from '../api/queries';
 import type { Job, JobEvent, ProjectStatus, StageState } from '../api/types';
 import { stepForPage } from '../calendar';
+import { ManualTasksCard } from '../components/ManualTasksCard';
 import { OutputsPanel } from '../components/OutputsPanel';
 import { StatusChanger } from '../components/StatusChanger';
 import { NextStepBox } from '../components/NextStepBox';
@@ -20,6 +21,7 @@ import {
 import { useLiveEvents } from '../hooks/JobEventsContext';
 import { useWorkTimer } from '../hooks/useWorkTimer';
 import { estimateRemainingS, formatDuration } from '../hooks/useEta';
+import { waitingTasks } from '../llm';
 import { jobStatusLabel, stageLabel, stages } from '../stages';
 
 // Project page tabs. They also run the automatic work timer of the page's workflow step.
@@ -189,7 +191,9 @@ function History({ project }: { project: string }) {
       <ul className="space-y-2 text-sm">
         {finished.map((j) => (
           <li key={j.id} className="flex flex-wrap items-baseline gap-2">
-            <Badge tone={j.status === 'selesai' ? 'good' : j.status === 'gagal' ? 'bad' : 'neutral'}>{jobStatusLabel[j.status]}</Badge>
+            <Badge tone={j.status === 'selesai' ? 'good' : j.status === 'gagal' ? 'bad' : j.status === 'menunggu_jawaban' ? 'warn' : 'neutral'}>
+              {jobStatusLabel[j.status]}
+            </Badge>
             <span>{stageLabel(j.stage)}</span>
             {j.finished_at && <span className="text-xs text-muted">{new Date(j.finished_at).toLocaleString('id-ID')}</span>}
             {j.status === 'gagal' && j.message && <p className="w-full text-bad">{j.message}</p>}
@@ -207,6 +211,8 @@ export function Pipeline() {
   const remove = useDeleteProject();
   const navigate = useNavigate();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const manual = useManualTasks(id);
+  const waiting = waitingTasks(manual.data?.tasks ?? []).length;
 
   if (detail.isLoading) {
     return <Loading what="proyek" />;
@@ -228,8 +234,9 @@ export function Pipeline() {
       </PageHeader>
       <ProjectTabs id={id} current="pipeline" status={project.status} />
       {active && <ActiveJob job={active} event={live} />}
+      <ManualTasksCard project={id} />
       <div className="mb-5">
-        <NextStepBox project={project} stages={states} active={active} shots={shots} />
+        <NextStepBox project={project} stages={states} active={active} shots={shots} waiting={active ? 0 : waiting} />
       </div>
       <section className="card mb-5" aria-label="Tahap pipeline">
         <h2 className="mb-1 font-semibold">Tahap</h2>

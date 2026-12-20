@@ -18,7 +18,8 @@ enum class ErrorCode {
     Network,
     Timeout,
     Cancelled,
-    Conflict,  // busy: another job or program is working on the same thing
+    Conflict,        // busy: another job or program is working on the same thing
+    AwaitingAnswer,  // paste mode: the pipeline waits for the user to paste Claude's answer
     Internal,
 };
 

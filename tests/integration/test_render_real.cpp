@@ -12,6 +12,8 @@
 #include "services/FFmpeg.hpp"
 #include "services/ProcessRunner.hpp"
 #include "services/SystemProbe.hpp"
+#include "services/llm/LlmCall.hpp"
+#include "services/llm/ManualTasks.hpp"
 #include "stages/IngestStage.hpp"
 #include "stages/MusicStage.hpp"
 #include "stages/OutputStages.hpp"
@@ -20,6 +22,7 @@
 #include "stages/RenderStage.hpp"
 #include "stages/ShortsPlanStage.hpp"
 #include "support/StageFixture.hpp"
+#include "support/TestSupport.hpp"
 
 using namespace tc;
 using Catch::Matchers::ContainsSubstring;
@@ -226,6 +229,59 @@ private:
 };
 
 }  // namespace
+
+// Fase 12 done criterion: the metadata of one video is made through a prompt package pasted
+// into Claude, without an API key.
+TEST_CASE("YouTube metadata through a pasted Claude answer", "[publish][integration][manual]") {
+    RenderFixture f;
+    f.write_plan();
+    test::write_file(f.paths.glossary_file(),
+                     "schema_version: 1\nplaces: [\"Pantai Contohsari\"]\nfamily:\n  - name: Rara\n    role: Kakak\n");
+    f.config.llm.premium_provider = "manual";
+    f.config.llm.fallback = "ollama:qwen2.5:7b";
+    f.config.llm.routing = {{"youtube_metadata", "premium"}};
+    auto ctx = f.ctx();
+    auto music = MusicStage(f.process).run(ctx);
+    INFO((music ? std::string() : music.error().message + "\n" + music.error().detail));
+    REQUIRE(music.has_value());
+    REQUIRE(RenderStage(f.process, f.system, nullptr, RenderOptions{true, "", false}).run(ctx).has_value());
+
+    test::FakeHttpClient http;  // never called: no local model is asked
+    LlmRouter router(f.config, http, ManualContext{&f.paths, f.project});
+    MetadataStage metadata([&router](std::string_view task) { return router.for_task(task); });
+    auto waiting = metadata.run(ctx);
+    REQUIRE_FALSE(waiting.has_value());
+    CHECK(waiting.error().code == ErrorCode::AwaitingAnswer);
+    const std::string task = "youtube_metadata-uji";
+    const auto package = test::read_file(f.project_dir() / "manual" / (task + ".prompt.md"));
+    CHECK_THAT(package, ContainsSubstring("0:02 Main (Isi)"));
+    CHECK_THAT(package, ContainsSubstring("## Format jawaban"));
+    CHECK_FALSE(metadata.is_complete(ctx));
+
+    // What a person copies back from the Claude chat, extra text included.
+    const std::string pasted = R"(Tentu, ini judul dan deskripsinya:
+
+```json
+{"titles": ["Kakak Main Ombak di Pantai", "Pantai Ramah Anak?", "Seharian di Pantai"],
+ "description": "Kakak main ombak dan pasir seharian, lalu kami makan siang di warung dekat pantai.",
+ "tags": ["pantai", "liburan keluarga", "main ombak"]}
+```
+
+Semoga cocok!)";
+    auto saved = save_manual_answer(f.paths, f.project, task, pasted);
+    INFO((saved ? std::string() : saved.error().message + "\n" + saved.error().detail));
+    REQUIRE(saved.has_value());
+    auto made = metadata.run(ctx);
+    INFO((made ? std::string() : made.error().message + "\n" + made.error().detail));
+    REQUIRE(made.has_value());
+    auto meta = load_document<models::YoutubeMetadata>(f.project_dir() / "youtube.json");
+    REQUIRE(meta.has_value());
+    CHECK(meta->titles[0] == "Rara Main Ombak di Pantai");  // the role became the name again
+    CHECK_THAT(meta->description, ContainsSubstring("Rara main ombak"));
+    REQUIRE(meta->generated_by.has_value());
+    CHECK(meta->generated_by->provider == "manual");
+    CHECK(http.posts.empty());
+}
 
 TEST_CASE("thumbnails and YouTube metadata from a rendered preview", "[publish][integration]") {
     RenderFixture f;

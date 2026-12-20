@@ -15,6 +15,7 @@ export function nextStep(
   states: StageState[] | undefined,
   active?: Job,
   shots?: { has_shotlist: boolean },
+  waiting = 0, // Claude tasks waiting for a pasted answer
 ): NextStep {
   if (active) {
     const where = stageLabel(active.current_stage ?? active.stage);
@@ -23,6 +24,11 @@ export function nextStep(
         active.status === 'antri'
           ? `Menunggu giliran (${where}). Pekerjaan berjalan satu per satu; Anda boleh menutup browser.`
           : `Sedang diproses: ${where}${active.percent ? ` (${Math.round(active.percent)}%)` : ''}. Anda boleh menutup browser; prosesnya tetap jalan.`,
+    };
+  }
+  if (waiting > 0) {
+    return {
+      text: `Pipeline menunggu jawaban Claude (${waiting} tugas). Salin paket prompt dari kartu "Menunggu jawaban Claude", tempel ke chat Claude, lalu tempel jawabannya kembali. Pipeline lanjut sendiri setelahnya.`,
     };
   }
   if (!states || states.length === 0) {

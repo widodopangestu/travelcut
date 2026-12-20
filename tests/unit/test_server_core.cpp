@@ -6,7 +6,6 @@
 
 #include "app/AiFeedback.hpp"
 #include "app/JobManager.hpp"
-#include "app/ManualTasks.hpp"
 #include "app/Pipeline.hpp"
 #include "app/Projects.hpp"
 #include "app/ServerSecurity.hpp"
@@ -16,6 +15,7 @@
 #include "core/Yaml.hpp"
 #include "services/LocalCa.hpp"
 #include "services/Network.hpp"
+#include "services/llm/ManualTasks.hpp"
 #include "support/StageFixture.hpp"
 
 using namespace tc;

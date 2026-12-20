@@ -287,6 +287,7 @@ Result<void> PlanStage::run(StageContext& ctx) {
         if (!request) {
             return tl::unexpected(request.error());
         }
+        request->scope = in.output;  // paste mode: one package per output
         auto answer = request_json(**storyteller, *request, ctx.stop);
         if (!answer) {
             return tl::unexpected(answer.error());

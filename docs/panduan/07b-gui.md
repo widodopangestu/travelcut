@@ -74,6 +74,9 @@ tahap-tahap pemrosesan:
 - Saat ada pekerjaan berjalan, kotak di atas menunjukkan tahap, persentase, pesan, dan
   **perkiraan sisa waktu**. Perkiraan dihitung dari kecepatan sejauh ini, jadi di awal masih
   kasar.
+- Kartu **Menunggu jawaban Claude** muncul saat pipeline berhenti di tugas premium (rencana edit,
+  judul, teks thumbnail). Salin paket prompt ke chat Claude, tempel jawabannya, dan pipeline
+  lanjut sendiri. Langkah lengkapnya ada di [12-pembagian-llm.md](12-pembagian-llm.md).
 - **Batalkan** menghentikan pekerjaan di titik aman. Hasil tahap yang sudah selesai tetap
   tersimpan.
 - Anda boleh menutup browser atau mematikan layar HP: pekerjaan tetap berjalan di server. Jika
@@ -115,8 +118,9 @@ kebenaran. Cara membaca skor dan masalah kualitas ada di [03-analisis.md](03-ana
   Langkah lengkapnya ada di [07a-server.md](07a-server.md).
 - **Cek sistem**: sama dengan `travelcut doctor`. Klik **Periksa ulang** setelah memperbaiki
   sesuatu.
-- **Model AI**: alamat Ollama, model cadangan, dan model per tugas. Komputer tanpa GPU besar
-  sebaiknya memakai model 7B, misalnya `ollama:qwen2.5:7b`.
+- **Model AI**: siapa yang mengerjakan tugas premium (Claude lewat tempel manual, atau model lokal),
+  alamat Ollama, model cadangan, dan model per tugas. Komputer tanpa GPU besar sebaiknya memakai
+  model 7B, misalnya `ollama:qwen2.5:7b`. Lihat [12-pembagian-llm.md](12-pembagian-llm.md).
 - **Transkripsi**, **Render**, **Server**: isi `config.yaml` yang paling sering diubah. Bagian
   Server baru berlaku setelah `travelcut-server` dijalankan ulang.
 - **Lanjutan: gaya video**: isi `style.yaml` (warna, font, subtitle, thumbnail) dalam bentuk

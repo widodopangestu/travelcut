@@ -48,6 +48,9 @@ TEST_CASE("every prompt in prompts/ parses and names a valid answer schema", "[p
         const auto prompt = parse_prompt(file.text(), file.path);
         REQUIRE(prompt.has_value());
         CHECK(prompt->name + ".md" == std::string(file.path));
+        if (prompt->name == "manual_package") {
+            continue;  // wraps another prompt for paste mode; the answer schema is that prompt's
+        }
         REQUIRE_FALSE(prompt->schema.empty());
         const auto schema_text = find_embedded(embedded::schema_files(), prompt->schema + ".schema.json");
         REQUIRE(schema_text.has_value());

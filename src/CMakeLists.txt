@@ -11,7 +11,8 @@ add_library(travelcut_core STATIC
   app/MusicBank.cpp
   app/MusicJobs.cpp
   app/JobManager.cpp
-  app/ManualTasks.cpp
+  services/llm/ManualTasks.cpp
+  services/llm/ManualProvider.cpp
   app/Pipeline.cpp
   app/Projects.cpp
   app/ServerSecurity.cpp
@@ -51,6 +52,7 @@ add_library(travelcut_core STATIC
   core/ShotSync.cpp
   core/Cards.cpp
   core/AudioAnalysis.cpp
+  core/Anonymizer.cpp
   core/Calendar.cpp
   core/WorkTime.cpp
   core/CropPath.cpp
