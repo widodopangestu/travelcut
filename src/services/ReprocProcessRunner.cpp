@@ -69,7 +69,11 @@ Result<ProcessResult> ReprocProcessRunner::run(const std::vector<std::string>& a
     spdlog::debug("menjalankan: {}", quote_for_log(argv));
 
     reproc::options opts;
-    opts.redirect.in.type = reproc::redirect::discard;
+    if (options.inherit_stdio) {
+        opts.redirect.parent = true;
+    } else {
+        opts.redirect.in.type = reproc::redirect::discard;
+    }
     std::string working_dir;
     if (options.working_dir) {
         working_dir = options.working_dir->string();
@@ -106,8 +110,8 @@ Result<ProcessResult> ReprocProcessRunner::run(const std::vector<std::string>& a
     ProcessResult result;
     LineSplitter lines(options.on_stdout_line);
     std::array<std::uint8_t, kReadChunk> buffer{};
-    bool out_open = true;
-    bool err_open = true;
+    bool out_open = !options.inherit_stdio;
+    bool err_open = !options.inherit_stdio;
     while (out_open || err_open) {
         if (options.stop.stop_requested()) {
             return tl::unexpected(cancelled());

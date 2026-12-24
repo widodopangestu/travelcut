@@ -30,6 +30,9 @@ struct ProcessOptions {
     std::function<void(std::string_view)> on_stdout_data;
     // When stop is requested the program is terminated and ErrorCode::Cancelled returned.
     std::stop_token stop;
+    // Interactive programs (a text editor): stdin/stdout/stderr are the terminal's; nothing is
+    // captured.
+    bool inherit_stdio{false};
 
     static ProcessOptions with_timeout(std::chrono::milliseconds limit) {
         ProcessOptions options;

@@ -16,14 +16,14 @@ std::string shorten(const std::string& text) {
 
 }  // namespace
 
-OllamaClient::OllamaClient(IHttpClient& http, std::string base_url, std::chrono::milliseconds timeout)
-    : http_(http), base_url_(std::move(base_url)), timeout_(timeout) {
+OllamaClient::OllamaClient(IHttpClient& http, std::string base_url, std::chrono::milliseconds timeout, int num_ctx)
+    : http_(http), base_url_(std::move(base_url)), timeout_(timeout), num_ctx_(num_ctx) {
     while (!base_url_.empty() && base_url_.back() == '/') {
         base_url_.pop_back();
     }
 }
 
-nlohmann::json OllamaClient::chat_body(const OllamaChatRequest& request) {
+nlohmann::json OllamaClient::chat_body(const OllamaChatRequest& request, int num_ctx) {
     nlohmann::json messages = nlohmann::json::array();
     if (!request.system.empty()) {
         messages.push_back({{"role", "system"}, {"content", request.system}});
@@ -40,13 +40,16 @@ nlohmann::json OllamaClient::chat_body(const OllamaChatRequest& request) {
     if (!request.format.is_null()) {
         body["format"] = request.format;
     }
+    if (num_ctx > 0) {
+        body["options"]["num_ctx"] = num_ctx;
+    }
     return body;
 }
 
 Result<std::string> OllamaClient::chat(const OllamaChatRequest& request, std::stop_token stop) {
     const std::string url = base_url_ + "/api/chat";
     spdlog::debug("Ollama chat model={} images={}", request.model, request.images_base64.size());
-    auto response = http_.post_json(url, chat_body(request).dump(), timeout_, std::move(stop));
+    auto response = http_.post_json(url, chat_body(request, num_ctx_).dump(), timeout_, std::move(stop));
     if (!response) {
         const auto& e = response.error();
         if (e.code == ErrorCode::Cancelled) {

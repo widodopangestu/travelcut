@@ -12,6 +12,7 @@ tools:
 ollama:
   url: "http://127.0.0.1:11434"
   timeout_s: 300
+  num_ctx: 12288      # panjang konteks model; rencana edit butuh ruang untuk daftar momen
 
 whisper:
   # Nama file model di folder models/ dalam folder data.

@@ -5,6 +5,24 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Fase 4 – Perencanaan edit
+- Tahap **plan** (map-reduce): ringkasan per klip (`prompts/summarize_clip.md`,
+  `clip_summaries.json`, bisa dilanjutkan), lalu rencana cerita (`prompts/plan_story.md`) dengan
+  gaya vlog keluarga yang hangat dari `style.yaml`.
+- Validator rencana edit: total ±15% dari target, porsi bagian ±20%, segmen ≥ 1,5 detik, tidak
+  memotong kalimat, di dalam durasi klip, footage tidak dipakai dua kali, bagian wajib terisi dan
+  berurutan, bagian terakhir ≥ 20 detik untuk end screen, teks lokasi hanya dari kamus istilah,
+  peringatan untuk footage bermasalah berat.
+- Perapian otomatis (titik potong ke batas kalimat, durasi bagian) dan maksimal 3 putaran
+  perbaikan ke LLM; rencana valid pertama disimpan sebagai `edit_plan.<format>.ai.json` dan
+  tidak pernah ditimpa.
+- Format video `data/formats/panduan_keluarga.yaml` dengan bagian opsional; target durasi
+  menyesuaikan jumlah footage yang layak pakai.
+- Perintah `travelcut plan-edit <proyek> [--cek]`: buka rencana di `$EDITOR`, lalu periksa.
+- Pengaturan `ollama.num_ctx` (panjang konteks model, bawaan 12288).
+- Daftar masalah validasi kini tampil di layar saat tahap gagal.
+- Panduan `docs/panduan/04-rencana-edit.md`.
+
 ### Fase 3 – Analisis & kualitas
 - Tahap **analyze** (`travelcut run`):
   - deteksi scene dengan OpenCV (scene panjang dibagi per ±30 detik);

@@ -190,6 +190,7 @@ File hasil kerja per proyek di `work/<project>/`:
 | `transcript.json` + `*.srt` | transcribe | segmen dan kata dengan timestamp |
 | `scenes.json` | analyze | keyframe, deskripsi AI, kategori shot, skor, masalah kualitas |
 | `gap_report.json/.md` | evaluasi | shot terpenuhi, perlu diulang, belum ada, saran untuk besok |
+| `clip_summaries.json` | plan | ringkasan per klip, bagian cerita yang cocok, momen terbaik (langkah map; sejak Fase 4) |
 | `edit_plan.<format>.json` | plan, editor | segmen (klip, start, end, alasan), bagian cerita, judul bab, teks lokasi, mood musik, area blur (Fase 7C), segmen narasi (Fase 13) |
 | `edit_plan.<format>.ai.json` | plan | salinan rencana pertama dari AI, tidak pernah ditimpa (untuk ukuran “dipakai tanpa diubah”) |
 | `music.json` | music | lagu per bagian, volume, ducking |
@@ -1207,3 +1208,18 @@ Bagian ini diisi oleh Claude Code selama pengembangan: keputusan yang menyimpang
 13. **Golden file** dikunci ke akhir baris LF lewat `.gitattributes` (job Windows gagal karena checkout CRLF).
 14. **Job Windows di CI hanya berjalan setelah merge ke `main`** atau saat dijalankan manual (Actions → CI → Run workflow, `workflow_dispatch`), tidak di setiap PR, karena menit Windows dihitung dua kali lipat dan kuota Actions repo private terbatas. Job ini tetap belum wajib sampai Fase 16.
 15. **Pemicu `push` CI dibatasi ke `main`.** Cabang fase diuji lewat event `pull_request`; sebelumnya setiap push ke cabang ber-PR menjalankan CI dua kali (push + pull_request). Push ke cabang tanpa PR tidak lagi memicu CI; jalankan manual lewat `workflow_dispatch` jika perlu.
+
+**2026-12-18 – Fase 4 (perencanaan edit).**
+
+1. **Format video** di `data/formats/<id>.yaml` dengan schema `format.schema.json`: target durasi, durasi minimum, `end_screen_s`, `min_segment_s`, `max_footage_use`, bagian cerita (`share` berjumlah 1, `optional`), dan daftar `music_moods`. Fase 4 hanya membawa `panduan_keluarga`; format lain di Fase 9. File format pengguna dipakai utuh (tidak digabung dengan bawaan) supaya porsi bagian tetap konsisten.
+2. **Target durasi efektif** = target format, tetapi paling banyak `max_footage_use` (60%) dari footage yang layak pakai (scene tanpa masalah berat), dan paling sedikit `min_duration_s` (60 detik). Tanpa ini, footage `samples/` atau trip pendek tidak akan pernah lolos aturan ±15% dari 12 menit. Target disimpan di rencana (`target_duration_s`) dan dipakai lagi saat memeriksa hasil edit pengguna.
+3. **Bagian opsional** (perjalanan, penginapan, kuliner, rekap) boleh kosong jika tidak ada footage-nya; porsi bagian yang ada dihitung ulang. "Semua bagian format terisi" berlaku untuk bagian wajib. **End screen**: bagian terakhir harus bagian penutup format dan minimal `end_screen_s`; jika porsinya lebih kecil (video pendek), targetnya dinaikkan ke 20 detik dan bagian lain dikecilkan.
+4. **Momen**: LLM tidak menulis ID klip atau timestamp bebas, tetapi memilih ID momen pendek (`m12`) dari daftar scene dan sorotan ringkasan klip, lalu memberi detik di dalam klip momen itu. Daftar dibatasi 150 momen (skor tertinggi, ucapan dihitung lebih).
+5. **Perapian mekanis sebelum validasi** (`tidy_plan`): potongan dijepit ke durasi klip, digeser keluar dari kalimat (batas kalimat dari segmen transkrip), lalu segmen dipendekkan/dipanjangkan (ujung akhir, lalu awal; tidak melewati pemakaian lain klip yang sama dan tidak berhenti di tengah kalimat) agar tiap bagian mendekati targetnya. Masalah yang tersisa baru dikirim ke LLM. Ini membuat model 7B di CPU lebih sering menghasilkan rencana valid tanpa koreksi manual.
+6. **Loop perbaikan**: rencana pertama + maksimal 3 putaran perbaikan (jawaban sebelumnya + daftar masalah ditambahkan ke prompt), di atas retry schema `request_json`. Jika tetap tidak valid, rencana dengan masalah paling sedikit disimpan sebagai `edit_plan.<format>.json` dan tahap gagal dengan pesan yang menyarankan `travelcut plan-edit`; tahap plan dianggap selesai jika file itu valid, jadi `travelcut run` melanjutkan setelah pengguna memperbaikinya.
+7. **Teks lokasi** hanya boleh nama dari `data/glossary.yaml` (`places`), dicek validator (tidak peka huruf besar/kecil), sesuai larangan mengarang fakta lokasi.
+8. **Footage bermasalah berat** hanya peringatan, bukan error, supaya trip dengan footage terbatas tetap bisa dibuat videonya.
+9. **`edit_plan.<format>.ai.json`** ditulis sekali dari rencana valid pertama dan tidak pernah ditimpa, termasuk oleh `--from plan`.
+10. **`travelcut plan-edit <proyek> [--cek]`**: editor dari `VISUAL`/`EDITOR` (dipisah per spasi, tanpa shell), bawaan `nano` atau Notepad; proses editor memakai terminal langsung (`ProcessOptions::inherit_stdio`). Salinan `.bak` dibuat sebelum diedit; jika tidak valid dan berjalan di terminal, pengguna ditanya untuk membuka editor lagi.
+11. **`ollama.num_ctx`** (bawaan 12288) dikirim ke Ollama karena konteks bawaan Ollama terlalu kecil untuk daftar momen.
+12. **Pesan error validasi** (`ErrorCode::Validation`) kini menampilkan daftar masalahnya di CLI, tidak hanya di log.

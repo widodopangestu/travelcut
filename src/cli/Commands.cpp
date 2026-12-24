@@ -6,6 +6,7 @@
 #include <format>
 #include <iostream>
 #include <map>
+#include <sstream>
 #include <thread>
 
 #include <spdlog/spdlog.h>
@@ -14,10 +15,12 @@
 #include <io.h>
 #define TC_ISATTY(fd) _isatty(fd)
 #define TC_STDERR_FD 2
+#define TC_STDIN_FD 0
 #else
 #include <unistd.h>
 #define TC_ISATTY(fd) isatty(fd)
 #define TC_STDERR_FD STDERR_FILENO
+#define TC_STDIN_FD STDIN_FILENO
 #endif
 
 #include "core/ClipOrder.hpp"
@@ -31,6 +34,7 @@
 #include "services/llm/LlmCall.hpp"
 #include "stages/AnalyzeStage.hpp"
 #include "stages/IngestStage.hpp"
+#include "stages/PlanStage.hpp"
 #include "stages/StageRunner.hpp"
 #include "stages/TranscribeStage.hpp"
 
@@ -52,7 +56,9 @@ extern "C" void on_interrupt(int /*signal*/) {
 
 void print_error(const Error& error) {
     std::cerr << "Kesalahan: " << error.message << "\n";
-    if (!error.detail.empty()) {
+    if (error.code == ErrorCode::Validation && !error.detail.empty()) {
+        std::cerr << error.detail;  // the list of problems is meant for the user
+    } else if (!error.detail.empty()) {
         spdlog::debug("detail: {}", error.detail);
     }
 }
@@ -78,6 +84,7 @@ std::vector<std::unique_ptr<IStage>> make_stages(IProcessRunner& process, const 
     stages.push_back(std::make_unique<TranscribeStage>(process, [model] { return make_whisper_engine(model); }));
     stages.push_back(
         std::make_unique<AnalyzeStage>(process, [&llm](std::string_view task) { return llm.for_task(task); }));
+    stages.push_back(std::make_unique<PlanStage>([&llm](std::string_view task) { return llm.for_task(task); }));
     return stages;
 }
 
@@ -131,7 +138,7 @@ private:
 }  // namespace
 
 std::vector<std::string> pipeline_stage_names() {
-    return {"ingest", "transcribe", "analyze"};
+    return {"ingest", "transcribe", "analyze", "plan"};
 }
 
 int cmd_new(const Paths& paths, const NewArgs& args) {
@@ -340,6 +347,117 @@ int cmd_clock(const Paths& paths, const ClockArgs& args) {
                                  c.device);
     }
     return kExitOk;
+}
+
+std::vector<std::string> editor_command(const char* visual, const char* editor) {
+    for (const char* value : {visual, editor}) {
+        if (value == nullptr) {
+            continue;
+        }
+        std::vector<std::string> argv;
+        std::istringstream words{std::string(value)};
+        for (std::string w; words >> w;) {
+            argv.push_back(w);
+        }
+        if (!argv.empty()) {
+            return argv;
+        }
+    }
+#ifdef _WIN32
+    return {"notepad"};
+#else
+    return {"nano"};
+#endif
+}
+
+namespace {
+
+std::string clock_text(double seconds) {
+    const long s = std::lround(seconds);
+    return std::format("{}:{:02}", s / 60, s % 60);  // NOLINT(readability-magic-numbers)
+}
+
+void print_plan(const PlanCheck& check) {
+    for (const auto& section : check.plan.sections) {
+        std::cout << std::format("  {:<12} {:>6}  {} segmen  {}\n", section.id, clock_text(section_duration(section)),
+                                 section.segments.size(), section.chapter_title);
+    }
+    std::cout << std::format("  {:<12} {:>6}  (target {})\n", "total", clock_text(plan_duration(check.plan)),
+                             clock_text(check.plan.target_duration_s));
+}
+
+bool ask_yes(const std::string& question) {
+    if (TC_ISATTY(TC_STDIN_FD) == 0) {
+        return false;
+    }
+    std::cout << question << " [Y/n] " << std::flush;
+    std::string answer;
+    if (!std::getline(std::cin, answer)) {
+        return false;
+    }
+    return answer.empty() || answer[0] == 'y' || answer[0] == 'Y';
+}
+
+}  // namespace
+
+int cmd_plan_edit(const Paths& paths, const PlanEditArgs& args) {
+    auto inputs = load_plan_inputs(paths, args.project);
+    if (!inputs) {
+        print_error(inputs.error());
+        return kExitProblem;
+    }
+    const auto file = inputs->plan_file(paths);
+    if (!fs::exists(file)) {
+        std::cerr << "Kesalahan: rencana edit " << file.filename().string()
+                  << " belum ada. Buat dulu dengan: travelcut run " << args.project << " --to plan\n";
+        return kExitProblem;
+    }
+    bool backed_up = false;
+    for (;;) {
+        if (!args.check_only) {
+            if (!backed_up) {
+                std::error_code ec;
+                fs::copy_file(file, fs::path(file.string() + ".bak"), fs::copy_options::overwrite_existing, ec);
+                backed_up = true;
+            }
+            auto argv = editor_command(std::getenv("VISUAL"), std::getenv("EDITOR"));  // NOLINT(concurrency-mt-unsafe)
+            argv.push_back(file.string());
+            std::cout << "Membuka " << file.filename().string() << " dengan " << argv.front()
+                      << ". Simpan lalu tutup editor untuk memeriksa rencana.\n";
+            ProcessOptions options;
+            options.inherit_stdio = true;
+            options.timeout = std::chrono::hours(24);  // NOLINT(readability-magic-numbers)
+            ReprocProcessRunner process;
+            auto edited = process.run(argv, options);
+            if (!edited) {
+                std::cerr << "Kesalahan: editor \"" << argv.front()
+                          << "\" tidak bisa dibuka. Atur variabel EDITOR, misalnya: EDITOR=nano travelcut plan-edit "
+                          << args.project << "\n";
+                return kExitProblem;
+            }
+        }
+        auto check = check_plan_file(paths, *inputs);
+        if (!check) {
+            print_error(check.error());
+            std::cerr << check.error().detail;
+        } else {
+            print_plan(*check);
+            if (!has_errors(check->issues)) {
+                if (!check->issues.empty()) {
+                    std::cout << describe_issues(check->issues);
+                }
+                std::cout << "Rencana edit valid. Lanjutkan dengan: travelcut run " << args.project << "\n";
+                return kExitOk;
+            }
+            std::cerr << "Rencana edit belum valid:\n" << describe_issues(check->issues);
+        }
+        if (args.check_only || !ask_yes("Buka lagi editor untuk memperbaiki?")) {
+            if (backed_up) {
+                std::cerr << "Salinan sebelum diedit: " << file.filename().string() << ".bak\n";
+            }
+            return kExitProblem;
+        }
+    }
 }
 
 }  // namespace tc::cli

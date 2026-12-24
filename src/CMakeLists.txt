@@ -8,6 +8,7 @@ add_library(travelcut_core STATIC
   core/Document.cpp
   core/Embedded.cpp
   core/FootageQuality.cpp
+  core/Format.cpp
   core/FrameAnalysis.cpp
   core/Glossary.cpp
   core/JsonFile.cpp
@@ -16,12 +17,14 @@ add_library(travelcut_core STATIC
   core/Migration.cpp
   core/Models.cpp
   core/Paths.cpp
+  core/PlanValidator.cpp
   core/ProjectStore.cpp
   core/Prompt.cpp
   core/Redact.cpp
   core/SceneDetector.cpp
   core/Schema.cpp
   core/Speech.cpp
+  core/StoryInput.cpp
   core/Subtitles.cpp
   core/TimeUtil.cpp
   core/Yaml.cpp
@@ -36,6 +39,7 @@ add_library(travelcut_core STATIC
   services/llm/OllamaProvider.cpp
   stages/AnalyzeStage.cpp
   stages/IngestStage.cpp
+  stages/PlanStage.cpp
   stages/StageRunner.cpp
   stages/TranscribeStage.cpp)
 

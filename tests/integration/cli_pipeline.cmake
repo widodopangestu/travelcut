@@ -90,3 +90,36 @@ expect_contains("${out}${err}" "transcribe dilewati (mulai dari tahap analyze)" 
 if(NOT EXISTS "${data}/work/uji-cli/scenes.json")
   message(FATAL_ERROR "scenes.json (hasil cek kualitas) tidak disimpan")
 endif()
+
+# plan-edit: no plan yet, then an invalid plan (the clips are far too short for 60 s).
+execute_process(COMMAND "${TRAVELCUT}" --data-dir "${data}" plan-edit uji-cli --cek
+                ERROR_VARIABLE err RESULT_VARIABLE rc)
+expect_contains("${err}" "travelcut run uji-cli --to plan" "plan-edit tanpa rencana")
+
+file(READ "${data}/work/uji-cli/clips.json" clips)
+string(JSON first_clip GET "${clips}" clips 0 id)
+file(WRITE "${data}/work/uji-cli/edit_plan.panduan_keluarga.json" "{
+  \"schema_version\": 1, \"format\": \"panduan_keluarga\", \"target_duration_s\": 60, \"end_screen_s\": 20,
+  \"sections\": [{\"id\": \"hook\", \"title\": \"Hook\", \"segments\": [
+    {\"id\": \"h1\", \"kind\": \"klip\", \"clip_id\": \"${first_clip}\", \"start_s\": 0, \"end_s\": 1}]}]
+}")
+execute_process(COMMAND "${TRAVELCUT}" --data-dir "${data}" plan-edit uji-cli --cek
+                OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
+if(rc EQUAL 0)
+  message(FATAL_ERROR "plan-edit --cek seharusnya gagal untuk rencana tidak valid:\n${out}\n${err}")
+endif()
+expect_contains("${err}" "Rencana edit belum valid" "plan-edit --cek")
+expect_contains("${err}" "Bagian wajib \"spot\"" "plan-edit --cek")
+expect_contains("${err}" "lebih pendek dari 1.5 detik" "plan-edit --cek")
+expect_contains("${out}" "total" "plan-edit --cek")
+
+# With an editor that changes nothing: the plan is checked after the editor closes and a
+# backup is kept.
+execute_process(COMMAND "${CMAKE_COMMAND}" -E env "EDITOR=${CMAKE_COMMAND} -E true" --unset=VISUAL
+                        "${TRAVELCUT}" --data-dir "${data}" plan-edit uji-cli
+                OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
+expect_contains("${out}" "Membuka edit_plan.panduan_keluarga.json" "plan-edit dengan EDITOR")
+expect_contains("${err}" "edit_plan.panduan_keluarga.json.bak" "plan-edit dengan EDITOR")
+if(NOT EXISTS "${data}/work/uji-cli/edit_plan.panduan_keluarga.json.bak")
+  message(FATAL_ERROR "plan-edit tidak membuat salinan .bak")
+endif()
