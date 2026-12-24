@@ -90,4 +90,36 @@ Result<std::string> OllamaClient::chat(const OllamaChatRequest& request, std::st
     return body["message"]["content"].get<std::string>();
 }
 
+Result<std::vector<std::string>> OllamaClient::release_models() {
+    constexpr auto kQuick = std::chrono::seconds(5);
+    auto listed = http_.get(base_url_ + "/api/ps", kQuick);
+    if (!listed) {
+        return tl::unexpected(listed.error());
+    }
+    if (listed->status != 200) {  // NOLINT(readability-magic-numbers)
+        return make_error(ErrorCode::Network, "Ollama menjawab dengan status " + std::to_string(listed->status) + ".");
+    }
+    std::vector<std::string> names;
+    try {
+        const auto j = nlohmann::json::parse(listed->body);
+        for (const auto& m : j.value("models", nlohmann::json::array())) {
+            names.push_back(m.value("model", m.value("name", std::string())));
+        }
+    } catch (const std::exception& e) {
+        return make_error(ErrorCode::Parse, "Daftar model Ollama tidak bisa dibaca.", e.what());
+    }
+    std::vector<std::string> released;
+    for (const auto& name : names) {
+        if (name.empty()) {
+            continue;
+        }
+        const nlohmann::json body = {{"model", name}, {"keep_alive", 0}};
+        auto r = http_.post_json(base_url_ + "/api/generate", body.dump(), kQuick, {});
+        if (r && r->status == 200) {  // NOLINT(readability-magic-numbers)
+            released.push_back(name);
+        }
+    }
+    return released;
+}
+
 }  // namespace tc

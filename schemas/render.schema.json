@@ -1,0 +1,144 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/render.schema.json",
+  "title": "work/<proyek>/render.<format>[.preview].json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "format": {
+      "type": "string",
+      "minLength": 1
+    },
+    "preview": {
+      "type": "boolean"
+    },
+    "output": {
+      "type": "string",
+      "minLength": 1
+    },
+    "subtitles": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "subtitles_burned": {
+      "type": "boolean"
+    },
+    "duration_s": {
+      "type": "number",
+      "minimum": 0
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "fps": {
+      "type": "number",
+      "minimum": 0
+    },
+    "encoder": {
+      "type": "string"
+    },
+    "input_hash": {
+      "type": "string"
+    },
+    "rendered_at": {
+      "type": "string"
+    },
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "chapter_title": {
+            "type": "string"
+          },
+          "start_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "end_s": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "start_s",
+          "end_s"
+        ]
+      }
+    },
+    "segments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "clip_id": {
+            "type": "string"
+          },
+          "start_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "end_s": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "start_s",
+          "end_s"
+        ]
+      }
+    },
+    "loudness": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "integrated_lufs": {
+          "type": "number"
+        },
+        "true_peak_db": {
+          "type": "number"
+        },
+        "lra": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "format",
+    "output",
+    "duration_s",
+    "sections"
+  ]
+}

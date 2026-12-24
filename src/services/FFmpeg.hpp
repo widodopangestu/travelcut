@@ -97,14 +97,20 @@ public:
     Result<void> run(const std::vector<std::string>& args, double duration_s, const PercentCallback& on_percent,
                      std::stop_token stop, std::string_view label);
 
+    // Like run(), but returns ffmpeg's stderr (where loudnorm prints its measurements).
+    // `working_dir`: where relative paths in the arguments are resolved (default: unchanged).
+    Result<std::string> run_capture(const std::vector<std::string>& args, double duration_s,
+                                    const PercentCallback& on_percent, std::stop_token stop, std::string_view label,
+                                    const std::optional<std::filesystem::path>& working_dir = std::nullopt);
+
     // Runs ffmpeg and hands its raw stdout to `on_data` chunk by chunk (never kept in memory).
     Result<void> stream(const std::vector<std::string>& args, double duration_s,
                         const std::function<void(std::string_view)>& on_data, std::stop_token stop,
                         std::string_view label);
 
 private:
-    Result<void> execute(const std::vector<std::string>& args, ProcessOptions options, double duration_s,
-                         std::string_view label);
+    Result<ProcessResult> execute(const std::vector<std::string>& args, ProcessOptions options, double duration_s,
+                                  std::string_view label);
 
     IProcessRunner& process_;
     ToolsConfig tools_;

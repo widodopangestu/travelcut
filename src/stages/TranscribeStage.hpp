@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "core/Error.hpp"
+#include "services/GpuScheduler.hpp"
 #include "services/ProcessRunner.hpp"
 #include "services/SpeechEngine.hpp"
 #include "stages/IStage.hpp"
@@ -25,8 +26,9 @@ Result<std::vector<float>> read_f32_samples(const std::filesystem::path& file);
 // Resumable: clips already in transcript.json are not transcribed again.
 class TranscribeStage final : public IStage {
 public:
-    TranscribeStage(IProcessRunner& process, SpeechEngineFactory engine_factory)
-        : process_(process), engine_factory_(std::move(engine_factory)) {}
+    // `gpu`: when given, the speech model is loaded only after Ollama has released its models.
+    TranscribeStage(IProcessRunner& process, SpeechEngineFactory engine_factory, GpuScheduler* gpu = nullptr)
+        : process_(process), engine_factory_(std::move(engine_factory)), gpu_(gpu) {}
 
     [[nodiscard]] std::string_view name() const override { return "transcribe"; }
     [[nodiscard]] bool is_complete(const StageContext& ctx) const override;
@@ -35,6 +37,7 @@ public:
 private:
     IProcessRunner& process_;
     SpeechEngineFactory engine_factory_;
+    GpuScheduler* gpu_;
 };
 
 }  // namespace tc

@@ -1,0 +1,16 @@
+ffmpeg
+-hide_banner
+-nostdin
+-i
+/work/p/render/timeline.mkv
+-vn
+-sn
+-dn
+-af
+loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json
+-f
+null
+-progress
+pipe:1
+-nostats
+-

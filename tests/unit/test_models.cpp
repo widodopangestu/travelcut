@@ -122,7 +122,34 @@ EditPlan sample(EditPlan* /*tag*/) {
     return e;
 }
 MusicPlan sample(MusicPlan* /*tag*/) {
-    return MusicPlan{1, {{"hook", "track-01", 2.0, -16.0, -12.0}}};
+    return MusicPlan{1, "panduan_keluarga", "abc123", {{"hook", "track-01", 2.0, -16.0, -12.0}}, {"peringatan"}};
+}
+MusicLibrary sample(MusicLibrary* /*tag*/) {
+    MusicTrack t{
+        "track-01", "ceria.mp3", "Lagu Ceria",           "Artis Contoh", {"pantai_ceria"},
+        120.0,      95.0,        "Contoh Audio Library", "CC-BY 4.0",    "Lagu Ceria oleh Artis Contoh (CC-BY 4.0)"};
+    return MusicLibrary{1, {t}};
+}
+MusicHistory sample(MusicHistory* /*tag*/) {
+    return MusicHistory{1, {{"pantai-juli", "panduan_keluarga", "track-01", "2026-07-20T10:00:00Z"}}};
+}
+RenderInfo sample(RenderInfo* /*tag*/) {
+    RenderInfo r;
+    r.format = "panduan_keluarga";
+    r.output = "output/pantai-juli.panduan_keluarga.mp4";
+    r.subtitles = "output/pantai-juli.panduan_keluarga.srt";
+    r.duration_s = 61.5;
+    r.width = 1920;
+    r.height = 1080;
+    r.fps = 30.0;
+    r.encoder = "libx264";
+    r.input_hash = "abc";
+    r.rendered_at = "2026-07-21T10:00:00Z";
+    r.sections = {{"hook", "Pembuka", 0.0, 5.0}};
+    r.segments = {{"hook-1", "a", 0.0, 5.0}};
+    r.loudness = Loudness{-14.0, -1.6, 5.0};
+    r.warnings = {"tanpa musik"};
+    return r;
 }
 YoutubeMetadata sample(YoutubeMetadata* /*tag*/) {
     YoutubeMetadata y;
@@ -185,8 +212,8 @@ const tc::SchemaRegistry& schemas() {
 }  // namespace
 
 TEMPLATE_TEST_CASE("model round-trips through JSON and matches its schema", "[models]", Project, Brief, ShotList,
-                   ClipList, Transcript, SceneList, GapReport, EditPlan, MusicPlan, YoutubeMetadata, QualityReport,
-                   BackupStatus, WorkLog, Costs, KidsRating, JobList) {
+                   ClipList, Transcript, SceneList, GapReport, EditPlan, MusicPlan, MusicLibrary, MusicHistory,
+                   RenderInfo, YoutubeMetadata, QualityReport, BackupStatus, WorkLog, Costs, KidsRating, JobList) {
     const TestType original = sample_of<TestType>();
     const json first = original;
     const auto kind = DocumentTraits<TestType>::kind;
@@ -206,8 +233,9 @@ TEMPLATE_TEST_CASE("model round-trips through JSON and matches its schema", "[mo
 }
 
 TEMPLATE_TEST_CASE("schema rejects documents without schema_version or with unknown keys", "[models]", Project, Brief,
-                   ShotList, ClipList, Transcript, SceneList, GapReport, EditPlan, MusicPlan, YoutubeMetadata,
-                   QualityReport, BackupStatus, WorkLog, Costs, KidsRating, JobList) {
+                   ShotList, ClipList, Transcript, SceneList, GapReport, EditPlan, MusicPlan, MusicLibrary,
+                   MusicHistory, RenderInfo, YoutubeMetadata, QualityReport, BackupStatus, WorkLog, Costs, KidsRating,
+                   JobList) {
     const auto kind = DocumentTraits<TestType>::kind;
     json doc = sample_of<TestType>();
 

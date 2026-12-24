@@ -30,6 +30,13 @@ struct ClockArgs {
     std::vector<std::string> match;  // two items "<klip>@<detik>"
 };
 
+struct RenderArgs {
+    std::string project;
+    bool preview{false};
+    std::string format;     // empty: the project's format
+    bool subtitles{false};  // burn subtitles into the video
+};
+
 struct PlanEditArgs {
     std::string project;
     bool check_only{false};  // --cek: validate without opening the editor
@@ -39,6 +46,7 @@ struct PlanEditArgs {
 int cmd_new(const Paths& paths, const NewArgs& args);
 int cmd_run(const Paths& paths, const Config& config, const RunArgs& args, bool verbose);
 int cmd_clock(const Paths& paths, const ClockArgs& args);
+int cmd_render(const Paths& paths, const Config& config, const RenderArgs& args, bool verbose);
 int cmd_plan_edit(const Paths& paths, const PlanEditArgs& args);
 
 // The editor for plan-edit: $VISUAL, then $EDITOR (split on spaces, e.g. "code --wait"), else

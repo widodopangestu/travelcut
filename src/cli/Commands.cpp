@@ -34,7 +34,9 @@
 #include "services/llm/LlmCall.hpp"
 #include "stages/AnalyzeStage.hpp"
 #include "stages/IngestStage.hpp"
+#include "stages/MusicStage.hpp"
 #include "stages/PlanStage.hpp"
+#include "stages/RenderStage.hpp"
 #include "stages/StageRunner.hpp"
 #include "stages/TranscribeStage.hpp"
 
@@ -77,14 +79,17 @@ std::optional<models::Theme> parse_theme(const std::string& text) {
 }
 
 std::vector<std::unique_ptr<IStage>> make_stages(IProcessRunner& process, const ISystemProbe& system,
-                                                 const Paths& paths, const Config& config, LlmProviders& llm) {
+                                                 const Paths& paths, const Config& config, LlmProviders& llm,
+                                                 GpuScheduler& gpu, const RenderOptions& render) {
     std::vector<std::unique_ptr<IStage>> stages;
     stages.push_back(std::make_unique<IngestStage>(process, system));
     const fs::path model = paths.models_dir() / config.whisper.model;
-    stages.push_back(std::make_unique<TranscribeStage>(process, [model] { return make_whisper_engine(model); }));
+    stages.push_back(std::make_unique<TranscribeStage>(process, [model] { return make_whisper_engine(model); }, &gpu));
     stages.push_back(
         std::make_unique<AnalyzeStage>(process, [&llm](std::string_view task) { return llm.for_task(task); }));
     stages.push_back(std::make_unique<PlanStage>([&llm](std::string_view task) { return llm.for_task(task); }));
+    stages.push_back(std::make_unique<MusicStage>(process, render.format));
+    stages.push_back(std::make_unique<RenderStage>(process, system, &gpu, render));
     return stages;
 }
 
@@ -138,7 +143,7 @@ private:
 }  // namespace
 
 std::vector<std::string> pipeline_stage_names() {
-    return {"ingest", "transcribe", "analyze", "plan"};
+    return {"ingest", "transcribe", "analyze", "plan", "music", "render"};
 }
 
 int cmd_new(const Paths& paths, const NewArgs& args) {
@@ -173,19 +178,49 @@ int cmd_new(const Paths& paths, const NewArgs& args) {
     return kExitOk;
 }
 
-int cmd_run(const Paths& paths, const Config& config, const RunArgs& args, bool verbose) {
-    auto project = load_project(paths, args.project);
+namespace {
+
+void print_render_result(const Paths& paths, const std::string& project, const std::string& format, bool preview) {
+    auto info =
+        load_document<models::RenderInfo>(paths.project_file(project, models::render_info_file(format, preview)));
+    if (!info) {
+        return;
+    }
+    const auto dir = paths.project_dir(project);
+    std::cout << "Video: " << (dir / info->output).string() << "\n";
+    if (const auto& srt = info->subtitles; srt.has_value()) {
+        std::cout << "Subtitle: " << (dir / srt.value()).string()
+                  << (info->subtitles_burned ? " (juga dibakar ke video)" : "") << "\n";
+    }
+    std::cout << std::format("Durasi {}:{:02}, {}x{}, {}", static_cast<int>(info->duration_s) / 60,  // NOLINT
+                             static_cast<int>(info->duration_s) % 60, info->width, info->height,     // NOLINT
+                             info->encoder);
+    if (const auto& loudness = info->loudness; loudness.has_value()) {
+        std::cout << std::format(", loudness {:.1f} LUFS", loudness.value().integrated_lufs);
+    }
+    std::cout << "\n";
+    for (const auto& w : info->warnings) {
+        std::cout << "  ! " << w << "\n";
+    }
+}
+
+int run_pipeline(const Paths& paths, const Config& config, const std::string& project_id, const RunOptions& options,
+                 const RenderOptions& render, bool verbose) {
+    auto project = load_project(paths, project_id);
     if (!project) {
         print_error(project.error());
         return kExitProblem;
     }
+    RunArgs args;
+    args.project = project_id;
     auto log = project_logger(paths, args.project);
     log->set_level(verbose ? spdlog::level::debug : spdlog::level::info);
     ReprocProcessRunner process;
     const SystemProbe system;
     CprHttpClient http;
     LlmProviders llm(config, http);
-    StageRunner runner(make_stages(process, system, paths, config, llm));
+    GpuScheduler gpu(&llm.model_releaser());
+    StageRunner runner(make_stages(process, system, paths, config, llm, gpu, render));
 
     std::stop_source stop;
     g_interrupted.store(false);
@@ -203,13 +238,6 @@ int cmd_run(const Paths& paths, const Config& config, const RunArgs& args, bool 
     ProgressPrinter printer;
     StageContext ctx{paths,           config, args.project, *log, [&printer](const StageProgress& p) { printer(p); },
                      stop.get_token()};
-    RunOptions options;
-    if (!args.from.empty()) {
-        options.from = args.from;
-    }
-    if (!args.to.empty()) {
-        options.to = args.to;
-    }
     const auto started = std::chrono::steady_clock::now();
     auto summary = runner.run(ctx, options);
     printer.end_line();
@@ -236,6 +264,11 @@ int cmd_run(const Paths& paths, const Config& config, const RunArgs& args, bool 
     }
     std::cout << std::format("Selesai dalam {}:{:02}. Hasil ada di {}\n", seconds / 60, seconds % 60,  // NOLINT
                              paths.project_dir(args.project).string());
+    if (std::ranges::find(summary->ran, "render") != summary->ran.end() ||
+        std::ranges::find(summary->skipped, "render") != summary->skipped.end()) {
+        print_render_result(paths, args.project, render.format.empty() ? project->format : render.format,
+                            render.preview);
+    }
     if (auto clips = load_document<models::ClipList>(
             paths.project_file(args.project, models::DocumentTraits<models::ClipList>::file_name));
         clips && !clips->skipped.empty()) {
@@ -245,6 +278,31 @@ int cmd_run(const Paths& paths, const Config& config, const RunArgs& args, bool 
         }
     }
     return kExitOk;
+}
+
+}  // namespace
+
+int cmd_run(const Paths& paths, const Config& config, const RunArgs& args, bool verbose) {
+    RunOptions options;
+    if (!args.from.empty()) {
+        options.from = args.from;
+    }
+    if (!args.to.empty()) {
+        options.to = args.to;
+    }
+    return run_pipeline(paths, config, args.project, options, RenderOptions{}, verbose);
+}
+
+int cmd_render(const Paths& paths, const Config& config, const RenderArgs& args, bool verbose) {
+    RunOptions options;
+    options.to = "render";
+    RenderOptions render;
+    render.preview = args.preview;
+    render.format = args.format;
+    if (args.subtitles) {
+        render.burn_subtitles = true;
+    }
+    return run_pipeline(paths, config, args.project, options, render, verbose);
 }
 
 int cmd_clock(const Paths& paths, const ClockArgs& args) {

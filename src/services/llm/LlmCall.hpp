@@ -9,6 +9,7 @@
 
 #include "core/Config.hpp"
 #include "core/Error.hpp"
+#include "services/GpuScheduler.hpp"
 #include "services/HttpClient.hpp"
 #include "services/llm/ILlmProvider.hpp"
 
@@ -39,6 +40,9 @@ public:
     LlmProviders& operator=(LlmProviders&&) = delete;
 
     Result<std::unique_ptr<ILlmProvider>> for_task(std::string_view task);
+
+    // Ollama, to free GPU memory before transcription and render.
+    IModelReleaser& model_releaser();
 
 private:
     struct Impl;

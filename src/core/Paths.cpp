@@ -100,7 +100,8 @@ fs::path Paths::project_file(std::string_view project, std::string_view name) co
 }
 
 Result<void> Paths::ensure_layout() const {
-    for (const auto& dir : {root_, data_dir(), models_dir(), music_dir(), brand_dir(), logs_dir(), work_dir()}) {
+    for (const auto& dir : {root_, data_dir(), models_dir(), music_dir(), music_dir() / "inbox", music_library_dir(),
+                            brand_dir(), logs_dir(), work_dir()}) {
         std::error_code ec;
         fs::create_directories(dir, ec);
         if (ec) {

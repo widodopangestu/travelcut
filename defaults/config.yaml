@@ -39,7 +39,9 @@ llm:
     thumbnail_text: premium
 
 render:
-  encoder: auto       # auto | nvenc | libx264
+  encoder: auto         # auto | nvenc | libx264 (auto: NVENC jika bisa, selain itu libx264)
+  burn_subtitles: false # true = subtitle dibakar ke video; false = hanya file .srt di samping video
+  transition_s: 0.5     # lama transisi antarbagian cerita (detik); 0 = potong langsung
 
 server:
   port: 8080

@@ -118,6 +118,14 @@
             "nvenc",
             "libx264"
           ]
+        },
+        "burn_subtitles": {
+          "type": "boolean"
+        },
+        "transition_s": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
         }
       },
       "additionalProperties": false,
