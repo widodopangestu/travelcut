@@ -30,7 +30,9 @@ semantic versioning.
 - Pemeriksa kualitas: aturan baru `hook.logo` dan `thumbnail.gaya`.
 - Perbaikan: latar end screen yang diburamkan membuat ffmpeg memotong audio video (sejak Fase 6B).
   Render kini diuji agar panjang audio sama dengan panjang video.
-- `kRenderVersion` naik ke 4 (render lama dibuat ulang).
+- Perbaikan: panjang audio hasil render dikunci ke panjang timeline setelah loudnorm (ffmpeg 6.1
+  bisa menggesernya 0,1 detik).
+- `kRenderVersion` naik ke 5 (render lama dibuat ulang).
 - Panduan baru `docs/panduan/13-audio-warna-brand.md`, termasuk cara memilih font OFL; glosarium
   bertambah 5 istilah.
 

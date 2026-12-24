@@ -171,8 +171,10 @@ struct LoudnormMeasurement {
 Result<LoudnormMeasurement> parse_loudnorm(std::string_view ffmpeg_stderr);
 
 // Pass 2: apply the measured values linearly, AAC audio, video copied, every metadata tag
-// (GPS, camera, dates) and chapter removed, faststart for upload.
+// (GPS, camera, dates) and chapter removed, faststart for upload. `length_s` is the length of the
+// timeline: the sound is padded or cut to it, because loudnorm may change the length by 0.1 s.
 std::vector<std::string> loudnorm_apply_args(const ToolsConfig& tools, const std::filesystem::path& input,
-                                             const LoudnormMeasurement& m, const std::filesystem::path& output);
+                                             const LoudnormMeasurement& m, double length_s,
+                                             const std::filesystem::path& output);
 
 }  // namespace tc

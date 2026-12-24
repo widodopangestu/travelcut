@@ -535,7 +535,7 @@ Result<LoudnormMeasurement> parse_loudnorm(std::string_view ffmpeg_stderr) {
 }
 
 std::vector<std::string> loudnorm_apply_args(const ToolsConfig& tools, const fs::path& input,
-                                             const LoudnormMeasurement& m, const fs::path& output) {
+                                             const LoudnormMeasurement& m, double length_s, const fs::path& output) {
     std::vector<std::string> args = {tools.ffmpeg, "-hide_banner", "-nostdin", "-y",    "-i",   input.string(),
                                      "-map",       "0:v:0",        "-map",     "0:a:0", "-c:v", "copy"};
     if (std::isfinite(m.input_i) && std::isfinite(m.input_tp) && std::isfinite(m.input_thresh)) {
@@ -544,7 +544,8 @@ std::vector<std::string> loudnorm_apply_args(const ToolsConfig& tools, const fs:
                                 ":LRA=" + num(kTargetLra) + ":measured_I=" + num(m.input_i) +
                                 ":measured_TP=" + num(m.input_tp) + ":measured_LRA=" + num(m.input_lra) +
                                 ":measured_thresh=" + num(m.input_thresh) + ":offset=" + num(m.target_offset) +
-                                ":linear=true:print_format=json,aresample=" + std::to_string(kAudioRate)});
+                                ":linear=true:print_format=json,aresample=" + std::to_string(kAudioRate) +
+                                ",apad,atrim=duration=" + num(length_s)});
     }
     args.insert(args.end(), {"-c:a", "aac", "-b:a", "192k", "-ar", std::to_string(kAudioRate)});
     add_no_metadata(args);

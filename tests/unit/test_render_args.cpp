@@ -81,7 +81,8 @@ TEST_CASE("render argument lists match the golden files", "[render][args][golden
 
     golden("render_loudnorm_measure", loudnorm_measure_args(tools, "/work/p/render/timeline.mkv"));
     LoudnormMeasurement m{-27.61, -9.37, 7.4, -38.12, 0.58, std::nullopt, std::nullopt, std::nullopt};
-    golden("render_loudnorm_apply", loudnorm_apply_args(tools, "/work/p/render/timeline.mkv", m, "/work/p/out.mp4"));
+    golden("render_loudnorm_apply",
+           loudnorm_apply_args(tools, "/work/p/render/timeline.mkv", m, 61.0, "/work/p/out.mp4"));
     golden("render_nvenc_probe", nvenc_probe_args(tools));
     golden("magick_location_text",
            location_text_args(tools, "Pantai Contohsari", TextImageStyle{"#FFFFFF", "DejaVu-Sans-Bold", 54, 1152},
@@ -197,7 +198,7 @@ TEST_CASE("silent audio skips loudnorm instead of failing", "[render][args]") {
                                std::nullopt,
                                std::nullopt,
                                std::nullopt};
-    const auto args = loudnorm_apply_args(ToolsConfig{}, "/t.mkv", silent, "/o.mp4");
+    const auto args = loudnorm_apply_args(ToolsConfig{}, "/t.mkv", silent, 10.0, "/o.mp4");
     CHECK(std::ranges::find(args, "-af") == args.end());
     CHECK(std::ranges::find(args, "-map_metadata") != args.end());
 }

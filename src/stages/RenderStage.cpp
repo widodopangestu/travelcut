@@ -45,7 +45,7 @@ constexpr double kPreviewBytesPerSecond = 1.5e6;
 constexpr double kTextHeightShare = 0.05;  // location text: 5% of the picture height
 constexpr double kLineHeight = 1.3;        // rendered caption height per line, in point sizes
 constexpr int kRenderVersion =
-    4;  // 2: end-screen background (6B); 3: cards, crop (9); 4: brand, colour, narration (13)
+    5;  // 2: end-screen background (6B); 3: cards, crop (9); 4: brand, colour, narration (13); 5: sound length
 constexpr double kCardStart = 0.5;
 constexpr double kCardTime = 8.0;     // seconds a card stays on screen
 constexpr double kMinCardTime = 3.0;  // shorter segments do not get a card
@@ -745,7 +745,7 @@ Result<void> RenderStage::run(StageContext& ctx) {
     const double apply_base = measure_base + kMeasureShare;
     ctx.report(name(), apply_base, "Menyamakan loudness ke -14 LUFS");
     auto applied = produce(
-        ffmpeg, loudnorm_apply_args(ctx.config.tools, timeline_file, *measured, "x.mp4"), job.output, length,
+        ffmpeg, loudnorm_apply_args(ctx.config.tools, timeline_file, *measured, length, "x.mp4"), job.output, length,
         [&](double p) {
             ctx.report(name(), apply_base + (kFull - apply_base) * p / kFull, "Menyamakan loudness ke -14 LUFS");
         },
