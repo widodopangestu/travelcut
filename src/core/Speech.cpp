@@ -212,9 +212,10 @@ bool only_sound_description(const std::string& raw) {
     if (text.size() < 3) {
         return false;
     }
-    const char open = text.front();
-    const char close = open == '[' ? ']' : open == '(' ? ')' : open == '*' ? '*' : '\0';
-    return close != '\0' && text.find(close, 1) == text.size() - 1;
+    const auto wrapped = [&](char open, char close) {
+        return text.front() == open && text.find(close, 1) == text.size() - 1;
+    };
+    return wrapped('*', '*') || wrapped('[', ']') || wrapped('(', ')');
 }
 
 bool impossible_timing(const models::TranscriptSegment& segment) {
