@@ -1,0 +1,80 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/brief.schema.json",
+  "title": "work/<proyek>/brief.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "destination": {
+      "type": "string",
+      "minLength": 1
+    },
+    "location_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "start_date": {
+      "$ref": "common.schema.json#/definitions/date"
+    },
+    "days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 60
+    },
+    "members": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1
+          },
+          "age": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 120
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "role"
+        ]
+      }
+    },
+    "activities": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "equipment": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "location_notes": {
+      "type": "string"
+    },
+    "trip_type": {
+      "$ref": "common.schema.json#/definitions/trip_type"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "destination",
+    "start_date",
+    "days",
+    "members",
+    "trip_type"
+  ]
+}

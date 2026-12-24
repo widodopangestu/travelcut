@@ -1,0 +1,63 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/quality_report.schema.json",
+  "title": "work/<proyek>/quality_report.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/definitions/timestamp"
+    },
+    "render_path": {
+      "type": "string",
+      "minLength": 1
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "type": "string",
+            "minLength": 1
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "hijau",
+              "kuning",
+              "merah",
+              "belum_berlaku"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "time_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "section_id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "rule",
+          "level",
+          "message"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "created_at",
+    "render_path",
+    "findings"
+  ]
+}

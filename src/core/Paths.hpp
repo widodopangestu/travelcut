@@ -1,0 +1,67 @@
+#pragma once
+
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "core/Embedded.hpp"
+#include "core/Error.hpp"
+
+namespace tc {
+
+enum class Platform { Linux, Windows, MacOS };
+
+Platform current_platform();
+
+// Looks up an environment variable; injectable so every platform can be tested anywhere.
+using EnvLookup = std::function<std::optional<std::string>(std::string_view)>;
+EnvLookup system_env();
+
+// Per-OS default location of the user data folder <DATA>.
+Result<std::filesystem::path> default_data_dir(Platform platform, const EnvLookup& env);
+
+// Resolution order: --data-dir, then TRAVELCUT_DATA_DIR, then the per-OS default.
+Result<std::filesystem::path> resolve_data_dir(const std::optional<std::filesystem::path>& cli_override,
+                                               Platform platform, const EnvLookup& env);
+
+// Project ids become folder names under work/, so they are restricted to a safe slug.
+Result<void> validate_project_id(std::string_view id);
+
+// Every user-data path goes through this class; nothing is ever written inside the repo.
+class Paths {
+public:
+    explicit Paths(std::filesystem::path root);
+
+    [[nodiscard]] const std::filesystem::path& root() const { return root_; }
+    [[nodiscard]] std::filesystem::path config_file() const { return root_ / "config.yaml"; }
+    [[nodiscard]] std::filesystem::path style_file() const { return root_ / "style.yaml"; }
+    [[nodiscard]] std::filesystem::path data_dir() const { return root_ / "data"; }
+    [[nodiscard]] std::filesystem::path glossary_file() const { return data_dir() / "glossary.yaml"; }
+    [[nodiscard]] std::filesystem::path models_dir() const { return root_ / "models"; }
+    [[nodiscard]] std::filesystem::path music_dir() const { return root_ / "music"; }
+    [[nodiscard]] std::filesystem::path brand_dir() const { return root_ / "brand"; }
+    [[nodiscard]] std::filesystem::path logs_dir() const { return root_ / "logs"; }
+    [[nodiscard]] std::filesystem::path work_dir() const { return root_ / "work"; }
+
+    // Callers must validate `project` with validate_project_id() first.
+    [[nodiscard]] std::filesystem::path project_dir(std::string_view project) const;
+    [[nodiscard]] std::filesystem::path project_logs_dir(std::string_view project) const;
+    [[nodiscard]] std::filesystem::path project_file(std::string_view project, std::string_view name) const;
+
+    // Creates the folder layout of <DATA>.
+    [[nodiscard]] Result<void> ensure_layout() const;
+
+    // Copies embedded defaults into <DATA> 1:1, never overwriting a file that already exists.
+    // Returns the files that were copied.
+    [[nodiscard]] Result<std::vector<std::filesystem::path>> install_defaults(
+        std::span<const EmbeddedFile> files) const;
+
+private:
+    std::filesystem::path root_;
+};
+
+}  // namespace tc

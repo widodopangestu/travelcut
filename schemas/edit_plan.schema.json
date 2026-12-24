@@ -1,0 +1,104 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/edit_plan.schema.json",
+  "title": "work/<proyek>/edit_plan.<format>.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "format": {
+      "type": "string",
+      "minLength": 1
+    },
+    "target_duration_s": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "end_screen_s": {
+      "type": "number",
+      "minimum": 0
+    },
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "common.schema.json#/definitions/id"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "chapter_title": {
+            "type": "string"
+          },
+          "music_mood": {
+            "type": "string"
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "$ref": "common.schema.json#/definitions/id"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "klip",
+                    "narasi"
+                  ]
+                },
+                "clip_id": {
+                  "type": "string"
+                },
+                "start_s": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "end_s": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "location_text": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "clip_id",
+                "start_s",
+                "end_s"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "segments"
+        ]
+      },
+      "minItems": 1
+    },
+    "generated_by": {
+      "$ref": "common.schema.json#/definitions/generated_by"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "format",
+    "target_duration_s",
+    "sections"
+  ]
+}

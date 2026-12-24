@@ -1,0 +1,45 @@
+# Pengaturan TravelCut.
+# File ini disalin ke folder data Anda saat pertama kali program dijalankan.
+# Kunci yang tidak Anda tulis memakai nilai bawaan, jadi cukup ubah yang perlu.
+schema_version: 1
+
+# Nama atau lokasi program eksternal. Ganti dengan path lengkap jika tidak ada di PATH.
+tools:
+  ffmpeg: ffmpeg
+  ffprobe: ffprobe
+  magick: magick
+
+ollama:
+  url: "http://127.0.0.1:11434"
+  timeout_s: 300
+
+whisper:
+  # Nama file model di folder models/ dalam folder data.
+  model: ggml-large-v3-turbo-q5_0.bin
+  language: id
+  threads: 0          # 0 = otomatis sesuai jumlah inti CPU
+
+llm:
+  premium_provider: manual        # manual | none  (nanti: claude_code | anthropic_api)
+  # Dipakai jika tugas premium dilewati. qwen2.5:14b butuh VRAM >= 12 GB;
+  # di komputer tanpa GPU besar, ganti ke ollama:qwen2.5:7b.
+  fallback: "ollama:qwen2.5:14b"
+  anonymize_names: true
+  routing:
+    vision_keyframe: "ollama:qwen2.5vl:7b"
+    clip_summary: "ollama:qwen2.5:7b"
+    shot_classify: "ollama:qwen2.5:7b"
+    shot_match: "ollama:qwen2.5:7b"
+    music_tagging: "ollama:qwen2.5:7b"
+    story_plan: premium
+    shot_plan: premium
+    gap_report: premium
+    youtube_metadata: premium
+    thumbnail_text: premium
+
+render:
+  encoder: auto       # auto | nvenc | libx264
+
+server:
+  port: 8080
+  lan: false          # mode LAN wajib token dan HTTPS (Fase 7A)

@@ -1,0 +1,115 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/style.schema.json",
+  "title": "<DATA>/style.yaml",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "channel_name": {
+      "type": "string"
+    },
+    "tone": {
+      "type": "string",
+      "minLength": 1
+    },
+    "colors": {
+      "type": "object",
+      "properties": {
+        "primary": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "accent": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "text": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "primary",
+        "accent",
+        "text"
+      ]
+    },
+    "fonts": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "body"
+      ]
+    },
+    "thumbnail": {
+      "type": "object",
+      "properties": {
+        "max_words": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "max_words"
+      ]
+    },
+    "subtitles": {
+      "type": "object",
+      "properties": {
+        "max_chars_per_line": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 80
+        },
+        "max_lines": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "max_chars_per_line",
+        "max_lines"
+      ]
+    },
+    "location_text": {
+      "type": "object",
+      "properties": {
+        "duration_s": {
+          "type": "number",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "duration_s"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "channel_name",
+    "tone",
+    "colors",
+    "fonts",
+    "thumbnail",
+    "subtitles",
+    "location_text"
+  ]
+}

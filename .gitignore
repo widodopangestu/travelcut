@@ -1,0 +1,59 @@
+# Build output
+/build/
+/out/
+/vcpkg_installed/
+compile_commands.json
+*.gcda
+*.gcno
+*.gcov
+/coverage/
+
+# User data must never enter the repository (it lives in <DATA>, see docs/DESIGN.md)
+/work/
+/music/
+/models/
+/samples/
+/brand/
+.env
+.env.*
+!.env.example
+
+# Footage, audio and models anywhere
+*.mp4
+*.MP4
+*.mov
+*.MOV
+*.mts
+*.MTS
+*.m2ts
+*.avi
+*.mkv
+*.insv
+*.lrv
+*.LRV
+*.thm
+*.THM
+*.mp3
+*.wav
+*.m4a
+*.aac
+*.flac
+*.ogg
+*.opus
+*.bin
+*.gguf
+*.onnx
+*.safetensors
+
+# Frontend
+/web/dist/
+/web/node_modules/
+
+# OS / editor noise
+*:Zone.Identifier
+*Zone.Identifier
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp

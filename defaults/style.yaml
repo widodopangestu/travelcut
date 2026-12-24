@@ -1,0 +1,25 @@
+# Gaya channel: dipakai untuk teks di layar, thumbnail, subtitle, dan gaya bahasa AI.
+schema_version: 1
+
+channel_name: ""
+tone: "hangat, santai, bahasa Indonesia sehari-hari, ramah keluarga"
+
+colors:
+  primary: "#1E88E5"
+  accent: "#FFC107"
+  text: "#FFFFFF"
+
+# Hanya font berlisensi bebas (misalnya OFL). Kosong = font bawaan sistem.
+fonts:
+  title: ""
+  body: ""
+
+thumbnail:
+  max_words: 4
+
+subtitles:
+  max_chars_per_line: 42
+  max_lines: 2
+
+location_text:
+  duration_s: 4

@@ -1,0 +1,68 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/kids_rating.schema.json",
+  "title": "work/<proyek>/kids_rating.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "kids": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "minLength": 1
+          },
+          "scores": {
+            "type": "object",
+            "properties": {
+              "fun": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5
+              },
+              "food": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5
+              },
+              "scenery": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5
+              },
+              "tiredness": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "fun",
+              "food",
+              "scenery",
+              "tiredness"
+            ]
+          },
+          "quote": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "scores"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kids"
+  ]
+}

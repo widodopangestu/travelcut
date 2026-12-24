@@ -149,6 +149,8 @@ travelcut/                    # repo GitHub (private) — TANPA data pribadi
 │   └── server/               # travelcut-server (Drogon), JobManager
 ├── web/                      # frontend React (PWA)
 ├── prompts/*.md              # semua prompt LLM, dibaca saat runtime
+├── schemas/*.schema.json     # JSON schema semua file JSON/YAML, di-embed ke binary
+├── tools/                    # pemeriksa file terlarang, hook git
 ├── defaults/                 # nilai bawaan yang aman untuk dipublikasikan,
 │   │                         # disalin 1:1 ke <DATA> saat pertama jalan
 │   ├── config.yaml, style.yaml
@@ -229,7 +231,7 @@ Langkah opsional **evaluasi footage** berjalan setelah analyze: mencocokkan scen
 travelcut doctor                                               # Fase 1
 travelcut new <project> --input <folder> [--format panduan_keluarga] [--tema pantai]
 travelcut run <project> [--from <tahap>] [--to <tahap>]
-travelcut diagnose <project> --out <file.zip>                  # paket diagnosis, Fase 1
+travelcut diagnose [<project>] --out <file.zip>                # paket diagnosis, Fase 1
 travelcut plan-edit <project>                                  # Fase 4
 travelcut render <project> [--preview] [--format shorts]       # Fase 5
 travelcut backup <project> --to <folder>                       # Fase 6
@@ -1157,3 +1159,19 @@ Bagian ini diisi oleh Claude Code selama pengembangan: keputusan yang menyimpang
 15. **Model deteksi orang (OpenCV DNN) untuk crop Shorts** diunduh oleh wizard dan dicek `doctor`; tanpa model, crop jatuh ke tengah.
 16. **Daftar CLI, tabel endpoint (dengan kolom fase), dan tabel file proyek dilengkapi;** nama panduan `docs/panduan/<nn>[a-c]-<topik>.md`; prompt Fase 0 ditambahkan.
 17. **Ekspor CSV YouTube Studio perlu dicek dengan file nyata** sebelum Fase 14, karena belum pasti kurva retensi tersedia di ekspor.
+
+**2026-12-18 – Fase 0 (perangkat pengembangan).** Laptop pengembangan: Ryzen 7 5800H, iGPU AMD Radeon (tanpa NVIDIA), RAM 12,9 GB (WSL dibatasi 10 GB). Akibatnya semua AI berjalan di CPU dan render memakai libx264. Nilai bawaan di `defaults/config.yaml` tetap mengikuti rancangan (`qwen2.5vl:7b`, fallback `qwen2.5:14b`); di komputer ini `config.yaml` pengguna diubah ke `qwen2.5vl:3b` dan fallback `qwen2.5:7b`, dan `doctor` memberi peringatan kuning untuk model 14B tanpa VRAM ≥ 12 GB. Model whisper bawaan: `ggml-large-v3-turbo-q5_0.bin` (cepat di CPU maupun GPU). Ollama dipasang di WSL (bukan Windows) karena TravelCut hanya memakai REST, jadi bisa dipindah nanti cukup dengan mengganti `ollama.url`.
+
+**2026-12-18 – Fase 1 (fondasi).**
+
+1. **Dependensi ditambahkan per fase.** `vcpkg.json` Fase 1 hanya berisi yang dipakai sekarang (CLI11, cpr, json-schema-validator, nlohmann-json, reproc, spdlog, tl-expected, yaml-cpp, Catch2). OpenCV, Drogon, dan whisper.cpp ditambahkan di fasenya, supaya build awal dan CI tetap ringan.
+2. **cpr tanpa fitur SSL.** Ollama diakses lewat `http://127.0.0.1`; SSL baru dibutuhkan untuk cek versi di GitHub Releases (Fase 16).
+3. **`tl::expected`**, bukan `std::expected`, karena proyek memakai C++20 (`std::expected` baru ada di C++23).
+4. **Schema di `schemas/`** (draft-07, satu file per jenis dokumen + `common.schema.json`) dan **`defaults/`** di-embed ke binary lewat `cmake/EmbedFiles.cmake`. Binary tidak perlu mencari file di disk, cocok untuk AppImage/installer, dan `defaults/` tetap disalin 1:1 ke `<DATA>`.
+5. **Dokumen data ketat:** `additionalProperties: false` di semua schema supaya salah ketik terdeteksi. Menambah kolom opsional tidak perlu migrasi; mengubah atau menghapus kolom wajib menaikkan `schema_version` dan menambah langkah di `Migrator`. Saat migrasi, file lama dibackup sebagai `<file>.v<N>.bak`.
+6. **YAML pengaturan divalidasi dengan JSON schema** (YAML → JSON). Nilai yang tidak ditulis pengguna diambil dari `defaults/` (deep merge), jadi `config.yaml` lama tetap jalan setelah update. File YAML pengguna tidak pernah ditulis ulang oleh program, agar komentar pengguna tidak hilang; migrasi YAML dilakukan di memori.
+7. **Lokasi `<DATA>`** bisa diganti dengan `--data-dir` atau `TRAVELCUT_DATA_DIR`. Pengaturan lewat GUI menyusul di Fase 7B/16.
+8. **Log global** di `<DATA>/logs/travelcut.log` (untuk perintah tanpa proyek, misalnya `doctor`), selain log per proyek di `work/<project>/logs/`.
+9. **`travelcut diagnose [<project>]`**: proyek opsional. Zip ditulis dengan penulis ZIP sederhana (tanpa kompresi) di `core/Zip`, jadi tidak perlu library kompresi. Isi disensor dengan `RedactionRules` (path rumah, folder data, nama keluarga dari `data/glossary.yaml` kunci `family: [{name, role}]`, e-mail).
+10. **Deteksi GPU di `doctor`:** pengecekan GPU memakai `nvidia-smi` lalu `vulkaninfo`; GPU Direct3D12 di WSL (dzn) dilaporkan kuning "eksperimental". Tanpa GPU dan tanpa NVENC hasilnya kuning, bukan merah, karena program tetap jalan di CPU.
+11. **`StageRunner`**: tahap yang sudah selesai dilewati, kecuali tahap mulai dari `--from` yang selalu dijalankan ulang; durasi dan status (`berhasil`/`gagal`/`dibatalkan`) dicatat di `worklog.json`.

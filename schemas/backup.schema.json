@@ -1,0 +1,66 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/backup.schema.json",
+  "title": "work/<proyek>/backup.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "copies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "target_dir": {
+            "type": "string",
+            "minLength": 1
+          },
+          "created_at": {
+            "$ref": "common.schema.json#/definitions/timestamp"
+          },
+          "verified_at": {
+            "$ref": "common.schema.json#/definitions/timestamp"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "relative_path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "size_bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "relative_path",
+                "size_bytes",
+                "sha256"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "target_dir",
+          "created_at",
+          "files"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "copies"
+  ]
+}

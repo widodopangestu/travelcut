@@ -1,0 +1,31 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "travelcut",
+  "version-semver": "0.1.0",
+  "description": "Editor video otomatis untuk channel YouTube liburan keluarga",
+  "builtin-baseline": "2f5a750a236d056eac8007ccf8a4bf30b016e80c",
+  "dependencies": [
+    "cli11",
+    {
+      "name": "cpr",
+      "default-features": false
+    },
+    "json-schema-validator",
+    "nlohmann-json",
+    "reproc",
+    "spdlog",
+    "tl-expected",
+    "yaml-cpp"
+  ],
+  "features": {
+    "tests": {
+      "description": "Build unit and integration tests",
+      "dependencies": [
+        "catch2"
+      ]
+    }
+  },
+  "default-features": [
+    "tests"
+  ]
+}
