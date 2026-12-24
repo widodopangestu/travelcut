@@ -1,6 +1,7 @@
 # 01 · Instalasi dan cek sistem
 
-Panduan ini menjelaskan cara memasang TravelCut di Linux atau Windows lewat WSL2, mengunduh
+Panduan ini menjelaskan cara memasang TravelCut di Linux, Windows lewat WSL2, atau macOS (lihat
+bagian *macOS* setelah Langkah 5), mengunduh
 model AI, lalu memastikan semuanya siap dengan perintah `travelcut doctor`.
 
 ## Yang dibutuhkan
@@ -110,6 +111,35 @@ cmake --build --preset linux-release
 
 Build pertama bisa lama karena library pendukung ikut dikompilasi. Program hasilnya ada di
 `build/linux-release/src/travelcut`.
+
+## macOS (Apple Silicon)
+
+Dukungan macOS bersifat tambahan: whisper berjalan di CPU, dan render memakai
+libx264. Langkah 1, 2, 4, dan 5 di atas diganti dengan perintah berikut (Homebrew dari brew.sh dan
+Xcode Command Line Tools harus sudah ada: `xcode-select --install`).
+
+```bash
+brew install cmake ninja pkg-config autoconf automake libtool autoconf-archive nasm \
+  imagemagick ffmpeg-full ollama
+git clone https://github.com/microsoft/vcpkg ~/vcpkg && ~/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+echo 'export VCPKG_ROOT="$HOME/vcpkg"' >> ~/.zshrc
+echo 'export PATH="/opt/homebrew/opt/ffmpeg-full/bin:$PATH"' >> ~/.zshrc
+source ~/.zshrc
+
+cd travelcut
+cmake --preset macos-release
+cmake --build --preset macos-release
+ctest --preset macos-release
+
+M="$HOME/Library/Application Support/TravelCut/models"
+mkdir -p "$M"
+curl -fL -o "$M/ggml-large-v3-turbo-q5_0.bin" \
+  https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
+```
+
+`ffmpeg-full` dibutuhkan karena paket `ffmpeg` biasa dari Homebrew tidak punya filter untuk
+menempelkan subtitle ke video. Programnya ada di `build/macos-release/src/travelcut`; di Langkah 6,
+ganti `linux-release` dengan `macos-release`.
 
 ## Langkah 6 · Cek sistem dengan `travelcut doctor`
 

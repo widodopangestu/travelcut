@@ -2,6 +2,7 @@
 
 #include <cctype>
 #include <charconv>
+#include <ctime>
 #include <format>
 
 namespace tc {
@@ -28,17 +29,37 @@ std::string now_iso8601_utc() {
     return iso8601_utc(std::chrono::system_clock::now());
 }
 
+std::chrono::system_clock::time_point to_system_time(std::filesystem::file_time_type t) {
+#if defined(_LIBCPP_VERSION)
+    const auto sys = std::chrono::file_clock::to_sys(t);
+#else
+    const auto sys = std::chrono::clock_cast<std::chrono::system_clock>(t);
+#endif
+    return std::chrono::time_point_cast<std::chrono::system_clock::duration>(sys);
+}
+
 std::string today_utc() {
     return std::format("{:%F}", std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now()));
 }
 
 std::string today_local() {
+#if defined(_LIBCPP_VERSION)
+    // Apple's libc++ has no time zone database (std::chrono::current_zone).
+    const std::time_t now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    std::tm local{};
+    if (localtime_r(&now, &local) == nullptr) {
+        return today_utc();
+    }
+    constexpr int kTmYearBase = 1900;
+    return std::format("{:04}-{:02}-{:02}", local.tm_year + kTmYearBase, local.tm_mon + 1, local.tm_mday);
+#else
     try {
         const std::chrono::zoned_time local{std::chrono::current_zone(), std::chrono::system_clock::now()};
         return std::format("{:%F}", std::chrono::floor<std::chrono::days>(local.get_local_time()));
     } catch (const std::exception&) {
         return today_utc();  // no time zone database on this computer
     }
+#endif
 }
 
 std::optional<std::string> normalize_timestamp(std::string_view text) {

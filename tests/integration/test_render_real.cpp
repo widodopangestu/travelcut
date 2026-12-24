@@ -484,7 +484,7 @@ TEST_CASE("preview render: music, cross-fades, -14 LUFS, no metadata", "[render]
     CHECK_FALSE(render.is_complete(ctx));
     const auto first_segment_time = fs::last_write_time(fs::directory_iterator(temp)->path());
     REQUIRE(render.run(ctx).has_value());
-    CHECK(fs::last_write_time(fs::directory_iterator(temp)->path()) == first_segment_time);
+    CHECK((fs::last_write_time(fs::directory_iterator(temp)->path()) == first_segment_time));
 }
 
 namespace {

@@ -140,7 +140,7 @@ DoctorCheck check_magick(IProcessRunner& process, const Config& config) {
     DoctorCheck check{"magick", "ImageMagick 7", CheckLevel::Ok, "", ""};
     const std::string fix =
         "Pasang ImageMagick 7 dan pastikan perintah \"magick\" bisa dijalankan. Di Ubuntu, "
-        "paket apt masih versi 6: unduh AppImage dari imagemagick.org. " +
+        "paket apt masih versi 6: unduh AppImage dari imagemagick.org. Di macOS: brew install imagemagick. " +
         std::string(kGuide);
     auto result = process.run({config.tools.magick, "-version"}, ProcessOptions::with_timeout(kToolTimeout));
     if (!result || result->exit_code != 0) {
@@ -516,9 +516,9 @@ std::string DoctorReport::to_text(bool color) const {
 DoctorReport run_doctor(const Config& config, const Paths& paths, DoctorDeps deps) {
     DoctorReport report;
     report.checks.push_back(check_data_dir(paths));
-    report.checks.push_back(
-        check_simple_tool(deps.process, "ffmpeg", "FFmpeg", config.tools.ffmpeg,
-                          "Pasang FFmpeg (Ubuntu: sudo apt install ffmpeg). " + std::string(kGuide)));
+    report.checks.push_back(check_simple_tool(
+        deps.process, "ffmpeg", "FFmpeg", config.tools.ffmpeg,
+        "Pasang FFmpeg (Ubuntu: sudo apt install ffmpeg; macOS: brew install ffmpeg-full). " + std::string(kGuide)));
     report.checks.push_back(check_simple_tool(deps.process, "ffprobe", "ffprobe", config.tools.ffprobe,
                                               "ffprobe ikut terpasang bersama FFmpeg. " + std::string(kGuide)));
     report.checks.push_back(check_magick(deps.process, config));

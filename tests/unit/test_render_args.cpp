@@ -129,6 +129,8 @@ TEST_CASE("narration, camera colour and brand arguments match the golden files",
     golden("narration_noise_floor", noise_floor_args(tools, "/work/p/narration/intro-1.raw.webm"));
     CHECK(parse_noise_floor("[Parsed_astats_3 @ 0x1] RMS level dB: -30.117\n[Parsed_astats_3 @ 0x1] RMS trough dB: "
                             "-37.704353\n") == -37.704353);
+    // Regression: ffmpeg 9 writes "through" instead of "trough".
+    CHECK(parse_noise_floor("RMS level dB: -30.069153\nRMS through dB: -37.320410\n") == -37.320410);
     // No pause in the recording: the quietest moment is speech, not noise.
     CHECK_FALSE(parse_noise_floor("RMS level dB: -21.0\nRMS trough dB: -21.3\n").has_value());
     CHECK_FALSE(parse_noise_floor("RMS level dB: -30.0\nRMS trough dB: -inf\n").has_value());

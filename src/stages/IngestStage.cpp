@@ -50,8 +50,7 @@ std::optional<std::string> file_time(const fs::path& file) {
     if (ec) {
         return std::nullopt;
     }
-    const auto sys = std::chrono::clock_cast<std::chrono::system_clock>(t);
-    return iso8601_utc(sys);
+    return iso8601_utc(to_system_time(t));
 }
 
 }  // namespace
