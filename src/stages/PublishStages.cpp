@@ -166,6 +166,7 @@ Result<void> ThumbnailStage::run(StageContext& ctx) {
     if (!request) {
         return tl::unexpected(request.error());
     }
+    request->scope = in->output;
     auto answer = request_json(**provider, *request, ctx.stop);
     if (!answer) {
         return tl::unexpected(answer.error());
@@ -294,6 +295,7 @@ Result<void> MetadataStage::run(StageContext& ctx) {
     if (!request) {
         return tl::unexpected(request.error());
     }
+    request->scope = in->output;
     auto answer = request_json(**provider, *request, ctx.stop);
     if (!answer) {
         return tl::unexpected(answer.error());

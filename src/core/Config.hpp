@@ -175,6 +175,9 @@ Result<nlohmann::json> load_settings_json(const std::filesystem::path& user_file
                                           std::string_view default_file_name, int current_version,
                                           std::span<const EmbeddedFile> defaults = embedded::defaults_files());
 
+// Routes are "premium" or "ollama:<model>"; tasks that send pictures are never premium.
+Result<void> validate_llm_config(const LlmConfig& llm);
+
 Result<Config> load_config(const std::filesystem::path& user_file,
                            std::span<const EmbeddedFile> defaults = embedded::defaults_files());
 Result<Style> load_style(const std::filesystem::path& user_file,

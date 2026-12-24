@@ -301,6 +301,20 @@ int main(int argc, char** argv) {
         tc::cli::localize(*sub);
     }
 
+    tc::cli::AnswerArgs answer_args;
+    auto* answer_cmd = app.add_subcommand(
+        "answer", "Mode tempel manual: tampilkan paket prompt tugas Claude, simpan jawabannya, atau lewati");
+    answer_cmd->group("PERINTAH");
+    answer_cmd->add_option("project", answer_args.project, "ID proyek")->required();
+    answer_cmd->add_option("task", answer_args.task,
+                           "Nama tugas, misalnya story_plan-panduan_keluarga. Kosongkan untuk melihat daftar tugas");
+    answer_cmd->add_option("file", answer_args.file,
+                           "File berisi seluruh jawaban Claude (teks di luar blok JSON diabaikan); - = dari input");
+    answer_cmd->add_flag("--prompt", answer_args.show_prompt, "Tampilkan paket prompt untuk disalin ke chat Claude");
+    answer_cmd->add_flag("--lewati", answer_args.skip, "Jangan tanya Claude; tugas ini dikerjakan model lokal");
+    answer_cmd->add_flag("--tanya-lagi", answer_args.reopen, "Batalkan --lewati: tanya Claude lagi");
+    tc::cli::localize(*answer_cmd);
+
     tc::cli::ReviewArgs review_args;
     auto* review_cmd = app.add_subcommand(
         "review", "Evaluasi keluarga tiap 3 bulan: ringkasan periode ini, atau simpan jawaban dengan --seru");
@@ -451,6 +465,9 @@ int main(int argc, char** argv) {
             music_args.action = sub->get_name();
         }
         return tc::cli::cmd_music(*paths, *config, music_args, verbose);
+    }
+    if (answer_cmd->parsed()) {
+        return tc::cli::cmd_answer(*paths, answer_args);
     }
     if (review_cmd->parsed()) {
         return tc::cli::cmd_review(*paths, *config, review_args);

@@ -187,6 +187,42 @@ Result<models::Job> JobManager::cancel(const std::string& id) {
     return snapshot;
 }
 
+Result<models::Job> JobManager::resume_waiting(const std::string& project) {
+    models::Job snapshot;
+    {
+        const std::scoped_lock lock(mutex_);
+        auto& list = lists_[project];
+        if (const auto it = std::ranges::find_if(list.jobs, active); it != list.jobs.end()) {
+            return make_error(ErrorCode::Conflict,
+                              std::format("Proyek {} sedang menjalankan {}. Pipeline dilanjutkan setelah itu selesai; "
+                                          "jalankan lagi dari halaman Pipeline.",
+                                          project, it->stage),
+                              it->id);
+        }
+        models::Job* waiting = nullptr;
+        for (auto& job : list.jobs) {
+            if (job.status == models::JobStatus::Waiting &&
+                (waiting == nullptr || job.created_at >= waiting->created_at)) {
+                waiting = &job;
+            }
+        }
+        if (waiting == nullptr) {
+            return make_error(ErrorCode::NotFound,
+                              "Tidak ada pekerjaan proyek " + project + " yang menunggu jawaban Claude.");
+        }
+        waiting->status = models::JobStatus::Queued;
+        waiting->finished_at.reset();
+        waiting->error_detail.reset();
+        waiting->message = "Dilanjutkan setelah jawaban Claude";
+        queue_.push_back(waiting->id);
+        persist(project);
+        snapshot = *waiting;
+    }
+    emit("job", snapshot);
+    wake_.notify_all();
+    return snapshot;
+}
+
 std::vector<models::Job> JobManager::list(const std::optional<std::string>& project) const {
     const std::scoped_lock lock(mutex_);
     std::vector<models::Job> out;
@@ -357,6 +393,10 @@ void JobManager::run_one(const std::string& id) {
         } else if (result.error().code == ErrorCode::Cancelled && shutting_down_) {
             job->status = models::JobStatus::Queued;
             job->message = "Dihentikan karena server berhenti; dilanjutkan saat server jalan lagi";
+        } else if (result.error().code == ErrorCode::AwaitingAnswer) {
+            job->status = models::JobStatus::Waiting;
+            job->message = result.error().message;
+            job->finished_at = now_iso8601_utc();
         } else if (result.error().code == ErrorCode::Cancelled) {
             job->status = models::JobStatus::Cancelled;
             job->message = "Dibatalkan. Hasil yang sudah selesai tetap tersimpan.";

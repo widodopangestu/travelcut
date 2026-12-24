@@ -15,7 +15,7 @@ Result<void> run_shot_job(const Paths& paths, const Config& config, const ShotJo
         return tl::unexpected(lock.error());
     }
     CprHttpClient http;
-    LlmProviders llm(config, http);
+    LlmRouter llm(config, http, ManualContext{&paths, request.project});
     const LlmProviderFactory for_task = [&llm](std::string_view task) { return llm.for_task(task); };
     StageContext ctx{paths, config, request.project, log, progress, stop};
     if (request.kind == kGapJob) {

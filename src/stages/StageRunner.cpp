@@ -38,7 +38,13 @@ void StageRunner::record(const StageContext& ctx, const std::string& stage, cons
                          double seconds, const Error* error) {
     models::RunStatus status = models::RunStatus::Ok;
     if (error != nullptr) {
-        status = error->code == ErrorCode::Cancelled ? models::RunStatus::Cancelled : models::RunStatus::Failed;
+        if (error->code == ErrorCode::Cancelled) {
+            status = models::RunStatus::Cancelled;
+        } else if (error->code == ErrorCode::AwaitingAnswer) {
+            status = models::RunStatus::Waiting;
+        } else {
+            status = models::RunStatus::Failed;
+        }
     }
     if (auto added = add_stage_run(ctx.paths, ctx.project, models::StageRun{stage, started_at, seconds, status});
         !added) {

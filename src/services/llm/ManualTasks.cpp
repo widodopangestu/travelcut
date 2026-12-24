@@ -1,4 +1,4 @@
-#include "app/ManualTasks.hpp"
+#include "services/llm/ManualTasks.hpp"
 
 #include <algorithm>
 #include <array>
@@ -18,10 +18,6 @@ namespace {
 
 constexpr std::string_view kPromptSuffix = ".prompt.md";
 constexpr std::size_t kMaxListedProblems = 8;
-
-fs::path manual_dir(const Paths& paths, const std::string& project) {
-    return paths.project_dir(project) / "manual";
-}
 
 std::string file_time(const fs::path& file) {
     std::error_code ec;
@@ -79,19 +75,40 @@ std::optional<nlohmann::json> parse_quiet(std::string_view text) {
     return json;
 }
 
+// The hash of the request the current package belongs to, "" when there is none.
+std::string current_hash(const fs::path& dir, const std::string& task) {
+    auto loaded = read_json_file(dir / (task + ".request.json"));
+    if (!loaded) {
+        return {};
+    }
+    return loaded->value("hash", "");
+}
+
+std::string current_prompt(const fs::path& dir, const std::string& task) {
+    auto loaded = read_json_file(dir / (task + ".request.json"));
+    return loaded ? loaded->value("prompt", "") : std::string();
+}
+
 }  // namespace
+
+fs::path manual_dir(const Paths& paths, const std::string& project) {
+    return paths.project_dir(project) / "manual";
+}
 
 nlohmann::json to_json(const ManualTask& task) {
     static constexpr std::array kStates = {"menunggu", "terjawab", "dilewati"};
     return {{"task", task.task},
             {"status", kStates.at(static_cast<std::size_t>(task.state))},
-            {"updated_at", task.updated_at}};
+            {"updated_at", task.updated_at},
+            {"prompt", task.prompt}};
 }
 
 Result<void> validate_task_name(std::string_view task) {
     const bool ok =
         !task.empty() && task.size() <= 64 &&  // NOLINT(readability-magic-numbers)
-        std::ranges::all_of(task, [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; });
+        std::ranges::all_of(
+            task, [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-'; }) &&
+        task.front() != '-';
     if (!ok) {
         return make_error(ErrorCode::InvalidArgument, std::format("Nama tugas \"{}\" tidak valid.", task));
     }
@@ -112,8 +129,10 @@ std::vector<ManualTask> list_manual_tasks(const Paths& paths, const std::string&
         if (!validate_task_name(task.task)) {
             continue;
         }
-        const auto answer = dir / (task.task + ".answer.json");
+        const auto hash = current_hash(dir, task.task);
+        const auto answer = hash.empty() ? dir / (task.task + ".answer.json") : dir / "answers" / (hash + ".json");
         const auto skipped = dir / (task.task + ".skipped");
+        task.prompt = current_prompt(dir, task.task);
         if (fs::exists(answer, ec)) {
             task.state = ManualTaskState::Answered;
             task.updated_at = file_time(answer);
@@ -210,6 +229,12 @@ Result<nlohmann::json> save_manual_answer(const Paths& paths, const std::string&
     if (auto saved = write_json_file_atomic(dir / (task + ".answer.json"), *answer); !saved) {
         return tl::unexpected(saved.error());
     }
+    if (const auto hash = current_hash(dir, task); !hash.empty()) {
+        fs::create_directories(dir / "answers", ec);
+        if (auto saved = write_json_file_atomic(dir / "answers" / (hash + ".json"), *answer); !saved) {
+            return tl::unexpected(saved.error());
+        }
+    }
     fs::remove(dir / (task + ".skipped"), ec);
     return *answer;
 }
@@ -227,6 +252,22 @@ Result<void> skip_manual_task(const Paths& paths, const std::string& project, co
     marker << now_iso8601_utc() << "\n";
     if (!marker) {
         return make_error(ErrorCode::Io, "Pilihan lewati untuk tugas " + task + " tidak tersimpan.");
+    }
+    return {};
+}
+
+Result<void> reopen_manual_task(const Paths& paths, const std::string& project, const std::string& task) {
+    if (auto valid = validate_task_name(task); !valid) {
+        return tl::unexpected(valid.error());
+    }
+    const auto dir = manual_dir(paths, project);
+    std::error_code ec;
+    if (!fs::exists(dir / (task + std::string(kPromptSuffix)), ec)) {
+        return make_error(ErrorCode::NotFound, "Tidak ada tugas " + task + " di proyek ini.");
+    }
+    fs::remove(dir / (task + ".skipped"), ec);
+    if (ec) {
+        return make_error(ErrorCode::Io, "Pilihan lewati untuk tugas " + task + " tidak bisa dihapus.", ec.message());
     }
     return {};
 }

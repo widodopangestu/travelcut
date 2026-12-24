@@ -30,7 +30,8 @@
               "berjalan",
               "selesai",
               "gagal",
-              "dibatalkan"
+              "dibatalkan",
+              "menunggu_jawaban"
             ]
           },
           "created_at": {

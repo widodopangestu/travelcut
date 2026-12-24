@@ -16,6 +16,11 @@ export interface Reply {
 
 export const reply = (status: number, body: unknown): Reply => ({ status, body });
 
+// A plain-text answer (e.g. a prompt package), not JSON.
+export const text = (body: string) => ({ plainText: body });
+const isText = (x: unknown): x is { plainText: string } =>
+  typeof x === 'object' && x !== null && 'plainText' in x && Object.keys(x).length === 1;
+
 const isReply = (x: unknown): x is Reply =>
   typeof x === 'object' && x !== null && 'status' in x && 'body' in x && Object.keys(x).length === 2;
 
@@ -52,6 +57,9 @@ export function fakeServer(routes: Record<string, Answer>) {
     }
     if (typeof answer === 'function') {
       answer = (answer as (c: Call) => unknown)(call);
+    }
+    if (isText(answer)) {
+      return new Response(answer.plainText, { status: 200, headers: { 'Content-Type': 'text/markdown; charset=utf-8' } });
     }
     const { status, body: out } = isReply(answer) ? answer : { status: 200, body: answer };
     return new Response(JSON.stringify(out), { status, headers: { 'Content-Type': 'application/json' } });

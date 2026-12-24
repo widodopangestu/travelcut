@@ -118,7 +118,7 @@ MusicExecutor make_music_executor(const Paths& paths, std::function<Result<Confi
         }
         ReprocProcessRunner process;
         CprHttpClient http;
-        LlmProviders llm(*config, http);
+        LlmRouter llm(*config, http);
         const LlmProviderFactory for_task = [&llm](std::string_view t) { return llm.for_task(t); };
         if (task.kind == kMusicImport) {
             MusicBankDeps deps{process, for_task};

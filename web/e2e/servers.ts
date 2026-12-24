@@ -36,8 +36,17 @@ function start(port: number): Promise<{ child: ChildProcess; dataDir: string }> 
   });
 }
 
+// Data folder of each project's server, for specs that prepare files the UI cannot make on its own.
+export const dataDirEnv = (project: string) => `TRAVELCUT_E2E_DATA_${project.replace(/[^a-z0-9]/gi, '_').toUpperCase()}`;
+
 export default async function globalSetup() {
   const servers = await Promise.all(Object.values(PORTS).map((p) => start(p)));
+  Object.keys(PORTS).forEach((name, i) => {
+    const server = servers[i];
+    if (server) {
+      process.env[dataDirEnv(name)] = join(server.dataDir, 'data');
+    }
+  });
   return async () => {
     for (const { child, dataDir } of servers) {
       const exited = new Promise((r) => child.once('exit', r));

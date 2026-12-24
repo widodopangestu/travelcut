@@ -33,6 +33,7 @@ export const keys = {
   shotlist: (id: string) => ['project', id, 'shotlist'] as const,
   gapReport: (id: string) => ['project', id, 'gap-report'] as const,
   shotTemplates: ['shot-templates'] as const,
+  manual: (id: string) => ['project', id, 'manual'] as const,
 };
 
 export function useProjects() {
@@ -605,3 +606,41 @@ export function useMoveProject() {
     },
   });
 }
+
+// ---------------------------------------------------------------- paste mode (Claude tasks)
+
+export function useManualTasks(project: string) {
+  return useQuery({
+    queryKey: keys.manual(project),
+    queryFn: () => call(api.GET('/api/projects/{id}/manual', { params: { path: { id: project } } })),
+  });
+}
+
+export async function fetchManualPrompt(project: string, task: string): Promise<string> {
+  const response = await fetchRaw(`/api/projects/${encodeURIComponent(project)}/manual/${encodeURIComponent(task)}/prompt`);
+  return response.text();
+}
+
+function useManualAction(action: 'answer' | 'skip' | 'reopen') {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ project, task, text }: { project: string; task: string; text?: string }) => {
+      const params = { params: { path: { id: project, task } } };
+      if (action === 'answer') {
+        return call(api.POST('/api/projects/{id}/manual/{task}/answer', { ...params, body: text ?? '', bodySerializer: (b) => b }));
+      }
+      if (action === 'skip') {
+        return call(api.POST('/api/projects/{id}/manual/{task}/skip', params));
+      }
+      return call(api.POST('/api/projects/{id}/manual/{task}/reopen', params));
+    },
+    onSuccess: (_r, { project }) => {
+      void client.invalidateQueries({ queryKey: keys.project(project) });
+      void client.invalidateQueries({ queryKey: ['jobs'] });
+    },
+  });
+}
+
+export const useManualAnswer = () => useManualAction('answer');
+export const useManualSkip = () => useManualAction('skip');
+export const useManualReopen = () => useManualAction('reopen');

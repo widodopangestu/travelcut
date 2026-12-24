@@ -5,6 +5,8 @@ titik-titik di GUI memakai arti dari tabel ini.
 
 | Istilah | Arti |
 | --- | --- |
+| **AI premium** | Tugas AI yang paling menentukan kualitas cerita (rencana edit, judul, teks thumbnail). Bawaannya dikerjakan Claude lewat mode tempel manual. |
+| **Anonimisasi** | Nama keluarga diganti perannya (Kakak, Adik) sebelum teks dikirim ke Claude, lalu dikembalikan saat jawaban diterima. |
 | **B-roll** | Gambar pendukung tanpa orang bicara (pemandangan, detail, suasana) yang ditempel di atas cerita. |
 | **Bagian cerita** | Potongan besar video: hook, perjalanan, spot, penutup. Rencana edit disusun per bagian. |
 | **Bank Musik** | Kumpulan lagu bebas royalti milik channel di music/library/, lengkap dengan mood, tempo, dan data lisensinya. |
@@ -35,8 +37,11 @@ titik-titik di GUI memakai arti dari tabel ini.
 | **Metadata** | Judul, deskripsi, tag, dan chapter video. |
 | **Mode Di Lokasi** | Tampilan shot list di HP untuk mencentang shot saat merekam. Tetap bisa dipakai tanpa sinyal. |
 | **Mode LAN** | Cara menjalankan server agar bisa dibuka dari HP di Wi-Fi yang sama, dengan HTTPS dan token. |
+| **Mode tempel manual** | Cara memakai Claude tanpa API key: salin paket prompt ke chat Claude, lalu tempel jawabannya kembali ke TravelCut. |
+| **Model cadangan** | Model lokal (Ollama) yang mengerjakan tugas premium saat dilewati atau saat mode tempel manual tidak dipakai. |
 | **Mood musik** | Suasana lagu (misalnya pantai_ceria, haru, energik) yang dipakai untuk memilih lagu tiap bagian cerita. |
 | **Ollama** | Program yang menjalankan model AI di komputer Anda sendiri, tanpa internet. |
+| **Paket prompt** | Teks lengkap untuk chat Claude: instruksi, data ringkas, dan bentuk jawaban yang diminta. |
 | **Pipeline** | Urutan tahap pemrosesan dari footage sampai video siap upload. |
 | **Preview** | Render cepat dengan resolusi kecil untuk meninjau urutan sebelum render akhir. |
 | **Proxy** | Salinan kecil dari setiap klip agar ringan diputar dan dianalisis. File aslinya tetap utuh. |

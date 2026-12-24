@@ -62,6 +62,39 @@ describe('Settings', () => {
     expect(body.config).not.toHaveProperty('schema_version');
   });
 
+  it('chooses who does the premium tasks and shows it per task', async () => {
+    const server = fakeServer(base({ 'PUT /api/settings': (c) => ({ ...(c.body as object), restart_needed: false }) }));
+    renderApp('/pengaturan');
+    const premium = await screen.findByLabelText(/Tugas premium dikerjakan oleh/);
+    expect(premium).toHaveValue('manual');
+    await userEvent.click(screen.getByText('Model per tugas'));
+    const table = screen.getByRole('table');
+    expect(within(table).getByRole('row', { name: /Rencana edit/ })).toHaveTextContent('Claude (tempel manual)');
+    expect(within(table).getByRole('row', { name: /Ringkasan klip/ })).toHaveTextContent('Lokal: qwen2.5:7b');
+    await userEvent.selectOptions(premium, 'none');
+    expect(within(table).getByRole('row', { name: /Rencana edit/ })).toHaveTextContent('Lokal: qwen2.5:7b');
+    await userEvent.clear(screen.getByLabelText('Ringkasan klip'));
+    await userEvent.type(screen.getByLabelText('Ringkasan klip'), 'premium');
+    await userEvent.click(screen.getByRole('button', { name: 'Simpan pengaturan' }));
+    await waitFor(() => expect(server.find('PUT', '/api/settings')).toHaveLength(1));
+    const body = server.find('PUT', '/api/settings')[0]?.body as { config: { llm: { premium_provider: string } } };
+    expect(body.config.llm.premium_provider).toBe('none');
+  });
+
+  it('marks a picture task routed to premium', async () => {
+    fakeServer(
+      base({
+        'GET /api/settings': {
+          ...settings,
+          config: { ...settings.config, llm: { ...settings.config.llm, routing: { vision_keyframe: 'premium' } } },
+        },
+      }),
+    );
+    renderApp('/pengaturan');
+    await userEvent.click(await screen.findByText('Model per tugas'));
+    expect(screen.getByText('Tidak boleh premium (mengirim gambar)')).toBeInTheDocument();
+  });
+
   it('keeps the form and explains a refused save; can undo changes', async () => {
     fakeServer(base({ 'PUT /api/settings': reply(422, { error: { code: 'validation', message: 'config.yaml: llm.fallback harus diawali ollama:' } }) }));
     renderApp('/pengaturan');

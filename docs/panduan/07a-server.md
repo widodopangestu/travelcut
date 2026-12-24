@@ -246,13 +246,14 @@ curl --cacert $CA -H "Authorization: Bearer $T" $S/api/projects
 curl --cacert $CA -O $S/ca.crt     # tanpa token
 ```
 
-Mode tempel manual (Fase 12) dan evaluasi AI (Fase 15) sudah punya API:
+Mode tempel manual ([12-pembagian-llm.md](12-pembagian-llm.md)) dan evaluasi AI (Fase 15) punya API:
 
 ```bash
-curl $S/api/projects/pantai-juli/manual                                  # tugas yang menunggu
-curl $S/api/projects/pantai-juli/manual/story_plan/prompt                # paket prompt (Markdown)
-curl -X POST $S/api/projects/pantai-juli/manual/story_plan/answer --data-binary @jawaban-claude.txt
-curl -X POST $S/api/projects/pantai-juli/manual/story_plan/skip          # pakai model lokal
+curl $S/api/projects/pantai-juli/manual                                              # tugas dan statusnya
+curl $S/api/projects/pantai-juli/manual/story_plan-panduan_keluarga/prompt    # paket prompt (Markdown)
+curl -X POST $S/api/projects/pantai-juli/manual/story_plan-panduan_keluarga/answer --data-binary @jawaban-claude.txt
+curl -X POST $S/api/projects/pantai-juli/manual/story_plan-panduan_keluarga/skip      # pakai model lokal
+curl -X POST $S/api/projects/pantai-juli/manual/story_plan-panduan_keluarga/reopen    # tanya Claude lagi
 
 curl -X POST $S/api/feedback -d '{"project":"pantai-juli","target":"judul","rating":"tidak_suka","note":"terlalu panjang"}'
 curl $S/api/fewshot/youtube_metadata

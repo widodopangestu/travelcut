@@ -1,6 +1,8 @@
 #include "core/Config.hpp"
 
 #include <algorithm>
+#include <array>
+#include <format>
 #include <set>
 #include <string_view>
 #include <system_error>
@@ -18,7 +20,37 @@ namespace {
 
 constexpr std::string_view kOllamaPrefix = "ollama:";
 
+// Tasks that send pictures: only local vision models may get them, never Claude.
+constexpr std::array<std::string_view, 1> kImageTasks = {"vision_keyframe"};
+
+bool is_ollama_route(const std::string& route) {
+    return route.starts_with(kOllamaPrefix) && route.size() > kOllamaPrefix.size();
+}
+
 }  // namespace
+
+Result<void> validate_llm_config(const LlmConfig& llm) {
+    for (const auto& [task, route] : llm.routing) {
+        if (route == "premium") {
+            if (std::ranges::find(kImageTasks, task) != kImageTasks.end()) {
+                return make_error(ErrorCode::Validation,
+                                  "llm.routing." + task +
+                                      " mengirim gambar dan tidak boleh diarahkan ke premium (Claude hanya menerima "
+                                      "ringkasan teks). Pilih model vision lokal, misalnya ollama:qwen2.5vl:7b.");
+            }
+        } else if (!is_ollama_route(route)) {
+            return make_error(ErrorCode::Validation,
+                              std::format("llm.routing.{} = \"{}\" tidak dikenal. Tulis premium atau seperti "
+                                          "ollama:qwen2.5:7b.",
+                                          task, route));
+        }
+    }
+    if (!is_ollama_route(llm.fallback)) {
+        return make_error(ErrorCode::Validation,
+                          "llm.fallback = \"" + llm.fallback + "\" harus model lokal, misalnya ollama:qwen2.5:7b.");
+    }
+    return {};
+}
 
 std::vector<std::string> Config::ollama_models() const {
     std::set<std::string> models;
@@ -82,7 +114,13 @@ Result<Config> load_config(const fs::path& user_file, std::span<const EmbeddedFi
     if (!json) {
         return tl::unexpected(json.error());
     }
-    return json->get<Config>();
+    auto config = json->get<Config>();
+    if (auto valid = validate_llm_config(config.llm); !valid) {
+        auto error = valid.error();
+        error.message = user_file.filename().string() + ": " + error.message;
+        return tl::unexpected(error);
+    }
+    return config;
 }
 
 Result<Style> load_style(const fs::path& user_file, std::span<const EmbeddedFile> defaults) {

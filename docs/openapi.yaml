@@ -1452,7 +1452,11 @@ paths:
       - $ref: '#/components/parameters/id'
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualTaskList'
         '404':
           $ref: '#/components/responses/NotFound'
   /api/projects/{id}/manual/{task}/prompt:
@@ -1474,7 +1478,8 @@ paths:
           $ref: '#/components/responses/NotFound'
   /api/projects/{id}/manual/{task}/answer:
     post:
-      summary: Tempel jawaban Claude. JSON diambil dari teks (teks di luar blok JSON diabaikan), divalidasi, lalu disimpan
+      summary: Tempel jawaban Claude. JSON diambil dari teks (teks di luar blok JSON diabaikan), divalidasi, disimpan, lalu
+        pekerjaan yang menunggu dilanjutkan
       tags:
       - Mode tempel manual
       parameters:
@@ -1489,7 +1494,11 @@ paths:
         description: 'Seluruh jawaban Claude, atau JSON {"text": "..."}'
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualResult'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -1498,7 +1507,7 @@ paths:
           $ref: '#/components/responses/Invalid'
   /api/projects/{id}/manual/{task}/skip:
     post:
-      summary: Lewati; tugas dikerjakan model lokal (llm.fallback)
+      summary: Lewati; tugas dikerjakan model lokal (llm.fallback) dan pekerjaan yang menunggu dilanjutkan
       tags:
       - Mode tempel manual
       parameters:
@@ -1506,7 +1515,30 @@ paths:
       - $ref: '#/components/parameters/task'
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualResult'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/projects/{id}/manual/{task}/reopen:
+    post:
+      summary: 'Batalkan "lewati": tugas ditanyakan ke Claude lagi saat tahapnya dijalankan ulang'
+      tags:
+      - Mode tempel manual
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - $ref: '#/components/parameters/task'
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
   /api/eval/history:
@@ -2918,6 +2950,58 @@ components:
           - type: 'null'
         job:
           $ref: '#/components/schemas/MusicJob'
+    ManualTask:
+      type: object
+      required:
+      - task
+      - status
+      - updated_at
+      - prompt
+      properties:
+        task:
+          type: string
+          description: Nama tugas, misalnya story_plan-panduan_keluarga
+        status:
+          type: string
+          enum:
+          - menunggu
+          - terjawab
+          - dilewati
+        updated_at:
+          type: string
+        prompt:
+          type: string
+          description: prompts/<prompt>.md asal paket ("" untuk paket lama)
+    ManualTaskList:
+      type: object
+      required:
+      - tasks
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ManualTask'
+    ManualResult:
+      type: object
+      required:
+      - task
+      - status
+      properties:
+        task:
+          type: string
+        status:
+          type: string
+          enum:
+          - menunggu
+          - terjawab
+          - dilewati
+        answer:
+          description: Jawaban yang sudah divalidasi (nama masih berupa peran)
+        job:
+          description: Pekerjaan yang dilanjutkan karena jawaban ini, atau null
+          oneOf:
+          - $ref: '#/components/schemas/Job'
+          - type: 'null'
   responses:
     Ok:
       description: Berhasil

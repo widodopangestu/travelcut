@@ -2418,7 +2418,15 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                200: components["responses"]["Ok"];
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ManualTaskList"];
+                    };
+                };
                 404: components["responses"]["NotFound"];
             };
         };
@@ -2480,7 +2488,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Tempel jawaban Claude. JSON diambil dari teks (teks di luar blok JSON diabaikan), divalidasi, lalu disimpan */
+        /** Tempel jawaban Claude. JSON diambil dari teks (teks di luar blok JSON diabaikan), divalidasi, disimpan, lalu pekerjaan yang menunggu dilanjutkan */
         post: {
             parameters: {
                 query?: never;
@@ -2499,7 +2507,15 @@ export interface paths {
                 };
             };
             responses: {
-                200: components["responses"]["Ok"];
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ManualResult"];
+                    };
+                };
                 400: components["responses"]["BadRequest"];
                 404: components["responses"]["NotFound"];
                 422: components["responses"]["Invalid"];
@@ -2520,7 +2536,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Lewati; tugas dikerjakan model lokal (llm.fallback) */
+        /** Lewati; tugas dikerjakan model lokal (llm.fallback) dan pekerjaan yang menunggu dilanjutkan */
         post: {
             parameters: {
                 query?: never;
@@ -2534,7 +2550,57 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                200: components["responses"]["Ok"];
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ManualResult"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/manual/{task}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Batalkan "lewati": tugas ditanyakan ke Claude lagi saat tahapnya dijalankan ulang */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                    task: components["parameters"]["task"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ManualResult"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
                 404: components["responses"]["NotFound"];
             };
         };
@@ -3489,6 +3555,27 @@ export interface components {
             suggestions: components["schemas"]["song_search.schema"] | null;
             job?: components["schemas"]["MusicJob"];
         };
+        ManualTask: {
+            /** @description Nama tugas, misalnya story_plan-panduan_keluarga */
+            task: string;
+            /** @enum {string} */
+            status: "menunggu" | "terjawab" | "dilewati";
+            updated_at: string;
+            /** @description prompts/<prompt>.md asal paket ("" untuk paket lama) */
+            prompt: string;
+        };
+        ManualTaskList: {
+            tasks: components["schemas"]["ManualTask"][];
+        };
+        ManualResult: {
+            task: string;
+            /** @enum {string} */
+            status: "menunggu" | "terjawab" | "dilewati";
+            /** @description Jawaban yang sudah divalidasi (nama masih berupa peran) */
+            answer?: unknown;
+            /** @description Pekerjaan yang dilanjutkan karena jawaban ini, atau null */
+            job?: components["schemas"]["items"] | null;
+        };
         schema_version: number;
         /** @enum {string} */
         theme: "pantai" | "pegunungan" | "lainnya";
@@ -3522,7 +3609,7 @@ export interface components {
             project: string;
             stage: string;
             /** @enum {string} */
-            status: "antri" | "berjalan" | "selesai" | "gagal" | "dibatalkan";
+            status: "antri" | "berjalan" | "selesai" | "gagal" | "dibatalkan" | "menunggu_jawaban";
             created_at: components["schemas"]["timestamp"];
             started_at?: components["schemas"]["timestamp"];
             finished_at?: components["schemas"]["timestamp"];
@@ -3803,7 +3890,7 @@ export interface components {
                 started_at: components["schemas"]["timestamp"];
                 duration_s: number;
                 /** @enum {string} */
-                status: "berhasil" | "gagal" | "dibatalkan";
+                status: "berhasil" | "gagal" | "dibatalkan" | "menunggu_jawaban";
             }[];
             manual: {
                 step: string;

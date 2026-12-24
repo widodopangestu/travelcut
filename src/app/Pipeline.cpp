@@ -30,13 +30,13 @@ namespace {
 
 // Everything the stages call out to; lives as long as one pipeline run.
 struct Services {
-    explicit Services(const Paths& paths, const Config& config)
-        : llm(config, http), gpu(&llm.model_releaser(), paths.gpu_lock_file()) {}
+    Services(const Paths& paths, const Config& config, const std::string& project)
+        : llm(config, http, ManualContext{&paths, project}), gpu(&llm.model_releaser(), paths.gpu_lock_file()) {}
 
     ReprocProcessRunner process;
     SystemProbe system;
     CprHttpClient http;
-    LlmProviders llm;
+    LlmRouter llm;
     GpuScheduler gpu;
 };
 
@@ -162,7 +162,7 @@ Result<RunSummary> run_pipeline(const Paths& paths, const Config& config, const 
     if (!lock) {
         return tl::unexpected(lock.error());
     }
-    Services services(paths, config);
+    Services services(paths, config, request.project);
     StageRunner runner(make_stages(services, paths, config, request.render, *footage));
     StageContext ctx{paths, config, request.project, log, progress, stop};
     return runner.run(ctx, request.run);
@@ -176,7 +176,7 @@ std::vector<StageState> stage_states(const Paths& paths, const Config& config, c
         return states;
     }
     const auto footage = footage_thresholds(paths, *loaded, render).value_or(QualityThresholds{});
-    Services services(paths, config);
+    Services services(paths, config, project);
     const auto stages = make_stages(services, paths, config, render, footage);
     spdlog::logger quiet("status", std::make_shared<spdlog::sinks::null_sink_mt>());
     const StageContext ctx{paths, config, project, quiet, {}, {}};

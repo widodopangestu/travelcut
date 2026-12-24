@@ -50,6 +50,7 @@
 #include "services/SpeechEngine.hpp"
 #include "services/SystemProbe.hpp"
 #include "services/llm/LlmCall.hpp"
+#include "services/llm/ManualTasks.hpp"
 #include "stages/AnalyzeStage.hpp"
 #include "stages/IngestStage.hpp"
 #include "stages/MusicStage.hpp"
@@ -70,6 +71,7 @@ namespace {
 constexpr int kExitOk = 0;
 constexpr int kExitProblem = 1;
 constexpr int kExitUsage = 2;
+constexpr int kExitWaiting = 3;  // paste mode: the pipeline waits for Claude's answer
 
 // Set by the SIGINT handler; a signal handler can only reach a global.
 std::atomic<bool> g_interrupted{false};  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
@@ -85,6 +87,23 @@ void print_error(const Error& error) {
     } else if (!error.detail.empty()) {
         spdlog::debug("detail: {}", error.detail);
     }
+}
+
+// Paste mode: what to do now that a Claude task waits (the error's detail is the package file).
+void print_waiting(const std::string& project, const Error& error) {
+    const fs::path package(error.detail);
+    std::string key = package.filename().string();
+    if (const auto dot = key.find(".prompt.md"); dot != std::string::npos) {
+        key.resize(dot);
+    }
+    std::cout << "\n⏸ Menunggu jawaban Claude untuk tugas " << key << ".\n"
+              << "  1. Salin paket prompt ke chat Claude: travelcut answer " << project << " " << key << " --prompt\n"
+              << "     (atau buka " << package.string() << ")\n"
+              << "  2. Simpan seluruh jawaban Claude ke file, lalu: travelcut answer " << project << " " << key
+              << " jawaban.txt\n"
+              << "     Atau pakai model lokal saja: travelcut answer " << project << " " << key << " --lewati\n"
+              << "  3. Lanjutkan: travelcut run " << project << "\n"
+              << "Di browser: halaman Pipeline proyek ini, kartu \"Menunggu jawaban Claude\".\n";
 }
 
 std::optional<models::Theme> parse_theme(const std::string& text) {
@@ -295,6 +314,10 @@ int run_pipeline(const Paths& paths, const Config& config, const std::string& pr
     (void)std::signal(SIGINT, previous);
 
     if (!summary) {
+        if (summary.error().code == ErrorCode::AwaitingAnswer) {
+            print_waiting(args.project, summary.error());
+            return kExitWaiting;
+        }
         if (summary.error().code == ErrorCode::Cancelled) {
             std::cerr << "Dibatalkan. Hasil yang sudah selesai tetap tersimpan; jalankan travelcut run " << args.project
                       << " untuk melanjutkan.\n";
@@ -1390,7 +1413,7 @@ int cmd_music(const Paths& paths, const Config& config, const MusicArgs& args, b
     if (args.action == "import") {
         ReprocProcessRunner process;
         CprHttpClient http;
-        LlmProviders llm(config, http);
+        LlmRouter llm(config, http);
         MusicBankDeps deps{process, args.no_ai ? LlmProviderFactory{} : LlmProviderFactory([&llm](std::string_view t) {
                                return llm.for_task(t);
                            })};
@@ -1500,7 +1523,7 @@ int cmd_music(const Paths& paths, const Config& config, const MusicArgs& args, b
             return kExitUsage;
         }
         CprHttpClient http;
-        LlmProviders llm(config, http);
+        LlmRouter llm(config, http);
         auto track = with_interrupt([&](const std::stop_token& stop) {
             return retag_track(paths, config, [&llm](std::string_view t) { return llm.for_task(t); }, args.track, stop);
         });
@@ -1517,7 +1540,7 @@ int cmd_music(const Paths& paths, const Config& config, const MusicArgs& args, b
             return listed;
         }
         CprHttpClient http;
-        LlmProviders llm(config, http);
+        LlmRouter llm(config, http);
         auto list = with_interrupt([&](const std::stop_token& stop) {
             return suggest_songs(paths, config,
                                  args.no_ai ? LlmProviderFactory{} : LlmProviderFactory([&llm](std::string_view t) {
@@ -1559,6 +1582,78 @@ int cmd_music(const Paths& paths, const Config& config, const MusicArgs& args, b
     }
     std::cerr << "Kesalahan: aksi \"" << args.action << "\" tidak dikenal.\n";
     return kExitUsage;
+}
+
+int cmd_answer(const Paths& paths, const AnswerArgs& args) {
+    if (auto project = load_project(paths, args.project); !project) {
+        print_error(project.error());
+        return kExitProblem;
+    }
+    if (args.task.empty()) {
+        const auto tasks = list_manual_tasks(paths, args.project);
+        if (tasks.empty()) {
+            std::cout << "Tidak ada tugas Claude di proyek " << args.project
+                      << ". Tugas muncul saat pipeline berhenti dengan status menunggu jawaban.\n";
+            return kExitOk;
+        }
+        std::cout << "Tugas Claude di proyek " << args.project << ":\n";
+        for (const auto& t : tasks) {
+            const auto state = to_json(t).at("status").get<std::string>();
+            std::cout << std::format("  {:<34} {}\n", t.task, state);
+        }
+        return kExitOk;
+    }
+    const int modes = static_cast<int>(args.show_prompt) + static_cast<int>(args.skip) + static_cast<int>(args.reopen) +
+                      static_cast<int>(!args.file.empty());
+    if (modes != 1) {
+        std::cerr << "Kesalahan: pilih satu: file jawaban, --prompt, --lewati, atau --tanya-lagi.\n";
+        return kExitUsage;
+    }
+    if (args.show_prompt) {
+        auto text = manual_prompt(paths, args.project, args.task);
+        if (!text) {
+            print_error(text.error());
+            return kExitProblem;
+        }
+        std::cout << *text;
+        return kExitOk;
+    }
+    if (args.skip) {
+        if (auto skipped = skip_manual_task(paths, args.project, args.task); !skipped) {
+            print_error(skipped.error());
+            return kExitProblem;
+        }
+        std::cout << "✔ Tugas " << args.task << " dikerjakan model lokal (llm.fallback). Lanjutkan: travelcut run "
+                  << args.project << "\n";
+        return kExitOk;
+    }
+    if (args.reopen) {
+        if (auto reopened = reopen_manual_task(paths, args.project, args.task); !reopened) {
+            print_error(reopened.error());
+            return kExitProblem;
+        }
+        std::cout << "✔ Tugas " << args.task << " akan ditanyakan ke Claude lagi saat tahapnya dijalankan ulang.\n";
+        return kExitOk;
+    }
+    std::string pasted;
+    if (args.file == "-") {
+        pasted.assign(std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>());
+    } else {
+        auto text = read_text_file(args.file);
+        if (!text) {
+            print_error(text.error());
+            return kExitProblem;
+        }
+        pasted = std::move(*text);
+    }
+    auto answer = save_manual_answer(paths, args.project, args.task, pasted);
+    if (!answer) {
+        print_error(answer.error());
+        return kExitProblem;
+    }
+    std::cout << "✔ Jawaban untuk " << args.task << " sesuai format dan tersimpan. Lanjutkan: travelcut run "
+              << args.project << "\n";
+    return kExitOk;
 }
 
 }  // namespace tc::cli
