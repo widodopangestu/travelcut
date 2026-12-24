@@ -5,6 +5,14 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Dukungan macOS
+- TravelCut bisa di-build dan dijalankan di macOS (Apple Silicon) dengan preset baru
+  `macos-release`; petunjuk `doctor` dan panduan instalasi memuat perintah Homebrew.
+- Font bawaan di macOS: Arial Bold milik sistem.
+- `tools/check_forbidden_files.sh` (dan hook pre-commit) jalan di bash 3.2 bawaan macOS.
+- Perbaikan: peredam noise narasi (afftdn) hampir tidak bekerja dengan ffmpeg 9 di semua sistem,
+  karena ffmpeg mengganti ejaan `RMS trough` menjadi `RMS through` di laporannya.
+
 ### Fase 13 – Narasi, warna antar kamera, dan brand channel
 - Narasi:
   - direkam di tab baru **Narasi & Warna** (MediaRecorder; butuh https/localhost) atau diunggah

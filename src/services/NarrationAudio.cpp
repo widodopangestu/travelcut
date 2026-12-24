@@ -74,7 +74,10 @@ std::optional<double> astats_value(std::string_view log, std::string_view key) {
 }  // namespace
 
 std::optional<double> parse_noise_floor(std::string_view log) {
-    const auto trough = astats_value(log, "RMS trough dB:");
+    auto trough = astats_value(log, "RMS trough dB:");
+    if (!trough) {
+        trough = astats_value(log, "RMS through dB:");  // spelling used by ffmpeg 9
+    }
     const auto level = astats_value(log, "RMS level dB:");
     if (!trough || !level || *level - *trough < kMinQuietGapDb) {
         return std::nullopt;

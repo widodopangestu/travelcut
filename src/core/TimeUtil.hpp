@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -11,6 +12,9 @@ namespace tc {
 // ISO-8601 UTC timestamp with second precision, e.g. "2026-12-18T05:00:40Z".
 std::string iso8601_utc(std::chrono::system_clock::time_point tp);
 std::string now_iso8601_utc();
+
+// File modification time as system time (Apple's libc++ has no std::chrono::clock_cast).
+std::chrono::system_clock::time_point to_system_time(std::filesystem::file_time_type t);
 
 // Calendar date in UTC, e.g. "2026-12-18".
 std::string today_utc();

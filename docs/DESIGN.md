@@ -1612,3 +1612,11 @@ Bagian ini diisi oleh Claude Code selama pengembangan: keputusan yang menyimpang
     - Diuji di test integrasi render nyata dengan video sintetis dua "kamera" (warna berbeda), satu narasi, logo, dan font DejaVu berlisensi Bitstream Vera. Test memeriksa bahwa kamera kedua mendapat koreksi warna, pita suara narasi, logo di pojok, panjang audio = video, loudness akhir, dan `hook.logo` hijau. Hasil koreksi warnanya sendiri diukur di test terpisah (gambar uji lewat ffmpeg `lutrgb`).
     - Belum dicoba dengan rekaman mikrofon sungguhan di HP lewat mode LAN.
 14. **Panjang audio dikunci setelah loudnorm** (`apad,atrim=duration=<panjang timeline>`). Dengan ffmpeg 6.1 (Ubuntu 24.04, dipakai CI) hasil loudnorm bisa berbeda 0,1 detik dari videonya, sehingga test render gagal di CI walaupun lulus dengan ffmpeg yang lebih baru.
+
+**2026-12-24 – Dukungan macOS (tambahan di luar rancangan).** Target resmi tetap Linux dan Windows; macOS (Apple Silicon) didukung supaya program bisa dikembangkan dan dipakai di Mac.
+
+1. **Fungsi waktu C++20** yang belum ada di libc++ Apple (`clock_cast`, `current_zone`) dibungkus di `core/TimeUtil`; Linux dan Windows tetap memakai jalur lama.
+2. **Preset `macos-release`** dengan `ffmpeg-full` dari Homebrew, karena paket `ffmpeg` biasa tidak punya filter `subtitles`.
+3. **Belum ada job macOS di CI**, jadi build macOS diuji manual.
+4. **Font bawaan di macOS berupa path file** (Arial Bold milik sistem), karena ImageMagick dari Homebrew tidak mengenal nama font.
+5. **ffmpeg 9 menulis `RMS through dB`** (sebelumnya `RMS trough dB`) di keluaran `astats`; `parse_noise_floor` menerima keduanya.

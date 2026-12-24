@@ -9,6 +9,9 @@ namespace tc {
 std::string default_text_font() {
 #ifdef _WIN32
     return "Arial-Bold";
+#elif defined(__APPLE__)
+    // Homebrew's ImageMagick knows no font names, only files.
+    return "/System/Library/Fonts/Supplemental/Arial Bold.ttf";
 #else
     return "DejaVu-Sans-Bold";
 #endif

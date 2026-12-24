@@ -109,7 +109,8 @@ int main(int argc, char** argv) {
                  "Tampilkan detail proses, termasuk setiap perintah eksternal yang dijalankan");
     app.add_option("--data-dir", data_dir,
                    "Lokasi folder data pengguna. Bawaan: ~/.local/share/travelcut (Linux), %APPDATA%\\TravelCut "
-                   "(Windows). Bisa juga diatur lewat variabel TRAVELCUT_DATA_DIR");
+                   "(Windows), ~/Library/Application Support/TravelCut (macOS). Bisa juga diatur lewat variabel "
+                   "TRAVELCUT_DATA_DIR");
 
     auto* doctor = app.add_subcommand(
         "doctor",

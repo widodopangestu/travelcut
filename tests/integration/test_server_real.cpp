@@ -15,6 +15,10 @@
 #include <nlohmann/json.hpp>
 #include <reproc++/reproc.hpp>
 
+#if !defined(_WIN32)
+#include <unistd.h>  // getpid
+#endif
+
 #include "core/Document.hpp"
 #include "core/Models.hpp"
 #include "services/Network.hpp"

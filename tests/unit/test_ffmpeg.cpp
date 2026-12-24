@@ -101,6 +101,24 @@ TEST_CASE("camera timestamps are normalised to UTC", "[ffmpeg][time]") {
     CHECK(unix_to_timestamp(946684800) == "2000-01-01T00:00:00Z");
 }
 
+TEST_CASE("file times and the local date work with every standard library", "[time]") {
+    test::TempDir dir;
+    const auto file = dir.path() / "catatan.txt";
+    const auto before = std::chrono::system_clock::now() - std::chrono::seconds{5};
+    test::write_file(file, "x");
+    const auto t = to_system_time(std::filesystem::last_write_time(file));
+    CHECK((t > before && t < std::chrono::system_clock::now() + std::chrono::seconds{5}));
+
+    // The local date is at most one day away from the UTC date.
+    const auto local = timestamp_to_unix(today_local() + "T00:00:00Z");
+    const auto utc = timestamp_to_unix(today_utc() + "T00:00:00Z");
+    REQUIRE(local.has_value());
+    REQUIRE(utc.has_value());
+    constexpr std::int64_t kDay = 86400;
+    CHECK(*local - *utc <= kDay);
+    CHECK(*utc - *local <= kDay);
+}
+
 TEST_CASE("ISO 6709 locations", "[ffmpeg]") {
     auto a = parse_iso6709("+07.7956+110.3695+012.000/");
     REQUIRE(a);

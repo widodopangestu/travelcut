@@ -25,7 +25,7 @@ std::string file_time(const fs::path& file) {
     if (ec) {
         return {};
     }
-    return iso8601_utc(std::chrono::clock_cast<std::chrono::system_clock>(t));
+    return iso8601_utc(to_system_time(t));
 }
 
 std::optional<std::string> read_all(const fs::path& file) {

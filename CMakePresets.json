@@ -53,6 +53,16 @@
       }
     },
     {
+      "name": "macos-release",
+      "displayName": "macOS release (Apple Clang)",
+      "inherits": "linux-release",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      }
+    },
+    {
       "name": "windows-release",
       "displayName": "Windows release (MSVC)",
       "inherits": "base",
@@ -82,6 +92,11 @@
     {
       "name": "linux-coverage",
       "configurePreset": "linux-coverage",
+      "jobs": 6
+    },
+    {
+      "name": "macos-release",
+      "configurePreset": "macos-release",
       "jobs": 6
     },
     {
@@ -119,6 +134,18 @@
     {
       "name": "linux-coverage",
       "configurePreset": "linux-coverage",
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "exclude": {
+          "label": "slow"
+        }
+      }
+    },
+    {
+      "name": "macos-release",
+      "configurePreset": "macos-release",
       "output": {
         "outputOnFailure": true
       },

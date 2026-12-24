@@ -79,7 +79,7 @@ sekali, video tetap dirender **tanpa musik**, dengan peringatan.
    - Warna disesuaikan tema: `pantai_cerah` untuk pantai, `gunung_sejuk` untuk pegunungan.
    - Teks lokasi (`location_text` di rencana edit) tampil di kiri bawah selama 4 detik, sesuai
      `location_text.duration_s` di `style.yaml`. Font diatur di `style.yaml` (`fonts.body`);
-     bawaannya DejaVu Sans Bold (Linux) atau Arial Bold (Windows).
+     bawaannya DejaVu Sans Bold (Linux) atau Arial Bold (Windows, macOS).
 2. Antarbagian cerita diberi transisi fade 0,5 detik (`render.transition_s` di `config.yaml`).
    Segmen di dalam satu bagian disambung langsung.
 3. Musik dicampur dan otomatis turun saat ada yang bicara.

@@ -16,11 +16,20 @@ media_ext='mp4|mov|mts|m2ts|avi|mkv|m4v|3gp|insv|lrv|thm|mxf|webm|mp3|wav|m4a|aa
 model_ext='bin|gguf|ggml|onnx|pt|pth|safetensors|ckpt|tflite|caffemodel|weights'
 blocked_dirs='^(work|music|models|samples|brand|build|vcpkg_installed|web/dist|web/node_modules)/'
 
-if [[ "$mode" == "staged" ]]; then
-  mapfile -d '' files < <(git diff --cached --name-only --diff-filter=ACMR -z)
-else
-  mapfile -d '' files < <(git ls-files -z)
-fi
+list_files() {
+  if [[ "$mode" == "staged" ]]; then
+    git diff --cached --name-only --diff-filter=ACMR -z
+  else
+    git ls-files -z
+  fi
+}
+
+# Works with bash 3.2 (macOS): no mapfile and no ${var,,}. The list goes through a file so that a
+# failing git command stops the check instead of looking like an empty list.
+list="$(mktemp)"
+trap 'rm -f "$list"' EXIT
+list_files > "$list"
+shopt -s nocasematch
 
 problems=0
 report() {
@@ -28,10 +37,10 @@ report() {
   problems=$((problems + 1))
 }
 
-for f in "${files[@]}"; do
-  [[ -z "$f" ]] && continue
-  lower="${f,,}"
-  base="${lower##*/}"
+count=0
+while IFS= read -r -d '' f; do
+  count=$((count + 1))
+  base="${f##*/}"
   if [[ "$base" =~ \.(${media_ext})$ ]]; then
     report "$f" "file video/audio tidak boleh masuk repo"
   elif [[ "$base" =~ \.(${model_ext})$ ]]; then
@@ -48,10 +57,10 @@ for f in "${files[@]}"; do
       report "$f" "lebih dari 5 MB"
     fi
   fi
-done
+done < "$list"
 
 if (( problems > 0 )); then
   echo "Ada $problems file terlarang. Keluarkan dari commit (git rm --cached <file>) dan pastikan .gitignore benar." >&2
   exit 1
 fi
-echo "Pemeriksaan file terlarang: aman (${#files[@]} file diperiksa)."
+echo "Pemeriksaan file terlarang: aman (${count} file diperiksa)."

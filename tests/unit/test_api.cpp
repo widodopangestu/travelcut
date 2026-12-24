@@ -479,7 +479,7 @@ TEST_CASE("API diagnosis, settings, music, files and doctor", "[server][api]") {
     CHECK(browse["videos"] == 1);
     REQUIRE(browse["dirs"].size() == 1);
     CHECK(browse["dirs"][0]["name"] == "hari-1");
-    CHECK(browse["parent"] == f.dir.path().string());
+    CHECK(browse["parent"] == fs::weakly_canonical(f.dir.path()).string());
     CHECK(ApiFixture::body(f.call("GET", "/api/fs/browse"))["path"] == fs::weakly_canonical(f.dir.path()).string());
     CHECK(f.call("GET", "/api/fs/browse", "", {{"path", "relatif"}}).status == 400);
     CHECK(f.call("GET", "/api/fs/browse", "", {{"path", (f.dir.path() / "tidak-ada").string()}}).status == 404);

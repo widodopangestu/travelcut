@@ -48,7 +48,7 @@ colors:
   accent: "#FFC107"    # warna teks thumbnail 2 dan garis thumbnail 1
   text: "#FFFFFF"
 fonts:
-  title: ""            # kosong = DejaVu Sans Bold (Linux) / Arial Bold (Windows)
+  title: ""            # kosong = DejaVu Sans Bold (Linux) / Arial Bold (Windows, macOS)
 thumbnail:
   max_words: 4
 ```

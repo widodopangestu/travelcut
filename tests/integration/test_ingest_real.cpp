@@ -114,7 +114,7 @@ TEST_CASE("ingest real footage: metadata, order, 540p faststart proxies, footage
     CHECK(phone_proxy->display_height() == 960);
 
     for (const auto& [path, mtime] : mtimes) {
-        CHECK(fs::last_write_time(path) == mtime);
+        CHECK((fs::last_write_time(path) == mtime));  // libc++ cannot print file times
         CHECK(test::read_file(path) == contents[path]);
     }
     std::size_t files = 0;

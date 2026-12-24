@@ -229,7 +229,7 @@ set(inbox "${data}/music/inbox")
 file(MAKE_DIRECTORY "${inbox}")
 # 120 BPM: a short 880 Hz ping on every beat over a quiet 220 Hz tone (fictional song).
 run_ok(ffmpeg -hide_banner -nostdin -y -loglevel error -f lavfi
-       -i "aevalsrc=0.8*sin(2*PI*880*t)*exp(-40*mod(t\,0.5))+0.1*sin(2*PI*220*t):s=44100:d=12"
+       -i "aevalsrc='0.8*sin(2*PI*880*t)*exp(-40*mod(t,0.5))+0.1*sin(2*PI*220*t)':s=44100:d=12"
        -metadata "title=Ombak Contoh" -c:a libmp3lame "${inbox}/lagu-unduhan.mp3")
 file(WRITE "${inbox}/lagu-unduhan.lisensi.txt" "Bukti lisensi (contoh fiktif)\n")
 file(WRITE "${inbox}/bukan-lagu.mp3" "ini bukan audio")

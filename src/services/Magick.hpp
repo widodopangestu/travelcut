@@ -17,7 +17,8 @@ struct TextImageStyle {
     int max_width{900};
 };
 
-// Bold sans font used when style.yaml names none: DejaVu Sans on Linux, Arial on Windows.
+// Bold sans font used when style.yaml names none: DejaVu Sans on Linux, Arial on
+// Windows and macOS.
 std::string default_text_font();
 
 // Text for ImageMagick's caption: coder: '%' and '\' escaped, a leading '@' (which would read a
