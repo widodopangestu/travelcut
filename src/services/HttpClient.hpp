@@ -30,6 +30,14 @@ public:
                                            std::chrono::milliseconds timeout, std::stop_token stop) = 0;
 };
 
+// Maps a failed transfer to an error. A timeout while still connecting (libcurl: "Failed to
+// connect …" / "Connection timed out …") is ErrorCode::Network: the server cannot be reached.
+// Only a timeout while waiting for the answer is ErrorCode::Timeout.
+Error transport_error(bool timed_out, const std::string& url, const std::string& detail);
+
+// Connecting never waits longer than 10 s, even when the answer may take minutes.
+std::chrono::milliseconds connect_timeout(std::chrono::milliseconds request_timeout);
+
 class CprHttpClient final : public IHttpClient {
 public:
     Result<HttpResponse> get(const std::string& url, std::chrono::milliseconds timeout) override;

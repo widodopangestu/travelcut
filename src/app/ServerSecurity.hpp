@@ -1,12 +1,15 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
 
 #include "core/Error.hpp"
+#include "core/FileLock.hpp"
 #include "core/Paths.hpp"
 
 namespace tc {
@@ -76,5 +79,11 @@ Result<std::optional<ByteRange>> parse_byte_range(std::string_view header, std::
 
 // Content-Type for files served from /media and the frontend.
 std::string mime_type(const std::filesystem::path& file);
+
+// One travelcut-server per data folder: two would both run jobs and overwrite jobs.json.
+// Waits up to `timeout` for a previous server that is still shutting down (stopping
+// transcription on a CPU can take a minute); `on_wait` is called once while waiting.
+Result<FileLock> acquire_server_lock(const Paths& paths, std::chrono::milliseconds timeout,
+                                     const std::function<void()>& on_wait = {});
 
 }  // namespace tc

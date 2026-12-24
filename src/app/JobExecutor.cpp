@@ -26,7 +26,7 @@ double percent_of(std::uint64_t done, std::uint64_t total) {
 
 Result<void> run_check(const Paths& paths, const Config& config, const models::Job& job,
                        const ProgressCallback& progress, const std::stop_token& stop) {
-    auto lock = lock_project(paths, job.project);
+    auto lock = wait_project_lock(paths, job.project, progress, stop);
     if (!lock) {
         return tl::unexpected(lock.error());
     }
@@ -144,6 +144,7 @@ JobExecutor make_job_executor(const Paths& paths, std::function<Result<Config>()
         request.project = job.project;
         request.render.preview = job.preview;
         request.render.format = job.format.value_or("");
+        request.wait_for_lock = true;
         if (job.stage != kAllStages) {
             request.run.to = job.stage;
             if (job.rerun) {

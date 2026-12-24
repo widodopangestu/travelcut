@@ -1,5 +1,7 @@
 #include "app/ServerSecurity.hpp"
 
+#include <thread>
+
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -269,6 +271,33 @@ std::string mime_type(const fs::path& file) {
                                                               {".zip", "application/zip"}};
     const auto it = kTypes.find(lower(file.extension().string()));
     return it != kTypes.end() ? it->second : "application/octet-stream";
+}
+
+Result<FileLock> acquire_server_lock(const Paths& paths, std::chrono::milliseconds timeout,
+                                     const std::function<void()>& on_wait) {
+    std::error_code ec;
+    fs::create_directories(paths.server_dir(), ec);
+    const auto file = paths.server_dir() / "server.lock";
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    bool told = false;
+    for (;;) {
+        auto lock = FileLock::try_lock(file);
+        if (lock || lock.error().code != ErrorCode::Conflict) {
+            return lock;
+        }
+        if (std::chrono::steady_clock::now() >= deadline) {
+            return make_error(ErrorCode::Conflict,
+                              "travelcut-server lain sudah berjalan dengan folder data " + paths.root().string() +
+                                  ". Buka server itu di browser, atau hentikan dulu (Ctrl+C) sebelum menjalankan yang "
+                                  "baru.");
+        }
+        if (!told && on_wait) {
+            on_wait();
+        }
+        told = true;
+        constexpr auto kPoll = std::chrono::milliseconds(200);
+        std::this_thread::sleep_for(kPoll);
+    }
 }
 
 }  // namespace tc

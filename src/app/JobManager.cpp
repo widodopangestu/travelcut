@@ -315,7 +315,9 @@ void JobManager::run_one(const std::string& id) {
             if (job == nullptr) {
                 return;
             }
-            job->current_stage = p.stage;
+            if (!p.stage.empty()) {  // "" = a message without a new stage (e.g. waiting)
+                job->current_stage = p.stage;
+            }
             job->percent = std::clamp(p.percent, 0.0, 100.0);  // NOLINT(readability-magic-numbers)
             job->message = p.message;
             const auto now = std::chrono::steady_clock::now();

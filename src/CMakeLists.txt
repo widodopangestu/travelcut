@@ -2,6 +2,7 @@ configure_file(core/Version.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/generated/core/V
 
 add_library(travelcut_core STATIC
   app/AiFeedback.cpp
+  app/SampleProject.cpp
   app/Api.cpp
   app/JobExecutor.cpp
   app/JobManager.cpp

@@ -63,13 +63,57 @@ jobs:
       - name: Cakupan travelcut_core >= 80%
         if: matrix.preset == 'linux-coverage'
         run: |
-          gcovr --root . --filter 'src/core/' --filter 'src/services/' --filter 'src/stages/' \
+          gcovr --root . --filter 'src/core/' --filter 'src/services/' --filter 'src/stages/' --filter 'src/app/' \
                 --exclude-throw-branches --gcov-executable gcov-13 \
                 --fail-under-line 80 --print-summary build/linux-coverage
       - name: clang-tidy
         if: matrix.preset == 'linux-release'
         run: |
           run-clang-tidy-18 -j 4 -p build/linux-release -quiet "$(pwd)/src/"
+      - uses: actions/setup-node@v4
+        if: matrix.preset == 'linux-release'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: E2E Playwright (desktop & HP 375 px)
+        if: matrix.preset == 'linux-release'
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npx playwright install --with-deps chromium
+          npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: failure() && matrix.preset == 'linux-release'
+        with:
+          name: playwright-report
+          path: web/playwright-report
+          retention-days: 7
+
+  frontend:
+    name: Frontend (lint, tipe, Vitest)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Klien API sesuai docs/openapi.yaml
+        run: |
+          npm run gen:api
+          git diff --exit-code -- src/api/schema.d.ts || (echo "::error::src/api/schema.d.ts tidak sesuai docs/openapi.yaml. Jalankan: cd web && npm run gen:api" && exit 1)
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Vitest + cakupan >= 70%
+        run: npm run coverage
+      - run: npm run build
 
   windows:
     name: Windows (belum wajib sampai Fase 16)

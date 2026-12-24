@@ -708,3 +708,51 @@ TEST_CASE("stage status for the project page", "[server]") {
     CHECK_FALSE(states.front().done);
     CHECK(stage_states(f.paths, f.config, "tidak-ada", {}).empty());
 }
+
+// Regression (Fase 7B): a restarted server ran beside the old one that was still stopping a
+// transcription; both wrote jobs.json and the recovered job failed on the project lock.
+TEST_CASE("only one server per data folder; it waits for the previous one", "[server]") {
+    test::TempDir dir;
+    const Paths paths(dir.path());
+    auto first = acquire_server_lock(paths, std::chrono::milliseconds(0));
+    REQUIRE(first.has_value());
+    int waited = 0;
+    auto second = acquire_server_lock(paths, std::chrono::milliseconds(300), [&] { ++waited; });
+    REQUIRE_FALSE(second.has_value());
+    CHECK(second.error().code == ErrorCode::Conflict);
+    CHECK_THAT(second.error().message, ContainsSubstring("sudah berjalan"));
+    CHECK(waited == 1);
+
+    std::jthread release([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        *first = FileLock{};
+    });
+    auto third = acquire_server_lock(paths, std::chrono::seconds(5));
+    CHECK(third.has_value());
+}
+
+TEST_CASE("server jobs wait for a project that another program is processing", "[server]") {
+    test::TempDir dir;
+    const Paths paths(dir.path());
+    std::filesystem::create_directories(paths.project_dir("sibuk"));
+    auto cli = lock_project(paths, "sibuk");
+    REQUIRE(cli.has_value());
+    CHECK(lock_project(paths, "sibuk").error().code == ErrorCode::Conflict);
+
+    std::vector<std::string> messages;
+    std::jthread release([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(400));
+        *cli = FileLock{};
+    });
+    auto waited = wait_project_lock(paths, "sibuk", [&](const StageProgress& p) { messages.push_back(p.message); }, {});
+    CHECK(waited.has_value());
+    REQUIRE(messages.size() == 1);
+    CHECK_THAT(messages[0], ContainsSubstring("Menunggu program TravelCut lain"));
+
+    // Cancelling while waiting.
+    std::stop_source stop;
+    stop.request_stop();
+    auto cancelled = wait_project_lock(paths, "sibuk", {}, stop.get_token());
+    CHECK_FALSE(cancelled.has_value());
+    CHECK(cancelled.error().code == ErrorCode::Cancelled);
+}

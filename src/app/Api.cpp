@@ -1,6 +1,7 @@
 #include "app/Api.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <format>
 #include <fstream>
 #include <sstream>
@@ -9,6 +10,7 @@
 #include "app/JobExecutor.hpp"
 #include "app/ManualTasks.hpp"
 #include "app/Projects.hpp"
+#include "app/SampleProject.hpp"
 #include "core/Backup.hpp"
 #include "core/Diagnose.hpp"
 #include "core/Document.hpp"
@@ -431,6 +433,39 @@ void Api::register_routes() {
         }
         out["renders"] = renders;
         return ApiResponse::json(kOk, out);
+    });
+    add("GET", "/api/projects/{id}/log", [&paths](const ApiRequest& r, const Params& p) {
+        if (auto project = load_project(paths, p.at("id")); !project) {
+            return ApiResponse::error(project.error());
+        }
+        constexpr std::size_t kDefaultLines = 200;
+        constexpr std::size_t kMaxLines = 2000;
+        std::size_t wanted = kDefaultLines;
+        if (const auto text = query_value(r, "lines"); !text.empty()) {
+            std::size_t n = 0;
+            const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), n);  // NOLINT
+            if (ec != std::errc{} || end != text.data() + text.size() || n == 0) {              // NOLINT
+                return ApiResponse::error(Error{ErrorCode::InvalidArgument, "lines harus angka 1 sampai 2000.", {}});
+            }
+            wanted = std::min(n, kMaxLines);
+        }
+        const auto file = paths.project_logs_dir(p.at("id")) / "travelcut.log";
+        std::vector<std::string> lines;
+        if (auto text = read_text_file(file)) {
+            std::size_t start = 0;
+            while (start < text->size()) {
+                auto end = text->find('\n', start);
+                if (end == std::string::npos) {
+                    end = text->size();
+                }
+                lines.emplace_back(text->substr(start, end - start));
+                start = end + 1;
+            }
+        }
+        if (lines.size() > wanted) {
+            lines.erase(lines.begin(), lines.end() - static_cast<std::ptrdiff_t>(wanted));
+        }
+        return ApiResponse::json(kOk, {{"lines", lines}});
     });
     add("DELETE", "/api/projects/{id}", [&paths, &jobs](const ApiRequest&, const Params& p) {
         if (auto active = jobs.active_for(p.at("id"))) {
@@ -885,6 +920,28 @@ void Api::register_routes() {
             out["parent"] = dir.parent_path().string();
         }
         return ApiResponse::json(kOk, out);
+    });
+    add("GET", "/api/sample-project", [this](const ApiRequest&, const Params&) {
+        std::error_code ec;
+        json out = {{"exists", fs::exists(deps_.paths.project_file(kSampleProjectId, "project.json"), ec)},
+                    {"project_id", kSampleProjectId}};
+        out["samples_dir"] = deps_.samples_dir ? json(deps_.samples_dir->string()) : json(nullptr);
+        return ApiResponse::json(kOk, out);
+    });
+    add("POST", "/api/sample-project", [this](const ApiRequest& r, const Params&) {
+        auto body = parse_body(r);
+        if (!body) {
+            return ApiResponse::error(body.error());
+        }
+        const bool use_samples = truthy(*body, "use_samples");
+        if (use_samples && !deps_.samples_dir) {
+            return ApiResponse::error(Error{
+                ErrorCode::NotFound, "Folder samples/ tidak ditemukan. Pakai proyek contoh dengan klip fiktif.", {}});
+        }
+        if (!deps_.create_sample) {
+            return ApiResponse::error(Error{ErrorCode::Unsupported, "Proyek contoh tidak tersedia di sini.", {}});
+        }
+        return from(deps_.create_sample(use_samples), kCreated);
     });
     add("GET", "/api/system/doctor", [this](const ApiRequest&, const Params&) {
         auto config = deps_.load_config();

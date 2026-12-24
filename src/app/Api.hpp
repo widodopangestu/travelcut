@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -56,6 +57,9 @@ struct ApiDeps {
     std::function<std::vector<StageState>(const Config&, const std::string&, const RenderOptions&)> stage_states;
     std::function<ServerInfo()> server_info;
     std::filesystem::path home;  // for /api/fs/browse and the redaction of the diagnostic bundle
+    // First-run tour: makes the example project (synthetic clips, or `samples_dir` when asked).
+    std::function<Result<models::Project>(bool use_samples)> create_sample;
+    std::optional<std::filesystem::path> samples_dir;
 };
 
 class Api {

@@ -5,6 +5,34 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Fase 7B – Tampilan web
+- Frontend di `web/` (React 19, Vite, TypeScript, Tailwind 4, TanStack Query, React Router),
+  bahasa Indonesia, tema terang/gelap/ikut sistem, tiga ukuran teks, responsif sampai 375 px,
+  kontras WCAG AA. Klien API dibuat dari `docs/openapi.yaml` (openapi-typescript, kini
+  OpenAPI 3.1 yang memakai JSON schema dari `schemas/` langsung).
+- Halaman Dashboard (proyek baru dengan pemilih folder, progres langsung, tempat sampah),
+  Pipeline (jalankan/ulangi tiap tahap, progres dengan perkiraan sisa waktu, batal, log, riwayat,
+  video hasil, ubah status, hapus dengan konfirmasi), Klip & Scene (video proxy, scene dengan
+  skor dan masalah, transkrip yang bisa diklik), Pengaturan (cek sistem, tampilan, HP/QR,
+  config.yaml dan style.yaml).
+- `useJobEvents`: WebSocket dengan sambung ulang otomatis (jeda bertambah sampai 15 detik).
+- Sistem panduan: tur pertama (cek sistem, folder musik, proyek contoh dari klip fiktif, atau
+  folder `samples/` jika ada), panel Bantuan per halaman yang membaca `docs/panduan/*.md`,
+  tooltip, istilah dengan arti dari glosarium, empty state, dan kotak "Langkah berikutnya".
+- Endpoint baru: `GET /api/projects/{id}/log`, `GET`/`POST /api/sample-project`.
+- Target CMake `web` dan `web-check`; CI: job frontend (lint, tipe, Vitest + cakupan 70%,
+  klien API sesuai OpenAPI, build) dan Playwright E2E (desktop dan 375 px). Cakupan C++ kini
+  juga menghitung `src/app/`.
+- Perbaikan: log proyek baru tertulis ke file saat program berhenti, sehingga log di GUI kosong
+  selama job berjalan; kini setiap baris langsung ditulis.
+- Perbaikan: server yang dijalankan ulang sebelum server lama selesai berhenti membuat job yang
+  dipulihkan gagal ("sedang diproses oleh program TravelCut lain"). Kini hanya satu server per
+  folder data (yang baru menunggu sampai 3 menit), dan job di server menunggu giliran jika
+  proyeknya sedang dipegang CLI, bukan gagal.
+- Perbaikan: alamat Ollama yang koneksinya menggantung (IP LAN mati, firewall) menunggu sampai
+  batas waktu permintaan (5 menit) lalu melapor "tidak menjawab". Kini menyambung dibatasi
+  10 detik dan pesannya "tidak bisa dihubungi" beserta cara memperbaikinya.
+
 ### Fase 7A – Server
 - Program baru `travelcut-server` (Drogon). Mode lokal: `127.0.0.1`, HTTP, tanpa token, hanya
   menerima Host localhost. Mode LAN (`--lan`): HTTPS dengan CA lokal dan sertifikat yang dibuat

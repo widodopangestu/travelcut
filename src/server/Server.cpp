@@ -15,6 +15,7 @@
 #include "app/JobExecutor.hpp"
 #include "app/JobManager.hpp"
 #include "app/Pipeline.hpp"
+#include "app/SampleProject.hpp"
 #include "app/ServerSecurity.hpp"
 #include "core/Doctor.hpp"
 #include "core/Embedded.hpp"
@@ -208,6 +209,16 @@ int run_server(const Paths& paths, const Config& config, const ServerOptions& op
     const bool lan = options.lan.value_or(config.server.lan);
     const int port = options.port.value_or(config.server.port);
     const std::string bind_host = lan ? "0.0.0.0" : "127.0.0.1";
+    constexpr auto kWaitForPrevious = std::chrono::minutes(3);
+    auto server_lock = acquire_server_lock(paths, kWaitForPrevious, [] {
+        std::cout << "Menunggu travelcut-server sebelumnya selesai berhenti (bisa sampai 1–2 menit saat transkripsi "
+                     "sedang berjalan)…\n"
+                  << std::flush;
+    });
+    if (!server_lock) {
+        std::cerr << "Kesalahan: " << server_lock.error().message << "\n";
+        return kExitProblem;
+    }
     if (!port_free(bind_host, port)) {
         std::cerr << std::format(
             "Kesalahan: port {} sudah dipakai program lain (mungkin travelcut-server lain masih jalan). Tutup program "
@@ -264,11 +275,27 @@ int run_server(const Paths& paths, const Config& config, const ServerOptions& op
     jobs.set_listener([socket](const JobEvent& event) { socket->broadcast(event.to_json().dump()); });
     jobs.start();
 
-    Api api(ApiDeps{paths, jobs, load_cfg, [&paths](const Config& c) { return doctor_report(c, paths); },
-                    [&paths](const Config& c, const std::string& project, const RenderOptions& render) {
-                        return stage_states(paths, c, project, render);
-                    },
-                    [info] { return info; }, home_dir()});
+    ReprocProcessRunner sample_runner;
+    std::error_code cwd_ec;
+    const auto samples_dir = find_samples_dir(fs::current_path(cwd_ec));
+    Api api(ApiDeps{
+        .paths = paths,
+        .jobs = jobs,
+        .load_config = load_cfg,
+        .doctor = [&paths](const Config& c) { return doctor_report(c, paths); },
+        .stage_states = [&paths](const Config& c, const std::string& project,
+                                 const RenderOptions& render) { return stage_states(paths, c, project, render); },
+        .server_info = [info] { return info; },
+        .home = home_dir(),
+        .create_sample = [&paths, &sample_runner, &load_cfg, samples_dir](bool use_samples) -> Result<models::Project> {
+            auto current = load_cfg();
+            if (!current) {
+                return tl::unexpected(current.error());
+            }
+            return create_sample_project(paths, sample_runner, current->tools,
+                                         use_samples ? samples_dir : std::nullopt);
+        },
+        .samples_dir = samples_dir});
     const StaticSite site(options.web_dir);
 
     auto& app = drogon::app();

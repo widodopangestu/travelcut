@@ -15,6 +15,25 @@ option(TRAVELCUT_COVERAGE "Build with gcov coverage instrumentation" OFF)
 option(TRAVELCUT_WERROR "Treat compiler warnings as errors" OFF)
 option(EMBED_WEB "Embed the frontend build (web/dist) into travelcut-server" OFF)
 
+# Frontend (web/): `cmake --build --preset linux-release --target web` runs npm ci + npm run build.
+# Not part of ALL, so building the C++ side never needs Node.
+find_program(TRAVELCUT_NPM npm)
+if(TRAVELCUT_NPM)
+  add_custom_target(web
+    COMMAND "${TRAVELCUT_NPM}" ci --no-audit --no-fund
+    COMMAND "${TRAVELCUT_NPM}" run build
+    WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/web"
+    COMMENT "Membangun frontend ke web/dist"
+    USES_TERMINAL VERBATIM)
+  add_custom_target(web-check
+    COMMAND "${TRAVELCUT_NPM}" run lint
+    COMMAND "${TRAVELCUT_NPM}" run typecheck
+    COMMAND "${TRAVELCUT_NPM}" run coverage
+    WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/web"
+    COMMENT "Lint, typecheck dan test frontend"
+    USES_TERMINAL VERBATIM)
+endif()
+
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(TravelCutOptions)
 include(EmbedFiles)

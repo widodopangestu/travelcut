@@ -1,12 +1,14 @@
 # Spesifikasi API travelcut-server. Setiap fase yang menambah endpoint memperbarui file ini;
 # test unit "every API route is documented" memastikan isinya sama dengan kode.
-openapi: 3.0.3
+openapi: 3.1.0
 info:
   title: TravelCut API
   version: 0.1.0
   description: 'API travelcut-server (Fase 7A). Mode lokal: hanya http://localhost, tanpa token. Mode LAN: HTTPS dengan CA
     lokal dan token (header "Authorization: Bearer <token>", cookie tc_token, atau ?token=). Permintaan dari situs lain (header
-    Origin berbeda) selalu ditolak. Semua pesan error berbahasa Indonesia. Panduan dan contoh curl: docs/panduan/07a-server.md.'
+    Origin berbeda) selalu ditolak. Semua pesan error berbahasa Indonesia. Panduan dan contoh curl: docs/panduan/07a-server.md.
+    Skema data merujuk langsung ke schemas/*.schema.json (sumber yang sama dengan validasi di server); klien TypeScript web/src/api/schema.d.ts
+    dibuat dari file ini (npm run gen:api).'
 servers:
 - url: http://localhost:8080
   description: Mode lokal
@@ -27,7 +29,11 @@ paths:
       - Server
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
   /api/server:
     get:
       summary: 'Info server: mode LAN, alamat, sidik jari CA, tautan bertoken untuk QR'
@@ -35,7 +41,11 @@ paths:
       - Server
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerInfo'
   /api/projects:
     get:
       summary: Daftar proyek (terbaru dulu) beserta job yang aktif
@@ -43,7 +53,11 @@ paths:
       - Proyek
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectList'
     post:
       summary: Buat proyek baru
       tags:
@@ -82,7 +96,11 @@ paths:
                   description: Trip santai (tanpa shot list)
       responses:
         '201':
-          $ref: '#/components/responses/Created'
+          description: Dibuat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
         '400':
           $ref: '#/components/responses/BadRequest'
   /api/projects/{id}:
@@ -98,7 +116,11 @@ paths:
           type: boolean
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDetail'
         '404':
           $ref: '#/components/responses/NotFound'
     delete:
@@ -141,11 +163,40 @@ paths:
                   - tayang
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
         '400':
           $ref: '#/components/responses/BadRequest'
         '422':
           $ref: '#/components/responses/Invalid'
+  /api/projects/{id}/log:
+    get:
+      summary: Baris terakhir log proyek (work/<proyek>/logs/travelcut.log), untuk halaman Pipeline
+      tags:
+      - Proyek
+      parameters:
+      - $ref: '#/components/parameters/id'
+      - name: lines
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 2000
+          default: 200
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogLines'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/trash:
     get:
       summary: Isi tempat sampah proyek
@@ -153,7 +204,11 @@ paths:
       - Proyek
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrashList'
   /api/trash/{entry}/restore:
     post:
       summary: Pulihkan proyek dari tempat sampah
@@ -167,7 +222,11 @@ paths:
           type: string
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -181,7 +240,11 @@ paths:
       - $ref: '#/components/parameters/id'
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClipList'
         '404':
           $ref: '#/components/responses/NotFound'
   /api/projects/{id}/scenes:
@@ -193,7 +256,11 @@ paths:
       - $ref: '#/components/parameters/id'
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SceneList'
         '404':
           $ref: '#/components/responses/NotFound'
   /api/projects/{id}/transcript:
@@ -205,7 +272,11 @@ paths:
       - $ref: '#/components/parameters/id'
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transcript'
         '404':
           $ref: '#/components/responses/NotFound'
   /api/projects/{id}/plan:
@@ -218,7 +289,11 @@ paths:
       - $ref: '#/components/parameters/format'
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanResponse'
         '404':
           $ref: '#/components/responses/NotFound'
     put:
@@ -331,7 +406,11 @@ paths:
           type: string
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobList'
   /api/jobs/{job}:
     get:
       summary: Satu job
@@ -341,7 +420,11 @@ paths:
       - $ref: '#/components/parameters/job'
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
         '404':
           $ref: '#/components/responses/NotFound'
   /api/jobs/{job}/cancel:
@@ -353,7 +436,11 @@ paths:
       - $ref: '#/components/parameters/job'
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -367,7 +454,11 @@ paths:
       - $ref: '#/components/parameters/id'
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Youtube'
         '404':
           $ref: '#/components/responses/NotFound'
     put:
@@ -380,7 +471,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: &id001
+            schema:
               type: object
       responses:
         '200':
@@ -490,7 +581,11 @@ paths:
       - Lain-lain
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MusicLibrary'
   /api/settings:
     get:
       summary: config.yaml dan style.yaml (sudah digabung dengan nilai bawaan)
@@ -498,7 +593,11 @@ paths:
       - Lain-lain
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
     put:
       summary: Ubah sebagian pengaturan. Divalidasi; file lama disimpan sebagai .bak. restart_needed=true jika bagian server
         berubah
@@ -511,11 +610,17 @@ paths:
             schema:
               type: object
               properties:
-                config: *id001
-                style: *id001
+                config:
+                  type: object
+                style:
+                  type: object
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettingsSaved'
         '400':
           $ref: '#/components/responses/BadRequest'
         '422':
@@ -534,7 +639,11 @@ paths:
         description: Path lengkap; kosong = folder home
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Browse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -546,7 +655,48 @@ paths:
       - Lain-lain
       responses:
         '200':
-          $ref: '#/components/responses/Ok'
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DoctorReport'
+  /api/sample-project:
+    get:
+      summary: 'Tur pertama: apakah proyek contoh sudah ada, dan folder samples/ (jika ada)'
+      tags:
+      - Lain-lain
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SampleInfo'
+    post:
+      summary: 'Buat proyek contoh. Bawaan: klip fiktif buatan ffmpeg di <DATA>/contoh/footage; use_samples=true memakai folder
+        samples/ (hanya dibaca)'
+      tags:
+      - Lain-lain
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                use_samples: &id002
+                  type: boolean
+      responses:
+        '201':
+          description: Dibuat (atau sudah ada)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/projects/{id}/manual:
     get:
       summary: Tugas mode tempel manual dan statusnya (menunggu/terjawab/dilewati)
@@ -869,11 +1019,271 @@ components:
             detail:
               type: string
     EditPlan:
-      type: object
-      description: Lihat schemas/edit_plan.schema.json
+      $ref: ../schemas/edit_plan.schema.json
     Job:
+      $ref: ../schemas/jobs.schema.json#/properties/jobs/items
+    Project:
+      $ref: ../schemas/project.schema.json
+    ClipList:
+      $ref: ../schemas/clips.schema.json
+    SceneList:
+      $ref: ../schemas/scenes.schema.json
+    Transcript:
+      $ref: ../schemas/transcript.schema.json
+    Youtube:
+      $ref: ../schemas/youtube.schema.json
+    QualityReport:
+      $ref: ../schemas/quality_report.schema.json
+    MusicLibrary:
+      $ref: ../schemas/music_library.schema.json
+    Config:
+      $ref: ../schemas/config.schema.json
+    Style:
+      $ref: ../schemas/style.schema.json
+    Health:
       type: object
-      description: Lihat schemas/jobs.schema.json
+      properties:
+        status: &id001
+          type: string
+        version: *id001
+      required:
+      - status
+      - version
+    ServerInfo:
+      type: object
+      properties:
+        version: *id001
+        lan: *id002
+        https: *id002
+        port: &id004
+          type: integer
+        urls:
+          type: array
+          items: *id001
+        data_dir: *id001
+        open_url: *id001
+        open_qr_svg: *id001
+        ca:
+          type: object
+          properties:
+            download_url: *id001
+            fingerprint: *id001
+            qr_svg: *id001
+      required:
+      - version
+      - lan
+      - https
+      - port
+      - urls
+      - data_dir
+    ProjectSummary:
+      allOf:
+      - $ref: '#/components/schemas/Project'
+      - type: object
+        properties:
+          active_job:
+            $ref: '#/components/schemas/Job'
+    ProjectList:
+      type: object
+      properties:
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectSummary'
+      required:
+      - projects
+    StageState:
+      type: object
+      properties:
+        name: *id001
+        done: *id002
+      required:
+      - name
+      - done
+    RenderOutput:
+      type: object
+      properties:
+        preview: *id002
+        output: *id001
+        url: *id001
+        duration_s: &id003
+          type: number
+        rendered_at: *id001
+      required:
+      - preview
+      - output
+      - url
+      - duration_s
+      - rendered_at
+    ProjectDetail:
+      type: object
+      properties:
+        project:
+          $ref: '#/components/schemas/Project'
+        stages:
+          type: array
+          items:
+            $ref: '#/components/schemas/StageState'
+        active_job:
+          $ref: '#/components/schemas/Job'
+        renders:
+          type: array
+          items:
+            $ref: '#/components/schemas/RenderOutput'
+      required:
+      - project
+      - renders
+    JobList:
+      type: object
+      properties:
+        jobs:
+          type: array
+          items:
+            $ref: '#/components/schemas/Job'
+      required:
+      - jobs
+    JobEvent:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - hello
+          - job
+          - progress
+        project: *id001
+        job_id: *id001
+        stage: *id001
+        job_stage: *id001
+        status: *id001
+        percent: *id003
+        message: *id001
+        timestamp: *id001
+        version: *id001
+      required:
+      - type
+    TrashList:
+      type: object
+      properties:
+        entries:
+          type: array
+          items:
+            type: object
+            properties:
+              entry: *id001
+              project: *id001
+              deleted_at: *id001
+            required:
+            - entry
+            - project
+            - deleted_at
+      required:
+      - entries
+    LogLines:
+      type: object
+      properties:
+        lines:
+          type: array
+          items: *id001
+      required:
+      - lines
+    Settings:
+      type: object
+      properties:
+        config:
+          $ref: '#/components/schemas/Config'
+        style:
+          $ref: '#/components/schemas/Style'
+      required:
+      - config
+      - style
+    SettingsSaved:
+      type: object
+      properties:
+        config:
+          $ref: '#/components/schemas/Config'
+        style:
+          $ref: '#/components/schemas/Style'
+        restart_needed: *id002
+      required:
+      - restart_needed
+    Browse:
+      type: object
+      properties:
+        path: *id001
+        parent: *id001
+        home: *id001
+        videos: *id004
+        dirs:
+          type: array
+          items:
+            type: object
+            properties:
+              name: *id001
+              path: *id001
+            required:
+            - name
+            - path
+      required:
+      - path
+      - home
+      - videos
+      - dirs
+    DoctorReport:
+      type: object
+      properties:
+        travelcut_version: *id001
+        ok: *id002
+        checks:
+          type: array
+          items:
+            type: object
+            properties:
+              id: *id001
+              title: *id001
+              level:
+                type: string
+                enum:
+                - hijau
+                - kuning
+                - merah
+              detail: *id001
+              fix: *id001
+            required:
+            - id
+            - title
+            - level
+            - detail
+            - fix
+      required:
+      - travelcut_version
+      - ok
+      - checks
+    SampleInfo:
+      type: object
+      properties:
+        exists: *id002
+        project_id: *id001
+        samples_dir:
+          type:
+          - string
+          - 'null'
+      required:
+      - exists
+      - project_id
+      - samples_dir
+    PlanResponse:
+      type: object
+      properties:
+        format: *id001
+        plan:
+          $ref: '#/components/schemas/EditPlan'
+        issues:
+          type: array
+          items:
+            type: object
+      required:
+      - plan
   responses:
     Ok:
       description: Berhasil
@@ -892,30 +1302,36 @@ components:
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Job'
+            allOf:
+            - $ref: '#/components/schemas/Job'
+            - type: object
+              properties:
+                job_id: *id001
+              required:
+              - job_id
     BadRequest:
       description: Permintaan salah
       content:
         application/json:
-          schema: &id002
+          schema: &id005
             $ref: '#/components/schemas/Error'
     NotFound:
       description: Tidak ditemukan
       content:
         application/json:
-          schema: *id002
+          schema: *id005
     Unauthorized:
       description: Mode LAN tanpa token yang benar
       content:
         application/json:
-          schema: *id002
+          schema: *id005
     Conflict:
       description: Sedang diproses / bentrok
       content:
         application/json:
-          schema: *id002
+          schema: *id005
     Invalid:
       description: Isi tidak valid; detail menyebut yang salah
       content:
         application/json:
-          schema: *id002
+          schema: *id005
