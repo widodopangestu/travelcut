@@ -10,6 +10,7 @@
 #include <sstream>
 #include <system_error>
 
+#include "core/Brand.hpp"
 #include "core/Version.hpp"
 
 namespace fs = std::filesystem;
@@ -80,6 +81,43 @@ DoctorCheck check_data_dir(const Paths& paths) {
     }
     std::error_code ec;
     fs::remove(probe, ec);
+    return check;
+}
+
+// The brand folder is optional; a font there without a free licence is never used.
+DoctorCheck check_brand(const Paths& paths) {
+    DoctorCheck check{"brand", "Folder brand", CheckLevel::Ok, "", ""};
+    const auto brand = scan_brand(paths.brand_dir());
+    std::vector<std::string> found;
+    if (brand.logo || brand.intro) {
+        found.emplace_back(brand.intro ? "intro animasi" : "logo");
+    }
+    if (brand.outro || brand.end_screen) {
+        found.emplace_back("latar end screen");
+    }
+    std::size_t usable = 0;
+    std::vector<std::string> refused;
+    for (const auto& f : brand.fonts) {
+        if (f.usable()) {
+            ++usable;
+        } else {
+            refused.push_back(f.name);
+        }
+    }
+    if (usable > 0) {
+        found.push_back(std::format("{} font berlisensi bebas", usable));
+    }
+    check.detail = found.empty() ? "kosong (logo dan font channel opsional)" : "";
+    for (std::size_t i = 0; i < found.size(); ++i) {
+        check.detail += (i == 0 ? "" : ", ") + found[i];
+    }
+    if (!refused.empty()) {
+        check.level = CheckLevel::Warn;
+        check.detail += std::format("; {} font tanpa lisensi bebas tidak dipakai: {}", refused.size(), refused.front());
+        check.fix =
+            "Simpan OFL.txt dari situs font itu di folder yang sama, atau hapus fontnya (halaman Brand). "
+            "Panduan: docs/panduan/13-audio-warna-brand.md";
+    }
     return check;
 }
 
@@ -495,6 +533,7 @@ DoctorReport run_doctor(const Config& config, const Paths& paths, DoctorDeps dep
     report.checks.push_back(check_large_models(config, gpu));
     report.checks.push_back(check_ram(deps.system));
     report.checks.push_back(check_disk(deps.system, paths));
+    report.checks.push_back(check_brand(paths));
     return report;
 }
 

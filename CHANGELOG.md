@@ -5,6 +5,37 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Fase 13 – Narasi, warna antar kamera, dan brand channel
+- Narasi:
+  - direkam di tab baru **Narasi & Warna** (MediaRecorder; butuh https/localhost) atau diunggah
+    sebagai file (`travelcut narration import`);
+  - dibersihkan dengan afftdn (bawaan, dengan pengukuran lantai noise), arnndn (RNNoise, file
+    `.rnnn` milik pengguna di `models/`), atau tanpa peredam, plus high-pass 80 Hz;
+  - levelnya disamakan dengan obrolan di klip (median LUFS, dibatasi −30..−12);
+  - ditempatkan sebagai segmen `narasi` (intro, rekap biaya, penutup, atau posisi pilihan) dengan
+    B-roll otomatis; rencana dirapikan dan divalidasi. Rekaman asli disimpan agar filter bisa
+    diganti;
+  - perintah `travelcut narration import|list|place|unplace|filter|delete`;
+  - schema baru `narration.schema.json`; `edit_plan` mendapat `narration_id`.
+- Warna antar kamera:
+  - profil RGB per perangkat dari keyframe, dikoreksi ke satu kamera acuan sebelum preset tema;
+  - pratinjau sebelum/sesudah;
+  - `travelcut color`; schema baru `color_match.schema.json`.
+- Brand channel:
+  - halaman **Brand** dan folder `<DATA>/brand` (logo, intro, outro, end screen, font);
+  - logo/intro muncul sesudah hook; outro menjadi latar end screen; logo juga di thumbnail;
+  - font hanya dipakai bila ada file lisensi bebas (OFL, Apache, Ubuntu, Bitstream Vera, MIT,
+    CC0) dan ditolak saat unggah, simpan Pengaturan, render, serta `doctor`;
+  - `travelcut brand`, `travelcut brand font <file> --lisensi <file>`; media di `/media/_brand/`.
+- Pemeriksa kualitas: aturan baru `hook.logo` dan `thumbnail.gaya`.
+- Perbaikan: latar end screen yang diburamkan membuat ffmpeg memotong audio video (sejak Fase 6B).
+  Render kini diuji agar panjang audio sama dengan panjang video.
+- Perbaikan: panjang audio hasil render dikunci ke panjang timeline setelah loudnorm (ffmpeg 6.1
+  bisa menggesernya 0,1 detik).
+- `kRenderVersion` naik ke 5 (render lama dibuat ulang).
+- Panduan baru `docs/panduan/13-audio-warna-brand.md`, termasuk cara memilih font OFL; glosarium
+  bertambah 5 istilah.
+
 ### Fase 12 – Pembagian kerja LLM dan mode tempel manual
 - `LlmRouter` (pengganti `LlmProviders`): setiap tugas AI dipilihkan penyedianya dari
   `llm.routing`.

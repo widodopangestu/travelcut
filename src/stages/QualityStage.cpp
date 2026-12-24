@@ -6,6 +6,7 @@
 
 #include <opencv2/imgcodecs.hpp>
 
+#include "core/Brand.hpp"
 #include "core/Document.hpp"
 #include "core/JsonFile.hpp"
 #include "core/MusicCatalog.hpp"
@@ -138,6 +139,8 @@ Result<void> QualityStage::run(StageContext& ctx) {
     const auto plan =
         load_optional<models::EditPlan>(ctx.paths.project_file(ctx.project, models::edit_plan_file(in->output)));
     q.plan = plan ? &*plan : nullptr;
+    const auto brand = scan_brand(ctx.paths.brand_dir());
+    q.brand_logo = brand.logo.has_value() || brand.intro.has_value();
     q.clips = &in->clips;
     const auto& transcript = in->transcript;
     q.transcript = transcript.has_value() ? &transcript.value() : nullptr;

@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, call, fetchRaw } from './client';
 import type {
+  BrandInfo,
+  BrandKind,
   Brief,
   Config,
   Costs,
@@ -8,6 +10,9 @@ import type {
   KidsRating,
   LocationLibrary,
   MusicTrackChange,
+  NarrationSlot,
+  NarrationTake,
+  NoiseFilter,
   Project,
   ProjectStatus,
   ShotList,
@@ -34,6 +39,9 @@ export const keys = {
   gapReport: (id: string) => ['project', id, 'gap-report'] as const,
   shotTemplates: ['shot-templates'] as const,
   manual: (id: string) => ['project', id, 'manual'] as const,
+  narration: (id: string) => ['project', id, 'narration'] as const,
+  color: (id: string) => ['project', id, 'color'] as const,
+  brand: ['brand'] as const,
 };
 
 export function useProjects() {
@@ -295,6 +303,8 @@ export function useSaveSettings() {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: keys.settings });
       void client.invalidateQueries({ queryKey: keys.doctor });
+      // The brand page shows which fonts style.yaml uses.
+      void client.invalidateQueries({ queryKey: keys.brand });
     },
   });
 }
@@ -644,3 +654,120 @@ function useManualAction(action: 'answer' | 'skip' | 'reopen') {
 export const useManualAnswer = () => useManualAction('answer');
 export const useManualSkip = () => useManualAction('skip');
 export const useManualReopen = () => useManualAction('reopen');
+
+// ---- Fase 13: narration, colour matching between cameras, brand folder
+
+export function useNarration(id: string) {
+  return useQuery({
+    queryKey: keys.narration(id),
+    queryFn: () => call(api.GET('/api/projects/{id}/narration', { params: { path: { id } } })),
+  });
+}
+
+// A recording (MediaRecorder blob or a chosen file) goes up as the raw body.
+export function useUploadNarration(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ blob, ext, slot, label, filter }: { blob: Blob; ext: string; slot: NarrationSlot; label: string; filter: NoiseFilter }) => {
+      const query = new URLSearchParams({ ext, slot, label, filter });
+      const response = await fetchRaw(`/api/projects/${encodeURIComponent(id)}/narration?${query.toString()}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: blob,
+      });
+      return (await response.json()) as NarrationTake;
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: keys.narration(id) }),
+  });
+}
+
+export function useReprocessNarration(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ take, filter }: { take: string; filter: NoiseFilter }) =>
+      call(api.POST('/api/projects/{id}/narration/{take}/reprocess', { params: { path: { id, take } }, body: { filter } })),
+    onSettled: () => client.invalidateQueries({ queryKey: keys.narration(id) }),
+  });
+}
+
+export function useDeleteNarration(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (take: string) => call(api.DELETE('/api/projects/{id}/narration/{take}', { params: { path: { id, take } } })),
+    onSettled: () => client.invalidateQueries({ queryKey: keys.narration(id) }),
+  });
+}
+
+export function usePlaceNarration(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ take, section_id, position }: { take: string; section_id?: string; position?: number }) =>
+      call(
+        api.PUT('/api/projects/{id}/narration/{take}/place', {
+          params: { path: { id, take } },
+          body: { ...(section_id ? { section_id } : {}), ...(position !== undefined ? { position } : {}) },
+        }),
+      ),
+    onSettled: () => client.invalidateQueries({ queryKey: keys.narration(id) }),
+  });
+}
+
+export function useUnplaceNarration(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (take: string) => call(api.DELETE('/api/projects/{id}/narration/{take}/place', { params: { path: { id, take } } })),
+    onSettled: () => client.invalidateQueries({ queryKey: keys.narration(id) }),
+  });
+}
+
+export function useColorMatch(id: string) {
+  return useQuery({
+    queryKey: keys.color(id),
+    queryFn: () => call(api.GET('/api/projects/{id}/color', { params: { path: { id } } })),
+  });
+}
+
+export function usePatchColor(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { enabled?: boolean; reference_device?: string; remeasure?: boolean }) =>
+      call(api.PATCH('/api/projects/{id}/color', { params: { path: { id } }, body })),
+    onSuccess: (data) => client.setQueryData(keys.color(id), data),
+  });
+}
+
+export function useColorPreview(id: string) {
+  return useMutation({
+    mutationFn: () => call(api.POST('/api/projects/{id}/color/preview', { params: { path: { id } } })),
+  });
+}
+
+export function useBrand() {
+  return useQuery({ queryKey: keys.brand, queryFn: () => call(api.GET('/api/brand')) });
+}
+
+export function useUploadBrand() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ kind, file, query }: { kind: BrandKind; file: Blob; query?: Record<string, string> }) => {
+      const params = new URLSearchParams(query ?? {});
+      const response = await fetchRaw(`/api/brand/${kind}${params.size ? '?' + params.toString() : ''}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: file,
+      });
+      return (await response.json()) as BrandInfo;
+    },
+    onSuccess: (data) => client.setQueryData(keys.brand, data),
+    onSettled: () => client.invalidateQueries({ queryKey: keys.settings }),
+  });
+}
+
+export function useDeleteBrand() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ kind, name }: { kind: BrandKind; name?: string }) =>
+      call(api.DELETE('/api/brand/{kind}', { params: { path: { kind }, query: name ? { name } : {} } })),
+    onSuccess: (data) => client.setQueryData(keys.brand, data),
+  });
+}

@@ -499,9 +499,9 @@ TEST_CASE("ShotStats: seconds used by the final edit and history for the planner
                      scene("s2", "c1", 10, 20, ShotCategory::Reaction), scene("s3", "c2", 0, 5, std::nullopt)};
     EditPlan plan;
     PlanSection section;
-    section.segments = {{"g1", SegmentKind::Clip, "c1", 5.0, 15.0, "", std::nullopt},
-                        {"g2", SegmentKind::Clip, "c2", 0.0, 5.0, "", std::nullopt},
-                        {"g3", SegmentKind::Narration, "", 0.0, 3.0, "", std::nullopt}};
+    section.segments = {{"g1", SegmentKind::Clip, "c1", 5.0, 15.0, "", std::nullopt, std::nullopt},
+                        {"g2", SegmentKind::Clip, "c2", 0.0, 5.0, "", std::nullopt, std::nullopt},
+                        {"g3", SegmentKind::Narration, "", 0.0, 3.0, "", std::nullopt, std::nullopt}};
     plan.sections = {section};
     const auto used = used_seconds(plan, scenes);
     CHECK(used.size() == 2);

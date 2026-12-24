@@ -28,6 +28,7 @@ struct PlanContext {
     std::map<std::string, std::vector<TimeRange>> speech;       // spoken sentences per clip
     std::map<std::string, std::vector<LabeledRange>> problems;  // major quality issues per clip
     std::vector<std::string> places;                            // allowed location texts (glossary)
+    std::map<std::string, double> narrations;                   // recorded voiceovers: take id -> seconds
 };
 
 constexpr double kTotalTolerance = 0.15;    // total duration ±15% of the target
@@ -63,7 +64,8 @@ std::string describe_issues(const std::vector<PlanIssue>& issues, std::size_t li
 
 // Mechanical fixes that need no LLM: clamp to the clip, move cuts out of sentences, then
 // shorten or lengthen segments (ends only, within the clip, never across another segment of
-// the same clip and never inside a sentence) so every section gets near its target.
+// the same clip and never inside a sentence) so every section gets near its target. Narration
+// segments are left as they are: their length is the recording's.
 void tidy_plan(models::EditPlan& plan, const PlanContext& ctx);
 
 // The cut point nearest to `t` that is not inside a sentence of `clip_id` (searching in the

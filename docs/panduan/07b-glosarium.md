@@ -24,6 +24,7 @@ titik-titik di GUI memakai arti dari tabel ini.
 | **Establishing shot** | Gambar lebar pembuka yang menunjukkan tempat, misalnya pantai dari kejauhan. |
 | **Evaluasi 3 bulanan** | Obrolan keluarga tiap 3 bulan: masih menyenangkan? Apa yang dipertahankan dan diubah? Disimpan di komputer ini saja. |
 | **Evaluasi footage** | Pengecekan malam hari: footage dicocokkan dengan shot list, lalu muncul daftar yang perlu diulang dan saran untuk besok. |
+| **Folder brand** | Folder `brand` di folder data TravelCut berisi logo, intro, outro, gambar end screen, dan font channel. Dipakai otomatis di setiap render dan thumbnail (panduan 13). |
 | **Footage** | Video mentah hasil rekaman kamera atau HP. TravelCut tidak pernah mengubahnya. |
 | **Format video** | Resep sebuah video: bagian cerita, porsi durasi, mood musik, dan rasio gambar. Contoh: Panduan Keluarga, Shorts. |
 | **Golden hour** | Sekitar satu jam setelah matahari terbit dan sebelum terbenam; cahayanya hangat dan lembut. |
@@ -40,8 +41,12 @@ titik-titik di GUI memakai arti dari tabel ini.
 | **Mode tempel manual** | Cara memakai Claude tanpa API key: salin paket prompt ke chat Claude, lalu tempel jawabannya kembali ke TravelCut. |
 | **Model cadangan** | Model lokal (Ollama) yang mengerjakan tugas premium saat dilewati atau saat mode tempel manual tidak dipakai. |
 | **Mood musik** | Suasana lagu (misalnya pantai_ceria, haru, energik) yang dipakai untuk memilih lagu tiap bagian cerita. |
+| **Narasi** | Suara Anda sendiri yang direkam terpisah (pembuka, rekap biaya, penutup), lalu ditempatkan sebagai segmen di rencana edit dengan gambar B-roll di bawahnya (panduan 13). |
+| **OFL** | SIL Open Font License: lisensi font bebas yang boleh dipakai di video komersial dan thumbnail. Semua font di fonts.google.com berlisensi bebas, sebagian besar OFL. |
 | **Ollama** | Program yang menjalankan model AI di komputer Anda sendiri, tanpa internet. |
 | **Paket prompt** | Teks lengkap untuk chat Claude: instruksi, data ringkas, dan bentuk jawaban yang diminta. |
+| **Penyamaan warna** | Koreksi warna per perangkat agar footage HP dan kamera aksi terlihat seragam, mengikuti satu kamera acuan, sebelum preset tema dipakai. |
+| **Peredam noise** | Filter yang mengurangi desis, kipas, atau angin di rekaman narasi: afftdn (bawaan) atau arnndn/RNNoise (butuh file model .rnnn). |
 | **Pipeline** | Urutan tahap pemrosesan dari footage sampai video siap upload. |
 | **Preview** | Render cepat dengan resolusi kecil untuk meninjau urutan sebelum render akhir. |
 | **Proxy** | Salinan kecil dari setiap klip agar ringan diputar dan dianalisis. File aslinya tetap utuh. |

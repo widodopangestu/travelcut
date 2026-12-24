@@ -367,8 +367,10 @@ struct Segment {
     double end_s{0.0};
     std::string reason;
     std::optional<std::string> location_text;
+    // Narration segments (Fase 13): the recorded voice; the picture is clip_id start_s..end_s.
+    std::optional<std::string> narration_id;
 };
-TC_DEFINE_JSON(Segment, id, kind, clip_id, start_s, end_s, reason, location_text)
+TC_DEFINE_JSON(Segment, id, kind, clip_id, start_s, end_s, reason, location_text, narration_id)
 
 struct PlanSection {
     std::string id;
@@ -649,6 +651,13 @@ struct Thumbnail {
 };
 TC_DEFINE_JSON(Thumbnail, file, clip_id, time_s, text, layout, text_box)
 
+// Which channel brand a thumbnail set was made with (since Fase 13).
+struct BrandUse {
+    std::string font;  // font file in brand/fonts/, "" = default font
+    bool logo{false};
+};
+TC_DEFINE_JSON(BrandUse, font, logo)
+
 struct ThumbnailSet {
     int schema_version{1};
     std::string format;
@@ -656,8 +665,73 @@ struct ThumbnailSet {
     std::vector<Thumbnail> items;
     std::vector<std::string> warnings;
     std::optional<GeneratedBy> generated_by;
+    std::optional<BrandUse> brand;
 };
-TC_DEFINE_JSON(ThumbnailSet, schema_version, format, plan_hash, items, warnings, generated_by)
+TC_DEFINE_JSON(ThumbnailSet, schema_version, format, plan_hash, items, warnings, generated_by, brand)
+
+// ---------------------------------------------------------------- narration.json
+
+enum class NarrationSlot { Intro, CostRecap, Closing, Other };
+NLOHMANN_JSON_SERIALIZE_ENUM(NarrationSlot, {{NarrationSlot::Intro, "intro"},
+                                             {NarrationSlot::CostRecap, "rekap_biaya"},
+                                             {NarrationSlot::Closing, "penutup"},
+                                             {NarrationSlot::Other, "lainnya"}})
+
+enum class NoiseFilter { Afftdn, Arnndn, None };
+NLOHMANN_JSON_SERIALIZE_ENUM(NoiseFilter, {{NoiseFilter::Afftdn, "afftdn"},
+                                           {NoiseFilter::Arnndn, "arnndn"},
+                                           {NoiseFilter::None, "tanpa"}})
+
+// One recorded voiceover. Files are relative to work/<project>/.
+struct NarrationTake {
+    std::string id;  // "intro-1"
+    NarrationSlot slot{NarrationSlot::Other};
+    std::string label;
+    std::string raw_file;        // as recorded: "narration/intro-1.raw.webm"
+    std::string processed_file;  // noise reduced, level matched: "narration/intro-1.wav"
+    NoiseFilter noise_filter{NoiseFilter::Afftdn};
+    double duration_s{0.0};
+    double loudness_lufs{0.0};  // of the processed file
+    double target_lufs{0.0};
+    std::string created_at;
+};
+TC_DEFINE_JSON(NarrationTake, id, slot, label, raw_file, processed_file, noise_filter, duration_s, loudness_lufs,
+               target_lufs, created_at)
+
+struct NarrationList {
+    int schema_version{1};
+    std::optional<double> reference_lufs;  // speech level of the project's clips, measured once
+    std::vector<NarrationTake> takes;
+};
+TC_DEFINE_JSON(NarrationList, schema_version, reference_lufs, takes)
+
+// ---------------------------------------------------------------- color_match.json
+
+// Colour of one camera's footage (mean and spread per RGB channel, 0-255, from keyframes) and
+// the per-channel correction towards the reference camera: out = gain * in + offset.
+struct DeviceColor {
+    std::string device;  // as in clips.json ("" = unknown camera)
+    int clips{0};
+    double footage_s{0.0};
+    int frames{0};
+    std::vector<double> mean;  // R, G, B
+    std::vector<double> stddev;
+    std::vector<double> gain{1.0, 1.0, 1.0};
+    std::vector<double> offset{0.0, 0.0, 0.0};
+};
+TC_DEFINE_JSON(DeviceColor, device, clips, footage_s, frames, mean, stddev, gain, offset)
+
+struct ColorMatch {
+    int schema_version{1};
+    bool enabled{true};
+    std::string reference_device;
+    bool reference_chosen{false};  // picked by the user, kept when measuring again
+    std::vector<DeviceColor> devices;
+    std::string measured_at;
+    std::string keyframes_hash;  // the keyframes the profiles were measured from
+};
+TC_DEFINE_JSON(ColorMatch, schema_version, enabled, reference_device, reference_chosen, devices, measured_at,
+               keyframes_hash)
 
 // ---------------------------------------------------------------- quality_report.json
 
@@ -1043,6 +1117,8 @@ TC_DOCUMENT(EvalHistory, "eval_history", "eval_history.json", 1)
 TC_DOCUMENT(ShotHistory, "shot_history", "shot_history.json", 1)
 TC_DOCUMENT(LocationLibrary, "locations", "locations.json", 1)
 TC_DOCUMENT(ReviewList, "reviews", "reviews.json", 1)
+TC_DOCUMENT(NarrationList, "narration", "narration.json", 1)
+TC_DOCUMENT(ColorMatch, "color_match", "color_match.json", 1)
 
 #undef TC_DOCUMENT
 

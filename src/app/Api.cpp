@@ -9,20 +9,28 @@
 #include <regex>
 #include <sstream>
 
+#include <opencv2/imgcodecs.hpp>
+#include <opencv2/imgproc.hpp>
+
 #include "app/AiFeedback.hpp"
 #include "app/ContentCalendar.hpp"
 #include "app/JobExecutor.hpp"
 #include "app/MusicBank.hpp"
+#include "app/NarrationService.hpp"
 #include "app/Projects.hpp"
 #include "app/SampleProject.hpp"
+#include "app/ServerSecurity.hpp"
 #include "app/ShotJobs.hpp"
 #include "app/TripData.hpp"
 #include "core/Backup.hpp"
+#include "core/Brand.hpp"
 #include "core/Cards.hpp"
+#include "core/ColorMatch.hpp"
 #include "core/Diagnose.hpp"
 #include "core/Document.hpp"
 #include "core/JsonFile.hpp"
 #include "core/MusicCatalog.hpp"
+#include "core/Narration.hpp"
 #include "core/PlanValidator.hpp"
 #include "core/ProjectStore.hpp"
 #include "core/QrCode.hpp"
@@ -424,6 +432,417 @@ json music_job_json(const MusicJobState& s) {
 }
 
 }  // namespace
+
+namespace {
+
+constexpr std::size_t kMaxBrandVideoBytes = 200ULL * 1024 * 1024;
+constexpr std::size_t kMaxBrandImageBytes = 20ULL * 1024 * 1024;
+constexpr std::size_t kMaxFontBytes = 30ULL * 1024 * 1024;
+constexpr std::size_t kMaxLicenseBytes = 512ULL * 1024;
+constexpr int kPreviewWidth = 640;
+
+template <class E>
+Result<E> enum_query(const ApiRequest& r, const std::string& key, E fallback, const std::string& what) {
+    const auto text = query_value(r, key);
+    if (text.empty()) {
+        return fallback;
+    }
+    const json j = text;
+    const E value = j.get<E>();
+    if (json(value) != j) {
+        return make_error(ErrorCode::InvalidArgument, what + " \"" + text + "\" tidak dikenal.");
+    }
+    return value;
+}
+
+std::string media_url(const std::string& project, const std::string& relative) {
+    return "/media/" + project + "/" + relative;
+}
+
+json take_json(const std::string& project, const models::NarrationTake& t) {
+    json j = t;
+    j["slot_label"] = narration_slot_label(t.slot);
+    j["url"] = media_url(project, t.processed_file);
+    j["raw_url"] = media_url(project, t.raw_file);
+    return j;
+}
+
+bool rnnoise_available(const Paths& paths) {
+    std::error_code ec;
+    return std::ranges::any_of(fs::directory_iterator(paths.models_dir(), ec),
+                               [](const fs::directory_entry& e) { return e.path().extension() == ".rnnn"; });
+}
+
+json narration_overview(const Paths& paths, const std::string& project, const std::string& format) {
+    json out = {{"takes", json::array()}, {"rnnoise_available", rnnoise_available(paths)}, {"sections", json::array()}};
+    auto list = load_narration(paths, project);
+    if (list) {
+        if (const auto& reference = list->reference_lufs) {
+            out["reference_lufs"] = *reference;
+        }
+        for (const auto& t : list->takes) {
+            out["takes"].push_back(take_json(project, t));
+        }
+    }
+    auto inputs = load_plan_inputs(paths, project, format);
+    if (!inputs) {
+        return out;
+    }
+    out["format"] = inputs->output;
+    auto plan = load_document<models::EditPlan>(inputs->plan_file(paths));
+    if (!plan) {
+        return out;
+    }
+    for (const auto& section : plan->sections) {
+        json segs = json::array();
+        for (const auto& seg : section.segments) {
+            segs.push_back({{"id", seg.id},
+                            {"kind", seg.kind},
+                            {"clip_id", seg.clip_id},
+                            {"length_s", seg.end_s - seg.start_s},
+                            {"narration_id", seg.narration_id.value_or("")}});
+        }
+        out["sections"].push_back({{"id", section.id}, {"title", section.title}, {"segments", std::move(segs)}});
+    }
+    for (auto& t : out["takes"]) {
+        if (const auto place = narration_place(*plan, t.at("id").get<std::string>())) {
+            t["place"] = {{"section_id", place->section_id}, {"position", place->position}};
+        }
+    }
+    return out;
+}
+
+json color_json(const std::string& project, const models::ColorMatch& match) {
+    json out = match;
+    out["active"] = color_match_active(match);
+    for (auto& d : out["devices"]) {
+        const auto* device = device_color(match, d.at("device").get<std::string>());
+        d["filter"] = device != nullptr ? color_fix_filter(*device) : "";
+    }
+    out["preview_base"] = media_url(project, "color/");
+    return out;
+}
+
+// One sharp keyframe per camera, before and after its correction, as JPEGs in work/<p>/color/.
+Result<json> make_color_previews(const Paths& paths, const std::string& project, const models::ColorMatch& match) {
+    auto clips = load_document<models::ClipList>(paths.project_file(project, "clips.json"));
+    auto scenes = load_document<models::SceneList>(paths.project_file(project, "scenes.json"));
+    if (!clips || !scenes) {
+        return make_error(ErrorCode::NotFound, "Analisis footage belum ada. Jalankan tahap analisis dulu.");
+    }
+    const auto dir = paths.project_dir(project) / "color";
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    json out = json::array();
+    const auto groups = frames_per_device(*clips, *scenes, paths.project_dir(project));
+    for (std::size_t i = 0; i < groups.size(); ++i) {
+        const auto& g = groups[i];
+        const auto* device = device_color(match, g.device);
+        if (g.frames.empty() || device == nullptr) {
+            continue;
+        }
+        cv::Mat frame = cv::imread(g.frames[g.frames.size() / 2].string());
+        if (frame.empty()) {
+            continue;
+        }
+        if (frame.cols > kPreviewWidth) {
+            cv::resize(frame, frame, cv::Size(kPreviewWidth, std::max(1, frame.rows * kPreviewWidth / frame.cols)), 0,
+                       0, cv::INTER_AREA);
+        }
+        const auto before = std::format("perangkat-{}-sebelum.jpg", i + 1);
+        const auto after = std::format("perangkat-{}-sesudah.jpg", i + 1);
+        const auto fixed = color_match_active(match) ? apply_color_fix(frame, *device) : frame;
+        if (!cv::imwrite((dir / before).string(), frame) || !cv::imwrite((dir / after).string(), fixed)) {
+            return make_error(ErrorCode::Io, "Pratinjau warna tidak bisa disimpan di " + dir.string() + ".");
+        }
+        out.push_back({{"device", g.device},
+                       {"before", media_url(project, "color/" + before)},
+                       {"after", media_url(project, "color/" + after)}});
+    }
+    return out;
+}
+
+bool png_bytes(std::string_view bytes) {
+    return bytes.starts_with("\x89PNG\r\n\x1a\n");
+}
+
+json brand_json(const Paths& paths, const Result<json>& style) {
+    const auto brand = scan_brand(paths.brand_dir());
+    const auto url = [](const std::optional<fs::path>& f) -> json {
+        if (!f) {
+            return nullptr;
+        }
+        return "/media/" + std::string(kBrandMediaFolder) + "/" + f->filename().string();
+    };
+    json fonts = json::array();
+    for (const auto& f : brand.fonts) {
+        fonts.push_back({{"name", f.name},
+                         {"license", f.license},
+                         {"license_file", f.license_file ? f.license_file->filename().string() : ""},
+                         {"usable", f.usable()},
+                         {"problem", f.problem}});
+    }
+    json out = {{"folder", paths.brand_dir().string()},
+                {"logo", url(brand.logo)},
+                {"intro", url(brand.intro)},
+                {"outro", url(brand.outro)},
+                {"end_screen", url(brand.end_screen)},
+                {"fonts", std::move(fonts)}};
+    if (style) {
+        out["style_fonts"] = style->value("fonts", json::object());
+        out["colors"] = style->value("colors", json::object());
+    }
+    return out;
+}
+
+// Removes intro.* (or outro.*) in every container, so only the new file is used.
+void remove_brand_video(const fs::path& dir, const std::string& stem) {
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(dir, ec)) {
+        if (e.path().stem() == stem) {
+            fs::remove(e.path(), ec);
+        }
+    }
+}
+
+}  // namespace
+
+void Api::register_studio_routes() {
+    const Paths& paths = deps_.paths;
+
+    // ---- narration
+    add("GET", "/api/projects/{id}/narration", [&paths](const ApiRequest& r, const Params& p) {
+        if (auto project = load_project(paths, p.at("id")); !project) {
+            return ApiResponse::error(project.error());
+        }
+        return ApiResponse::json(kOk, narration_overview(paths, p.at("id"), query_value(r, "format")));
+    });
+    add("POST", "/api/projects/{id}/narration", [this, &paths](const ApiRequest& r, const Params& p) {
+        if (deps_.process == nullptr) {
+            return ApiResponse::error(Error{ErrorCode::InvalidArgument, "Perekaman narasi tidak tersedia.", {}});
+        }
+        if (auto project = load_project(paths, p.at("id")); !project) {
+            return ApiResponse::error(project.error());
+        }
+        auto config = deps_.load_config();
+        if (!config) {
+            return ApiResponse::error(config.error());
+        }
+        auto slot = enum_query(r, "slot", models::NarrationSlot::Other, "Tempat narasi");
+        auto filter = enum_query(r, "filter", models::NoiseFilter::Afftdn, "Filter suara");
+        if (!slot || !filter) {
+            return ApiResponse::error(!slot ? slot.error() : filter.error());
+        }
+        const NarrationInput input{*slot, query_value(r, "label"), *filter, query_value(r, "ext")};
+        auto take = add_narration(paths, *config, *deps_.process, p.at("id"), input, r.body);
+        if (!take) {
+            return ApiResponse::error(take.error());
+        }
+        return ApiResponse::json(kCreated, take_json(p.at("id"), *take));
+    });
+    add("POST", "/api/projects/{id}/narration/{take}/reprocess", [this, &paths](const ApiRequest& r, const Params& p) {
+        if (deps_.process == nullptr) {
+            return ApiResponse::error(Error{ErrorCode::InvalidArgument, "Perekaman narasi tidak tersedia.", {}});
+        }
+        auto config = deps_.load_config();
+        if (!config) {
+            return ApiResponse::error(config.error());
+        }
+        auto body = parse_body(r);
+        if (!body) {
+            return ApiResponse::error(body.error());
+        }
+        const json filter_json = body->value("filter", std::string("afftdn"));
+        const auto filter = filter_json.get<models::NoiseFilter>();
+        if (json(filter) != filter_json) {
+            return ApiResponse::error(Error{ErrorCode::InvalidArgument, "Filter suara tidak dikenal.", {}});
+        }
+        auto take = reprocess_narration(paths, *config, *deps_.process, p.at("id"), p.at("take"), filter);
+        if (!take) {
+            return ApiResponse::error(take.error());
+        }
+        return ApiResponse::json(kOk, take_json(p.at("id"), *take));
+    });
+    add("DELETE", "/api/projects/{id}/narration/{take}", [&paths](const ApiRequest&, const Params& p) {
+        if (auto deleted = delete_narration(paths, p.at("id"), p.at("take")); !deleted) {
+            return ApiResponse::error(deleted.error());
+        }
+        return ApiResponse::json(kOk, {{"deleted", p.at("take")}});
+    });
+    add("PUT", "/api/projects/{id}/narration/{take}/place", [&paths](const ApiRequest& r, const Params& p) {
+        auto body = parse_body(r);
+        if (!body) {
+            return ApiResponse::error(body.error());
+        }
+        NarrationPlacement placement;
+        placement.format = body->value("format", std::string());
+        placement.section_id = optional_string(*body, "section_id");
+        if (const auto it = body->find("position"); it != body->end() && it->is_number_unsigned()) {
+            placement.position = it->get<std::size_t>();
+        }
+        placement.clip_id = optional_string(*body, "clip_id");
+        if (const auto it = body->find("start_s"); it != body->end() && it->is_number()) {
+            placement.start_s = it->get<double>();
+        }
+        auto check = place_narration_take(paths, p.at("id"), p.at("take"), placement);
+        if (!check) {
+            return ApiResponse::error(check.error());
+        }
+        return ApiResponse::json(kOk, {{"plan", check->plan}, {"issues", issues_json(check->issues)}});
+    });
+    add("DELETE", "/api/projects/{id}/narration/{take}/place", [&paths](const ApiRequest& r, const Params& p) {
+        auto check = unplace_narration_take(paths, p.at("id"), p.at("take"), query_value(r, "format"));
+        if (!check) {
+            return ApiResponse::error(check.error());
+        }
+        return ApiResponse::json(kOk, {{"plan", check->plan}, {"issues", issues_json(check->issues)}});
+    });
+
+    // ---- colour matching between cameras
+    add("GET", "/api/projects/{id}/color", [&paths](const ApiRequest&, const Params& p) {
+        if (auto project = load_project(paths, p.at("id")); !project) {
+            return ApiResponse::error(project.error());
+        }
+        auto match = ensure_color_match(paths, p.at("id"));
+        if (!match) {
+            return ApiResponse::error(match.error());
+        }
+        return ApiResponse::json(kOk, color_json(p.at("id"), *match));
+    });
+    add("PATCH", "/api/projects/{id}/color", [&paths](const ApiRequest& r, const Params& p) {
+        if (auto project = load_project(paths, p.at("id")); !project) {
+            return ApiResponse::error(project.error());
+        }
+        auto body = parse_body(r);
+        if (!body) {
+            return ApiResponse::error(body.error());
+        }
+        if (truthy(*body, "remeasure")) {
+            if (auto again = ensure_color_match(paths, p.at("id"), true); !again) {
+                return ApiResponse::error(again.error());
+            }
+        }
+        std::optional<bool> enabled;
+        if (const auto it = body->find("enabled"); it != body->end() && it->is_boolean()) {
+            enabled = it->get<bool>();
+        }
+        auto match = update_color_match(paths, p.at("id"), enabled, optional_string(*body, "reference_device"));
+        if (!match) {
+            return ApiResponse::error(match.error());
+        }
+        return ApiResponse::json(kOk, color_json(p.at("id"), *match));
+    });
+    add("POST", "/api/projects/{id}/color/preview", [&paths](const ApiRequest&, const Params& p) {
+        if (auto project = load_project(paths, p.at("id")); !project) {
+            return ApiResponse::error(project.error());
+        }
+        auto match = ensure_color_match(paths, p.at("id"));
+        if (!match) {
+            return ApiResponse::error(match.error());
+        }
+        auto previews = make_color_previews(paths, p.at("id"), *match);
+        if (!previews) {
+            return ApiResponse::error(previews.error());
+        }
+        return ApiResponse::json(kOk, {{"previews", *previews}, {"active", color_match_active(*match)}});
+    });
+
+    // ---- brand folder
+    add("GET", "/api/brand", [&paths](const ApiRequest&, const Params&) {
+        return ApiResponse::json(
+            kOk, brand_json(paths, load_settings_json(paths.style_file(), "style", "style.yaml", kStyleVersion)));
+    });
+    add("POST", "/api/brand/{kind}", [&paths](const ApiRequest& r, const Params& p) {
+        const auto& kind = p.at("kind");
+        const auto dir = paths.brand_dir();
+        std::error_code ec;
+        fs::create_directories(dir / "fonts", ec);
+        const auto refuse = [](const std::string& message) {
+            return ApiResponse::error(Error{ErrorCode::Validation, message, {}});
+        };
+        if (r.body.empty()) {
+            return refuse("File kosong. Pilih file lagi.");
+        }
+        fs::path target;
+        if (kind == "logo" || kind == "end_screen") {
+            if (!png_bytes(r.body) || r.body.size() > kMaxBrandImageBytes) {
+                return refuse(
+                    "Logo dan latar end screen harus file PNG (paling besar 20 MB). Logo sebaiknya PNG "
+                    "dengan latar transparan.");
+            }
+            target = dir / (kind + ".png");
+        } else if (kind == "intro" || kind == "outro") {
+            std::string ext = query_value(r, "ext");
+            std::ranges::transform(ext, ext.begin(),
+                                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (ext != "mov" && ext != "webm" && ext != "mp4" && ext != "mkv") {
+                return refuse("Intro dan outro harus video .mov, .webm, .mp4, atau .mkv.");
+            }
+            if (r.body.size() > kMaxBrandVideoBytes) {
+                return refuse("Video brand paling besar 200 MB. Pendekkan atau kecilkan videonya.");
+            }
+            remove_brand_video(dir, kind);
+            target = dir / (kind + "." + ext);
+        } else if (kind == "font_license") {
+            const auto font = query_value(r, "font");
+            if (!valid_font_file_name(font)) {
+                return refuse("Nama file font tidak valid. Pakai file .ttf atau .otf.");
+            }
+            if (r.body.size() > kMaxLicenseBytes || recognize_font_license(r.body).empty()) {
+                return refuse(
+                    "File ini tidak dikenali sebagai lisensi bebas (misalnya SIL Open Font License). "
+                    "Unggah file OFL.txt yang ikut di unduhan font.");
+            }
+            target = dir / "fonts" / (fs::path(font).stem().string() + ".license.txt");
+        } else if (kind == "font") {
+            const auto name = query_value(r, "name");
+            if (!valid_font_file_name(name)) {
+                return refuse("Nama file font tidak valid. Pakai file .ttf atau .otf tanpa folder.");
+            }
+            if (r.body.size() > kMaxFontBytes) {
+                return refuse("File font terlalu besar.");
+            }
+            target = dir / "fonts" / name;
+            if (!find_font_license(target, dir / "fonts")) {
+                return refuse("Font " + name +
+                              " ditolak: unggah dulu file lisensinya (OFL.txt dari situs font itu). Hanya font "
+                              "berlisensi bebas yang boleh dipakai di video.");
+            }
+        } else {
+            return not_found("Jenis file brand \"" + kind + "\" tidak dikenal.");
+        }
+        if (auto saved = write_text_file_atomic(target, r.body); !saved) {
+            return ApiResponse::error(saved.error());
+        }
+        return ApiResponse::json(
+            kCreated, brand_json(paths, load_settings_json(paths.style_file(), "style", "style.yaml", kStyleVersion)));
+    });
+    add("DELETE", "/api/brand/{kind}", [&paths](const ApiRequest& r, const Params& p) {
+        const auto& kind = p.at("kind");
+        const auto dir = paths.brand_dir();
+        std::error_code ec;
+        if (kind == "logo" || kind == "end_screen") {
+            fs::remove(dir / (kind + ".png"), ec);
+        } else if (kind == "intro" || kind == "outro") {
+            remove_brand_video(dir, kind);
+        } else if (kind == "font") {
+            const auto brand = scan_brand(dir);
+            const auto* font = find_font(brand, query_value(r, "name"));
+            if (font == nullptr) {
+                return not_found("Font " + query_value(r, "name") + " tidak ada di folder brand.");
+            }
+            fs::remove(font->path, ec);
+            // Its own licence file goes too; a shared OFL.txt stays for the other fonts.
+            for (const auto* suffix : {".license.txt", ".ofl.txt", ".license"}) {
+                fs::remove(font->path.parent_path() / (font->path.stem().string() + suffix), ec);
+            }
+        } else {
+            return not_found("Jenis file brand \"" + kind + "\" tidak dikenal.");
+        }
+        return ApiResponse::json(
+            kOk, brand_json(paths, load_settings_json(paths.style_file(), "style", "style.yaml", kStyleVersion)));
+    });
+}
 
 void Api::register_music_routes() {
     const Paths& paths = deps_.paths;
@@ -1414,6 +1833,7 @@ void Api::register_routes() {
     register_format_routes();
     register_calendar_routes();
     register_music_routes();
+    register_studio_routes();
 
     // ---- metadata
     add("GET", "/api/projects/{id}/metadata", [&paths](const ApiRequest&, const Params& p) {
@@ -1605,6 +2025,15 @@ void Api::register_routes() {
             merged["schema_version"] = version;
             if (auto valid = SchemaRegistry::builtin().validate(kind, merged, std::string(kind) + ".yaml"); !valid) {
                 return ApiResponse::error(valid.error());
+            }
+            if (std::string_view(key) == "style" && merged.contains("fonts")) {
+                const auto brand = scan_brand(paths.brand_dir());
+                const auto& fonts = merged.at("fonts");
+                for (const auto& [field, role] : {std::pair{"title", "judul"}, std::pair{"body", "teks"}}) {
+                    if (auto ok = check_style_font(brand, fonts.value(field, std::string()), role); !ok) {
+                        return ApiResponse::error(ok.error());
+                    }
+                }
             }
             if (std::string_view(key) == "config" && merged.contains("llm")) {
                 if (auto valid = validate_llm_config(merged.at("llm").get<LlmConfig>()); !valid) {

@@ -11,7 +11,8 @@ namespace {
 
 constexpr double kEps = 1e-6;
 constexpr double kOverlapTolerance = 0.5;
-constexpr double kAimTolerance = 0.5;  // tidy aims for half the allowed deviation
+constexpr double kNarrationTolerance = 0.1;  // picture vs. recording length, in seconds
+constexpr double kAimTolerance = 0.5;        // tidy aims for half the allowed deviation
 constexpr int kMaxSnapSteps = 8;
 
 std::string seconds(double s) {
@@ -77,7 +78,9 @@ void shrink(models::EditPlan& plan, models::PlanSection& section, double excess,
     std::vector<models::Segment*> order;
     order.reserve(section.segments.size());
     for (auto& s : section.segments) {
-        order.push_back(&s);
+        if (s.kind == models::SegmentKind::Clip) {
+            order.push_back(&s);
+        }
     }
     std::ranges::sort(order, [](const auto* a, const auto* b) { return segment_duration(*a) > segment_duration(*b); });
     for (auto* seg : order) {
@@ -103,6 +106,9 @@ void grow(models::EditPlan& plan, models::PlanSection& section, double need, con
         if (need <= kEps) {
             return;
         }
+        if (seg.kind != models::SegmentKind::Clip) {
+            continue;
+        }
         const double limit = std::min(clip_duration(ctx, seg.clip_id), next_use(plan, seg));
         const double wanted = std::min(limit, seg.end_s + need);
         double end = cut_point(ctx, seg.clip_id, wanted, -1);
@@ -117,6 +123,9 @@ void grow(models::EditPlan& plan, models::PlanSection& section, double need, con
     for (auto& seg : section.segments) {  // then earlier starts
         if (need <= kEps) {
             return;
+        }
+        if (seg.kind != models::SegmentKind::Clip) {
+            continue;
         }
         const double limit = previous_use(plan, seg);
         const double wanted = std::max(limit, seg.start_s - need);
@@ -351,9 +360,20 @@ std::vector<PlanIssue> validate_plan(const models::EditPlan& plan, const PlanCon
             if (!seg.id.empty() && !ids.insert(seg.id).second) {
                 error(section.id, n, where + ": id segmen \"" + seg.id + "\" dipakai dua kali.");
             }
-            if (seg.kind == models::SegmentKind::Narration) {
-                error(section.id, n, where + ": segmen narasi baru didukung di Fase 13.");
-                continue;
+            const bool narration = seg.kind == models::SegmentKind::Narration;
+            if (narration) {
+                const auto take = seg.narration_id ? ctx.narrations.find(*seg.narration_id) : ctx.narrations.end();
+                if (take == ctx.narrations.end()) {
+                    error(section.id, n,
+                          where + ": rekaman narasi \"" + seg.narration_id.value_or("") +
+                              "\" tidak ada di narration.json; rekam ulang atau hapus segmen ini.");
+                    continue;
+                }
+                if (std::abs(segment_duration(seg) - take->second) > kNarrationTolerance) {
+                    error(section.id, n,
+                          where + ": gambar " + seconds(segment_duration(seg)) + " dtk, narasinya " +
+                              seconds(take->second) + " dtk; tempatkan ulang narasinya.");
+                }
             }
             const auto clip = ctx.clips.find(seg.clip_id);
             if (clip == ctx.clips.end()) {
@@ -374,6 +394,9 @@ std::vector<PlanIssue> validate_plan(const models::EditPlan& plan, const PlanCon
                     where + ": lebih pendek dari " + seconds(format.min_segment_s) + " detik; perpanjang atau hapus.");
             }
             for (const double t : {seg.start_s, seg.end_s}) {
+                if (narration) {
+                    break;  // the clip's own sound is turned down under a voiceover
+                }
                 if (const auto* s = sentence_at(ctx, seg.clip_id, t)) {
                     error(section.id, n,
                           where + ": memotong kalimat di detik " + seconds(t) + " (kalimat " + seconds(s->start_s) +

@@ -205,7 +205,8 @@ TEST_CASE("the plan validator enforces a format's maximum length", "[format][pla
         s.id = id;
         s.title = id;
         s.music_mood = "santai";
-        s.segments.push_back({id + "-1", models::SegmentKind::Clip, "a", at, at + length, "", std::nullopt});
+        s.segments.push_back(
+            {id + "-1", models::SegmentKind::Clip, "a", at, at + length, "", std::nullopt, std::nullopt});
         at += length;
         plan.sections.push_back(s);
     }

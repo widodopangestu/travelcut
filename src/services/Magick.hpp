@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -58,7 +59,10 @@ struct ThumbnailStyle {
     std::string text_color{"#FFFFFF"};
     std::string accent_color{"#FFC107"};
     std::string primary_color{"#1E88E5"};
+    std::optional<std::filesystem::path> logo;  // brand/logo.png, in the corner away from the text
 };
+
+constexpr int kThumbLogoWidth = 180;
 
 // A 1280x720 JPEG: the frame cropped to fill 16:9 and made a little more vivid, the text
 // (upper case, outlined, with shadow) in the chosen layout, metadata stripped.

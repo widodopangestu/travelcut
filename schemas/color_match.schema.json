@@ -1,0 +1,102 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/color_match.schema.json",
+  "title": "work/<proyek>/color_match.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "reference_device": {
+      "type": "string"
+    },
+    "reference_chosen": {
+      "type": "boolean"
+    },
+    "devices": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "device": {
+            "type": "string"
+          },
+          "clips": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "footage_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "frames": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "mean": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "stddev": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "gain": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "offset": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "device",
+          "clips",
+          "footage_s",
+          "frames",
+          "mean",
+          "stddev",
+          "gain",
+          "offset"
+        ]
+      }
+    },
+    "measured_at": {
+      "type": "string"
+    },
+    "keyframes_hash": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "enabled",
+    "reference_device",
+    "reference_chosen",
+    "devices",
+    "measured_at",
+    "keyframes_hash"
+  ]
+}

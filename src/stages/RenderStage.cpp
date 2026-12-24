@@ -8,15 +8,19 @@
 
 #include <opencv2/imgcodecs.hpp>
 
+#include "core/Brand.hpp"
 #include "core/Cards.hpp"
+#include "core/ColorMatch.hpp"
 #include "core/Config.hpp"
 #include "core/Document.hpp"
 #include "core/Hash.hpp"
 #include "core/ImageSize.hpp"
 #include "core/MusicCatalog.hpp"
+#include "core/Narration.hpp"
 #include "core/Subtitles.hpp"
 #include "core/TimeUtil.hpp"
 #include "core/Timeline.hpp"
+#include "services/FFmpeg.hpp"
 #include "services/Magick.hpp"
 #include "stages/MusicStage.hpp"
 #include "stages/PlanStage.hpp"
@@ -40,13 +44,14 @@ constexpr double kFinalBytesPerSecond = 9.0e6;
 constexpr double kPreviewBytesPerSecond = 1.5e6;
 constexpr double kTextHeightShare = 0.05;  // location text: 5% of the picture height
 constexpr double kLineHeight = 1.3;        // rendered caption height per line, in point sizes
-constexpr int kRenderVersion = 3;          // 2: end-screen background (Fase 6B); 3: cards, crop (Fase 9)
+constexpr int kRenderVersion =
+    5;  // 2: end-screen background (6B); 3: cards, crop (9); 4: brand, colour, narration (13); 5: sound length
 constexpr double kCardStart = 0.5;
 constexpr double kCardTime = 8.0;     // seconds a card stays on screen
 constexpr double kMinCardTime = 3.0;  // shorter segments do not get a card
 constexpr double kCropFps = 2.0;      // frames a second the person detector looks at
 constexpr double kWideTolerance = 1.02;
-constexpr std::string_view kEndScreenImage = "end_screen.png";
+constexpr double kIntroMaxSeconds = 3.0;  // the animated logo is cut to this (logo rule in quality.yaml)
 constexpr double kTextWidthShare = 0.6;
 
 // Everything a render depends on, loaded from the project; no external programs run here.
@@ -59,6 +64,9 @@ struct CardJob {
 
 struct RenderJob {
     std::vector<CardJob> cards;
+    BrandAssets brand;
+    ResolvedFont body_font;
+    models::ColorMatch colors;
     PlanInputs inputs;
     models::EditPlan plan;
     models::MusicPlan music;
@@ -100,6 +108,13 @@ Result<RenderJob> prepare(const StageContext& ctx, const RenderOptions& options)
         return tl::unexpected(style.error());
     }
     job.style = std::move(*style);
+    job.brand = scan_brand(ctx.paths.brand_dir());
+    job.body_font = resolve_font(job.brand, job.style.fonts.body, "teks");
+    auto colors = ensure_color_match(ctx.paths, ctx.project);
+    if (!colors) {
+        return tl::unexpected(colors.error());
+    }
+    job.colors = std::move(*colors);
     job.transcript = job.inputs.transcript;
     job.burn = options.burn_subtitles.value_or(ctx.config.render.burn_subtitles);
     job.timeline = make_timeline(job.plan, ctx.config.render.transition_s);
@@ -139,7 +154,7 @@ Result<RenderJob> prepare(const StageContext& ctx, const RenderOptions& options)
                           {"transition", ctx.config.render.transition_s},
                           {"burn", job.burn},
                           {"text", nlohmann::json(job.style.location_text).dump()},
-                          {"font", job.style.fonts.body},
+                          {"font", job.body_font.path},
                           {"color", job.style.colors.text},
                           {"end_screen", job.inputs.format.end_screen_s},
                           {"wide_clips", job.inputs.format.wide_clips},
@@ -151,10 +166,28 @@ Result<RenderJob> prepare(const StageContext& ctx, const RenderOptions& options)
             key["cards"].push_back({l.left, l.right});
         }
     }
-    // A new or changed brand background renders again.
+    // A new or changed brand file, camera correction or recording renders again.
     std::error_code ec;
-    if (const auto image = ctx.paths.brand_dir() / kEndScreenImage; fs::is_regular_file(image, ec)) {
-        key["end_screen_image"] = {fs::file_size(image, ec), fs::last_write_time(image, ec).time_since_epoch().count()};
+    const auto stamp = [&ec](const fs::path& file) {
+        return nlohmann::json{file.filename().string(), fs::file_size(file, ec),
+                              fs::last_write_time(file, ec).time_since_epoch().count()};
+    };
+    for (const auto& file : {job.brand.logo, job.brand.intro, job.brand.outro, job.brand.end_screen}) {
+        if (file) {
+            key["brand"].push_back(stamp(*file));
+        }
+    }
+    if (color_match_active(job.colors)) {
+        for (const auto& d : job.colors.devices) {
+            key["colors"].push_back({d.device, color_fix_filter(d)});
+        }
+    }
+    if (job.inputs.narration) {
+        for (const auto& take : job.inputs.narration->takes) {
+            if (const auto file = ctx.paths.project_dir(ctx.project) / take.processed_file; fs::exists(file, ec)) {
+                key["narration"].push_back(stamp(file));
+            }
+        }
     }
     for (const auto& c : job.inputs.clips.clips) {
         key["clips"].push_back(c.source_path);
@@ -344,8 +377,13 @@ Result<void> RenderStage::run(StageContext& ctx) {
     std::vector<std::vector<std::string>> section_files(job.plan.sections.size());
     double done = 0.0;
     const double total = std::max(job.timeline.duration_s, 1.0);
+    if (!job.body_font.warning.empty()) {
+        warnings.push_back(job.body_font.warning);
+        ctx.log.warn("{}", warnings.back());
+    }
+    const bool own_font = !job.body_font.path.empty();
     TextImageStyle text_style{job.style.colors.text.empty() ? "#FFFFFF" : job.style.colors.text,
-                              job.style.fonts.body.empty() ? default_text_font() : job.style.fonts.body,
+                              own_font ? job.body_font.path : default_text_font(),
                               static_cast<int>(std::lround(settings.height * kTextHeightShare)),
                               static_cast<int>(std::lround(settings.width * kTextWidthShare))};
     bool magick_failed = false;
@@ -359,7 +397,7 @@ Result<void> RenderStage::run(StageContext& ctx) {
     std::map<std::pair<std::size_t, std::size_t>, PlacedCard> card_at;
     {
         std::set<std::pair<std::size_t, std::size_t>> taken;
-        const CardStyle card_style{job.style.fonts.body.empty() ? default_text_font() : job.style.fonts.body,
+        const CardStyle card_style{own_font ? job.body_font.path : default_text_font(),
                                    job.style.colors.text.empty() ? "#FFFFFF" : job.style.colors.text,
                                    job.style.colors.accent.empty() ? "#FFC107" : job.style.colors.accent};
         for (const auto& card : job.cards) {
@@ -377,7 +415,7 @@ Result<void> RenderStage::run(StageContext& ctx) {
             keep.insert(png.filename().string());
             if (!fs::exists(png)) {
                 auto made = process_.run(make(card_style, png), ProcessOptions::with_timeout(std::chrono::seconds(60)));
-                if ((!made || made->exit_code != 0) && job.style.fonts.body.empty()) {
+                if ((!made || made->exit_code != 0) && !own_font) {
                     CardStyle plain = card_style;
                     plain.font.clear();  // the default font is missing: let ImageMagick choose
                     made = process_.run(make(plain, png), ProcessOptions::with_timeout(std::chrono::seconds(60)));
@@ -468,8 +506,27 @@ Result<void> RenderStage::run(StageContext& ctx) {
                 return make_error(ErrorCode::Cancelled, "Render dibatalkan.");
             }
             const auto* clip = find_clip(job.inputs, seg.clip_id);
-            SegmentSource source{clip->source_path, seg.start_s, seg.end_s - seg.start_s, clip->width, clip->height,
-                                 clip->has_audio,   std::nullopt};
+            SegmentSource source{clip->source_path, seg.start_s,  seg.end_s - seg.start_s,
+                                 clip->width,       clip->height, clip->has_audio,
+                                 std::nullopt,      "",           std::nullopt};
+            if (color_match_active(job.colors)) {
+                if (const auto* device = device_color(job.colors, clip->device)) {
+                    source.color_fix = color_fix_filter(*device);
+                }
+            }
+            if (seg.kind == models::SegmentKind::Narration) {
+                const auto* take = job.inputs.narration && seg.narration_id
+                                       ? find_take(*job.inputs.narration, *seg.narration_id)
+                                       : nullptr;
+                const auto voice = take != nullptr ? project_dir / take->processed_file : fs::path();
+                if (take == nullptr || !fs::is_regular_file(voice, ec)) {
+                    return make_error(ErrorCode::NotFound,
+                                      "Rekaman narasi " + seg.narration_id.value_or("") +
+                                          " tidak ditemukan. Rekam ulang di halaman Narasi & Warna, atau hapus "
+                                          "narasinya dari rencana edit.");
+                }
+                source.voice = voice;
+            }
             if (crop_wide && clip->height > 0 &&
                 static_cast<double>(clip->width) / clip->height >
                     kWideTolerance * settings.width / static_cast<double>(settings.height)) {
@@ -501,7 +558,7 @@ Result<void> RenderStage::run(StageContext& ctx) {
                                             ProcessOptions::with_timeout(std::chrono::seconds(60)));
                     };
                     auto made = make_png();
-                    if ((!made || made->exit_code != 0) && job.style.fonts.body.empty() && !text_style.font.empty()) {
+                    if ((!made || made->exit_code != 0) && !own_font && !text_style.font.empty()) {
                         ctx.log.debug("Font {} tidak tersedia; dicoba dengan font bawaan ImageMagick", text_style.font);
                         text_style.font.clear();  // the default font is missing: let ImageMagick choose
                         made = make_png();
@@ -561,8 +618,37 @@ Result<void> RenderStage::run(StageContext& ctx) {
     FinalInputs final_in;
     final_in.transition_s = job.timeline.transition_s;
     final_in.end_screen_s = job.inputs.format.end_screen_s;
-    if (const auto image = ctx.paths.brand_dir() / kEndScreenImage; fs::is_regular_file(image, ec)) {
-        final_in.end_screen_image = image;
+    final_in.end_screen_image = job.brand.end_screen;
+    final_in.end_screen_video = job.brand.outro;
+    if (job.brand.intro || job.brand.logo) {
+        if (job.timeline.sections.size() < 2) {
+            warnings.emplace_back(
+                "Logo channel tidak dipasang: rencana edit hanya punya satu bagian, jadi tidak ada "
+                "tempat sesudah hook.");
+            ctx.log.warn("{}", warnings.back());
+        } else {
+            BrandLogo logo{job.brand.intro ? *job.brand.intro : *job.brand.logo, job.brand.intro.has_value(),
+                           job.timeline.sections[1].start_s, kLogoSeconds};
+            if (logo.animated) {
+                auto probed = ffmpeg.probe(logo.file, ctx.stop);
+                logo.length_s = probed && probed->duration_s > 0.0 ? std::min(probed->duration_s, kIntroMaxSeconds)
+                                                                   : kIntroMaxSeconds;
+            }
+            final_in.logo = logo;
+            int x = 0;
+            int y = 0;
+            int w = settings.width;
+            int h = settings.height;
+            if (!logo.animated) {
+                const auto [pw, ph] = png_size(logo.file).value_or(std::pair{1, 1});
+                w = logo_width(settings);
+                h = static_cast<int>(std::lround(static_cast<double>(w) * ph / std::max(1, pw)));
+                x = settings.width - w - logo_margin(settings);
+                y = logo_margin(settings);
+            }
+            overlays.push_back(
+                {"logo", logo.file.filename().string(), logo.at_s, logo.at_s + logo.length_s, x, y, w, h, 1});
+        }
     }
     for (std::size_t si = 0; si < section_files.size(); ++si) {
         const auto list = job.temp_dir / std::format("section-{:02}.txt", si + 1);
@@ -659,7 +745,7 @@ Result<void> RenderStage::run(StageContext& ctx) {
     const double apply_base = measure_base + kMeasureShare;
     ctx.report(name(), apply_base, "Menyamakan loudness ke -14 LUFS");
     auto applied = produce(
-        ffmpeg, loudnorm_apply_args(ctx.config.tools, timeline_file, *measured, "x.mp4"), job.output, length,
+        ffmpeg, loudnorm_apply_args(ctx.config.tools, timeline_file, *measured, length, "x.mp4"), job.output, length,
         [&](double p) {
             ctx.report(name(), apply_base + (kFull - apply_base) * p / kFull, "Menyamakan loudness ke -14 LUFS");
         },

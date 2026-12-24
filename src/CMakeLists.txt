@@ -10,6 +10,7 @@ add_library(travelcut_core STATIC
   app/ContentCalendar.cpp
   app/MusicBank.cpp
   app/MusicJobs.cpp
+  app/NarrationService.cpp
   app/JobManager.cpp
   services/llm/ManualTasks.cpp
   services/llm/ManualProvider.cpp
@@ -53,6 +54,9 @@ add_library(travelcut_core STATIC
   core/Cards.cpp
   core/AudioAnalysis.cpp
   core/Anonymizer.cpp
+  core/Brand.cpp
+  core/ColorMatch.cpp
+  core/Narration.cpp
   core/Calendar.cpp
   core/WorkTime.cpp
   core/CropPath.cpp
@@ -70,6 +74,7 @@ add_library(travelcut_core STATIC
   core/Zip.cpp
   services/CprHttpClient.cpp
   services/FFmpeg.cpp
+  services/NarrationAudio.cpp
   services/GpuScheduler.cpp
   services/LocalCa.cpp
   services/Magick.cpp

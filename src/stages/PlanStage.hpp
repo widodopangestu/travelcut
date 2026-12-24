@@ -26,6 +26,7 @@ struct PlanInputs {
     std::optional<models::Transcript> transcript;
     std::optional<models::SceneList> scenes;
     std::vector<std::string> places;
+    std::optional<models::NarrationList> narration;
 
     [[nodiscard]] PlanContext context(double target_s) const;
     [[nodiscard]] double target_s() const;  // effective target for a new plan

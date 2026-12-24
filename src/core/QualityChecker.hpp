@@ -56,6 +56,7 @@ struct QualityInputs {
     // present when proof_file is filled in.
     std::map<std::string, bool> proof_exists;
     std::vector<std::string> places;  // glossary place names
+    bool brand_logo{false};           // brand/logo.png or intro.* exists
     std::optional<SafeZone> safe_zone;
     QualityStandard standard;
 };

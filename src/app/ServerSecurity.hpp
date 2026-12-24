@@ -69,6 +69,9 @@ std::string token_cookie(std::string_view token);
 // "/media/_musik/<file>" serves a file directly inside music/library/ ("_musik" is never a
 // valid project id).
 inline constexpr std::string_view kMusicMediaFolder = "_musik";
+// "/media/_brand/<file>" serves the channel's logo.png, end_screen.png, intro.* and outro.*
+// from <DATA>/brand/ (never the fonts).
+inline constexpr std::string_view kBrandMediaFolder = "_brand";
 Result<std::filesystem::path> resolve_media_path(const Paths& paths, std::string_view url_path);
 
 struct ByteRange {

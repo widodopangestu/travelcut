@@ -1,0 +1,13 @@
+ffmpeg
+-hide_banner
+-nostdin
+-i
+/work/p/narration/intro-1.raw.webm
+-vn
+-sn
+-dn
+-af
+aformat=channel_layouts=mono,aresample=48000,highpass=f=80,afftdn=nr=15:nf=-36,loudnorm=I=-18:TP=-2:LRA=11:print_format=json
+-f
+null
+-

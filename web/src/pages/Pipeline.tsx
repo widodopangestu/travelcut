@@ -31,7 +31,7 @@ export function ProjectTabs({
   status = 'rencana',
 }: {
   id: string;
-  current: 'pipeline' | 'klip' | 'rencana' | 'evaluasi' | 'biaya' | 'nilai-anak';
+  current: 'pipeline' | 'klip' | 'rencana' | 'evaluasi' | 'biaya' | 'nilai-anak' | 'narasi';
   status?: ProjectStatus;
 }) {
   useWorkTimer(id, stepForPage(current, status));
@@ -52,6 +52,7 @@ export function ProjectTabs({
       {tab(`/proyek/${id}/evaluasi`, 'Evaluasi', current === 'evaluasi')}
       {tab(`/proyek/${id}/biaya`, 'Biaya', current === 'biaya')}
       {tab(`/proyek/${id}/nilai-anak`, 'Nilai Anak', current === 'nilai-anak')}
+      {tab(`/proyek/${id}/narasi`, 'Narasi & Warna', current === 'narasi')}
     </nav>
   );
 }

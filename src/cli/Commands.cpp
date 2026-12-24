@@ -27,16 +27,20 @@
 
 #include "app/ContentCalendar.hpp"
 #include "app/MusicBank.hpp"
+#include "app/NarrationService.hpp"
 #include "app/Pipeline.hpp"
 #include "app/Projects.hpp"
 #include "app/ShotJobs.hpp"
 #include "core/Backup.hpp"
+#include "core/Brand.hpp"
 #include "core/Calendar.hpp"
 #include "core/ClipOrder.hpp"
+#include "core/ColorMatch.hpp"
 #include "core/Document.hpp"
 #include "core/JsonFile.hpp"
 #include "core/Logging.hpp"
 #include "core/MusicCatalog.hpp"
+#include "core/Narration.hpp"
 #include "core/ProjectStore.hpp"
 #include "core/QualityChecker.hpp"
 #include "core/QualityStandard.hpp"
@@ -1654,6 +1658,281 @@ int cmd_answer(const Paths& paths, const AnswerArgs& args) {
     std::cout << "✔ Jawaban untuk " << args.task << " sesuai format dan tersimpan. Lanjutkan: travelcut run "
               << args.project << "\n";
     return kExitOk;
+}
+
+}  // namespace tc::cli
+
+namespace tc::cli {
+
+namespace {
+
+int print_plan_check(const PlanCheck& check) {
+    for (const auto& section : check.plan.sections) {
+        std::cout << "  " << section.id << ":";
+        for (const auto& seg : section.segments) {
+            std::cout << " " << (seg.kind == models::SegmentKind::Narration ? "[" + seg.id + "]" : seg.id);
+        }
+        std::cout << "\n";
+    }
+    for (const auto& issue : check.issues) {
+        std::cout << "  ! " << issue.message << "\n";
+    }
+    return check.issues.empty() ? kExitOk : kExitProblem;
+}
+
+template <class E>
+std::optional<E> parse_choice(const std::string& text) {
+    const nlohmann::json j = text;
+    const E value = j.get<E>();
+    if (nlohmann::json(value) != j) {
+        return std::nullopt;
+    }
+    return value;
+}
+
+}  // namespace
+
+int cmd_narration(const Paths& paths, const Config& config, const NarrationArgs& args) {
+    if (auto project = load_project(paths, args.project); !project) {
+        print_error(project.error());
+        return kExitUsage;
+    }
+    const auto filter = parse_choice<models::NoiseFilter>(args.filter);
+    if (!filter) {
+        std::cerr << "Kesalahan: filter \"" << args.filter << "\" tidak dikenal. Pilih afftdn, arnndn, atau tanpa.\n";
+        return kExitUsage;
+    }
+    if (args.action == "import") {
+        const auto slot = parse_choice<models::NarrationSlot>(args.slot);
+        if (!slot) {
+            std::cerr << "Kesalahan: tempat \"" << args.slot
+                      << "\" tidak dikenal. Pilih intro, rekap_biaya, penutup, atau lainnya.\n";
+            return kExitUsage;
+        }
+        auto bytes = read_text_file(args.file);
+        if (!bytes) {
+            print_error(bytes.error());
+            return kExitUsage;
+        }
+        std::string ext = std::filesystem::path(args.file).extension().string();
+        if (!ext.empty()) {
+            ext.erase(0, 1);
+        }
+        ReprocProcessRunner process;
+        std::cout << "Membersihkan noise dan menyamakan level suara...\n";
+        auto take = add_narration(paths, config, process, args.project, {*slot, args.label, *filter, ext}, *bytes);
+        if (!take) {
+            print_error(take.error());
+            return kExitProblem;
+        }
+        std::cout << std::format("✔ Narasi {} tersimpan: {:.1f} detik, {:.1f} LUFS (suara klip {:.1f} LUFS).\n",
+                                 take->id, take->duration_s, take->loudness_lufs, take->target_lufs);
+        std::cout << "Berikutnya: travelcut narration place " << args.project << " " << take->id << "\n";
+        return kExitOk;
+    }
+    if (args.action == "list") {
+        auto list = load_narration(paths, args.project);
+        if (!list) {
+            print_error(list.error());
+            return kExitProblem;
+        }
+        if (list->takes.empty()) {
+            std::cout << "Belum ada rekaman narasi. Rekam di halaman Narasi & Warna, atau: travelcut narration import "
+                      << args.project << " rekaman.m4a --tempat intro\n";
+            return kExitOk;
+        }
+        std::optional<models::EditPlan> plan;
+        if (auto inputs = load_plan_inputs(paths, args.project, args.format)) {
+            if (auto loaded = load_document<models::EditPlan>(inputs->plan_file(paths))) {
+                plan = std::move(*loaded);
+            }
+        }
+        for (const auto& t : list->takes) {
+            std::string where = "belum ditempatkan";
+            if (plan) {
+                if (const auto place = narration_place(*plan, t.id)) {
+                    where = std::format("{} posisi {}", place->section_id, place->position + 1);
+                }
+            }
+            std::cout << std::format("  {:<16} {:<12} {:>5.1f} dtk  {:<7} {}{}\n", t.id, narration_slot_label(t.slot),
+                                     t.duration_s, nlohmann::json(t.noise_filter).get<std::string>(), where,
+                                     t.label.empty() ? "" : "  (" + t.label + ")");
+        }
+        return kExitOk;
+    }
+    if (args.action == "place") {
+        NarrationPlacement placement{args.format, args.section, std::nullopt, args.clip, args.start_s};
+        if (args.position) {
+            if (*args.position == 0) {
+                std::cerr << "Kesalahan: --posisi mulai dari 1.\n";
+                return kExitUsage;
+            }
+            placement.position = *args.position - 1;
+        }
+        auto check = place_narration_take(paths, args.project, args.take, placement);
+        if (!check) {
+            print_error(check.error());
+            return kExitProblem;
+        }
+        std::cout << "✔ Narasi " << args.take << " ditempatkan; rencana edit sekarang:\n";
+        return print_plan_check(*check);
+    }
+    if (args.action == "unplace") {
+        auto check = unplace_narration_take(paths, args.project, args.take, args.format);
+        if (!check) {
+            print_error(check.error());
+            return kExitProblem;
+        }
+        std::cout << "✔ Narasi " << args.take << " dikeluarkan dari rencana edit (rekamannya tetap ada).\n";
+        return print_plan_check(*check);
+    }
+    if (args.action == "filter") {
+        ReprocProcessRunner process;
+        auto take = reprocess_narration(paths, config, process, args.project, args.take, *filter);
+        if (!take) {
+            print_error(take.error());
+            return kExitProblem;
+        }
+        std::cout << std::format("✔ Narasi {} diproses ulang dengan filter {}: {:.1f} detik.\n", take->id, args.filter,
+                                 take->duration_s);
+        return kExitOk;
+    }
+    if (args.action == "delete") {
+        if (auto deleted = delete_narration(paths, args.project, args.take); !deleted) {
+            print_error(deleted.error());
+            return kExitProblem;
+        }
+        std::cout << "✔ Narasi " << args.take << " dihapus, juga dari rencana edit.\n";
+        return kExitOk;
+    }
+    return kExitUsage;
+}
+
+int cmd_color(const Paths& paths, const ColorArgs& args) {
+    if (auto project = load_project(paths, args.project); !project) {
+        print_error(project.error());
+        return kExitUsage;
+    }
+    if (args.on && args.off) {
+        std::cerr << "Kesalahan: pilih --nyala atau --mati, jangan keduanya.\n";
+        return kExitUsage;
+    }
+    auto match = ensure_color_match(paths, args.project, args.remeasure);
+    if (match && (args.on || args.off || args.reference)) {
+        match = update_color_match(paths, args.project,
+                                   args.on || args.off ? std::optional<bool>(args.on) : std::nullopt, args.reference);
+    }
+    if (!match) {
+        print_error(match.error());
+        return kExitProblem;
+    }
+    if (args.json) {
+        std::cout << nlohmann::json(*match).dump(2) << "\n";
+        return kExitOk;
+    }
+    if (match->devices.empty()) {
+        std::cout << "Belum ada keyframe untuk diukur. Jalankan dulu: travelcut run " << args.project
+                  << " --to analyze\n";
+        return kExitOk;
+    }
+    std::cout << "Penyamaan warna: " << (match->enabled ? "nyala" : "mati") << "; acuan: " << match->reference_device
+              << (match->reference_chosen ? " (pilihan Anda)" : " (footage terbanyak)") << "\n";
+    for (const auto& d : match->devices) {
+        std::string state = "dikoreksi";
+        if (d.device == match->reference_device) {
+            state = "acuan";
+        } else if (color_fix_filter(d).empty()) {
+            state = "sudah mirip";
+        }
+        std::cout << std::format("  {:<20} {:>3} klip {:>6.0f} dtk  rata-rata RGB {:.0f}/{:.0f}/{:.0f}  {}\n", d.device,
+                                 d.clips, d.footage_s, d.mean[0], d.mean[1], d.mean[2], state);
+    }
+    if (!color_match_active(*match)) {
+        std::cout << (match->devices.size() < 2 ? "Hanya satu perangkat: tidak ada yang perlu disamakan.\n"
+                                                : "Koreksi tidak dipakai saat render.\n");
+    }
+    return kExitOk;
+}
+
+int cmd_brand(const Paths& paths, const BrandArgs& args) {
+    const auto dir = paths.brand_dir();
+    if (args.action == "font") {
+        const std::filesystem::path font(args.font_file);
+        const auto name = font.filename().string();
+        if (!valid_font_file_name(name)) {
+            std::cerr << "Kesalahan: " << name << " bukan file font .ttf atau .otf.\n";
+            return kExitUsage;
+        }
+        auto license = read_text_file(args.license_file);
+        if (!license) {
+            std::cerr << "Kesalahan: font ditolak tanpa file lisensi. Sertakan --lisensi OFL.txt dari unduhan "
+                         "font itu.\n";
+            return kExitUsage;
+        }
+        const auto kind = recognize_font_license(*license);
+        if (kind.empty()) {
+            std::cerr << "Kesalahan: " << args.license_file
+                      << " tidak dikenali sebagai lisensi bebas (misalnya SIL Open Font License). Font ditolak; "
+                         "pilih font OFL, misalnya dari fonts.google.com.\n";
+            return kExitProblem;
+        }
+        auto bytes = read_text_file(font);
+        if (!bytes) {
+            print_error(bytes.error());
+            return kExitUsage;
+        }
+        std::error_code ec;
+        std::filesystem::create_directories(dir / "fonts", ec);
+        if (auto saved = write_text_file_atomic(dir / "fonts" / (font.stem().string() + ".license.txt"), *license);
+            !saved) {
+            print_error(saved.error());
+            return kExitProblem;
+        }
+        if (auto saved = write_text_file_atomic(dir / "fonts" / name, *bytes); !saved) {
+            print_error(saved.error());
+            return kExitProblem;
+        }
+        std::cout << "✔ Font " << name << " (" << kind << ") tersimpan di brand/fonts.\n"
+                  << "Pakai sebagai font judul di Pengaturan, atau di style.yaml: fonts.title: \"" << name << "\"\n";
+        return kExitOk;
+    }
+    const auto brand = scan_brand(dir);
+    if (args.json) {
+        nlohmann::json fonts = nlohmann::json::array();
+        for (const auto& f : brand.fonts) {
+            fonts.push_back({{"name", f.name}, {"license", f.license}, {"usable", f.usable()}, {"problem", f.problem}});
+        }
+        const auto file = [](const std::optional<std::filesystem::path>& p) -> nlohmann::json {
+            return p ? nlohmann::json(p->filename().string()) : nlohmann::json(nullptr);
+        };
+        std::cout << nlohmann::json{{"folder", dir.string()},
+                                    {"logo", file(brand.logo)},
+                                    {"intro", file(brand.intro)},
+                                    {"outro", file(brand.outro)},
+                                    {"end_screen", file(brand.end_screen)},
+                                    {"fonts", fonts}}
+                         .dump(2)
+                  << "\n";
+        return kExitOk;
+    }
+    std::cout << "Folder brand: " << dir.string() << "\n";
+    const auto line = [](const char* label, const std::optional<std::filesystem::path>& p, const char* hint) {
+        std::cout << std::format("  {:<12} {}\n", label, p ? "✔ " + p->filename().string() : std::string("– ") + hint);
+    };
+    line("Logo", brand.logo, "belum ada (logo.png, latar transparan)");
+    line("Intro", brand.intro, "belum ada (intro.mov/.webm/.mp4, maks 3 detik)");
+    line("Outro", brand.outro, "belum ada (outro.mp4 untuk latar end screen)");
+    line("End screen", brand.end_screen, "belum ada (end_screen.png)");
+    if (brand.fonts.empty()) {
+        std::cout << "  Font         – belum ada; tambahkan: travelcut brand font Nunito-Black.ttf --lisensi OFL.txt\n";
+    }
+    bool problem = false;
+    for (const auto& f : brand.fonts) {
+        std::cout << std::format("  Font         {} {}{}\n", f.usable() ? "✔" : "✖", f.name,
+                                 f.usable() ? " (" + f.license + ")" : ": " + f.problem);
+        problem = problem || !f.usable();
+    }
+    return problem ? kExitProblem : kExitOk;
 }
 
 }  // namespace tc::cli

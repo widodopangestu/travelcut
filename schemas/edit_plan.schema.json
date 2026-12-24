@@ -68,6 +68,9 @@
                 },
                 "location_text": {
                   "type": "string"
+                },
+                "narration_id": {
+                  "$ref": "common.schema.json#/definitions/id"
                 }
               },
               "additionalProperties": false,

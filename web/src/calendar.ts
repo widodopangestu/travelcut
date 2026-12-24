@@ -125,6 +125,7 @@ export function stepForPage(page: string, status: ProjectStatus): string | null 
       return 'klip_scene';
     case 'biaya':
     case 'nilai-anak':
+    case 'narasi':
       return 'narasi_musik';
     case 'pipeline':
       return (

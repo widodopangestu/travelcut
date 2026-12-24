@@ -1,12 +1,20 @@
 // Music choice and render with the real ffmpeg on synthetic clips (preview size, so it is quick).
 
 #include <format>
+#include <sstream>
 #include <thread>
 
+#include <opencv2/imgcodecs.hpp>
+
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include "app/NarrationService.hpp"
+#include "core/Brand.hpp"
+#include "core/ColorMatch.hpp"
 #include "core/Document.hpp"
+#include "core/Narration.hpp"
 #include "core/QualityChecker.hpp"
 #include "core/TimeUtil.hpp"
 #include "services/FFmpeg.hpp"
@@ -57,7 +65,28 @@ struct Measured {
     int width{0};
     int height{0};
     double duration{0.0};
+    double video_s{0.0};  // decoded length of each stream: the sound must last as long as the picture
+    double audio_s{0.0};
 };
+
+// Last packet end of the first stream of `kind` ("v" or "a"), in seconds.
+double stream_end(const fs::path& file, const std::string& kind) {
+    const auto r = run({"ffprobe", "-v", "error", "-select_streams", kind + ":0", "-show_entries",
+                        "packet=pts_time,duration_time", "-of", "csv=p=0", file.string()});
+    double end = 0.0;
+    std::istringstream lines(r.out);
+    std::string line;
+    while (std::getline(lines, line)) {
+        const auto comma = line.find(',');
+        if (comma == std::string::npos || line.starts_with("N/A")) {
+            continue;
+        }
+        const double pts = std::stod(line.substr(0, comma));
+        const double dur = line.substr(comma + 1).starts_with("N/A") ? 0.0 : std::stod(line.substr(comma + 1));
+        end = std::max(end, pts + dur);
+    }
+    return end;
+}
 
 Measured measure(const fs::path& file) {
     Measured m;
@@ -78,6 +107,8 @@ Measured measure(const fs::path& file) {
         }
     }
     m.duration = std::stod(j["format"]["duration"].get<std::string>());
+    m.video_s = stream_end(file, "v");
+    m.audio_s = stream_end(file, "a");
     return m;
 }
 
@@ -423,6 +454,9 @@ TEST_CASE("preview render: music, cross-fades, -14 LUFS, no metadata", "[render]
     // 2.5 + 6.5 + 3.5 seconds minus two 0.5 s cross-fades.
     CHECK(std::abs(info->sections.back().end_s - 11.5) < 0.01);
     CHECK(std::abs(m.duration - 11.5) < 0.25);
+    // Regression: the blurred end-screen background once cut the sound off after 5 s.
+    CHECK(std::abs(m.video_s - 11.5) < 0.1);
+    CHECK(std::abs(m.audio_s - m.video_s) < 0.1);
     CHECK(info->sections[1].start_s == 2.0);
     CHECK(info->encoder == "libx264");
     REQUIRE(info->loudness.has_value());
@@ -834,4 +868,250 @@ TEST_CASE("quality check finds each broken rule in synthetic videos", "[quality]
     CHECK(quality_report_current(f.paths, "trip", "uji", true));
     write_render();
     CHECK_FALSE(quality_report_current(f.paths, "trip", "uji", true));
+}
+
+// ---------------------------------------------------------------- Fase 13: narration, colour, brand
+
+namespace {
+
+// Mean volume (dB) of `length` seconds from `start` in a file, optionally through a band-pass.
+double mean_volume(const fs::path& file, double start, double length, const std::string& band = "") {
+    const std::string af = (band.empty() ? "" : band + ",") + "volumedetect";
+    // Seeking on the output side and audio only: exact, whatever the interleaving of the file.
+    const auto r = run({"ffmpeg", "-hide_banner", "-nostdin", "-i", file.string(), "-vn", "-af",
+                        std::format("atrim=start={}:duration={},{}", start, length, af), "-f", "null", "-"});
+    const auto pos = r.err.rfind("mean_volume:");
+    INFO("filter: " << af << " pada " << start << " dtk\n" << r.err);
+    REQUIRE(pos != std::string::npos);
+    return std::stod(r.err.substr(pos + 12));
+}
+
+double integrated_lufs(const fs::path& file) {
+    const auto r =
+        run({"ffmpeg", "-hide_banner", "-nostdin", "-i", file.string(), "-af", "ebur128", "-f", "null", "-"});
+    const auto pos = r.err.rfind("I:");
+    REQUIRE(pos != std::string::npos);
+    return std::stod(r.err.substr(pos + 2));
+}
+
+// 1 s of hiss, 2 s of a "voice" (two tones) over the same hiss, 1 s of hiss.
+void noisy_recording(const fs::path& out) {
+    ffmpeg({"-f", "lavfi", "-i", "anoisesrc=color=white:amplitude=0.03:sample_rate=48000:duration=4", "-f", "lavfi",
+            "-i", "sine=frequency=220:sample_rate=48000:duration=2", "-f", "lavfi", "-i",
+            "sine=frequency=660:sample_rate=48000:duration=2", "-filter_complex",
+            "[1][2]amix=inputs=2,volume=0.6,adelay=1000|1000,apad=whole_dur=4[v];[0][v]amix=inputs=2:normalize=0",
+            "-c:a", "aac", "-b:a", "192k", out.string()});
+}
+
+}  // namespace
+
+TEST_CASE("narration: noise filter and level on synthetic audio", "[narration][integration]") {
+    test::StageFixture f;
+    ReprocProcessRunner process;
+    const auto raw = f.dir.path() / "rekaman.m4a";
+    noisy_recording(raw);
+    const double raw_snr = mean_volume(raw, 1.2, 1.6) - mean_volume(raw, 0.1, 0.8);
+
+    const auto bytes = test::read_file(raw);
+    auto plain = add_narration(f.paths, f.config, process, f.project,
+                               {models::NarrationSlot::Intro, "", models::NoiseFilter::None, "m4a"}, bytes);
+    INFO((plain ? std::string() : plain.error().message + "\n" + plain.error().detail));
+    REQUIRE(plain.has_value());
+    auto cleaned = add_narration(f.paths, f.config, process, f.project,
+                                 {models::NarrationSlot::Intro, "", models::NoiseFilter::Afftdn, "m4a"}, bytes);
+    REQUIRE(cleaned.has_value());
+    CHECK(cleaned->id == "intro-2");
+    // No speech in the (absent) clips: the recording goes to the fallback level.
+    CHECK(cleaned->target_lufs == Catch::Approx(kNarrationFallbackLufs));
+    CHECK(cleaned->duration_s == Catch::Approx(4.0).margin(0.1));
+
+    const auto plain_wav = f.project_dir() / plain->processed_file;
+    const auto clean_wav = f.project_dir() / cleaned->processed_file;
+    CHECK(std::abs(integrated_lufs(clean_wav) - kNarrationFallbackLufs) < 1.5);
+    CHECK(std::abs(integrated_lufs(plain_wav) - kNarrationFallbackLufs) < 1.5);
+    const double plain_snr = mean_volume(plain_wav, 1.2, 1.6) - mean_volume(plain_wav, 0.1, 0.8);
+    const double clean_snr = mean_volume(clean_wav, 1.2, 1.6) - mean_volume(clean_wav, 0.1, 0.8);
+    INFO("SNR mentah " << raw_snr << " dB, tanpa filter " << plain_snr << " dB, afftdn " << clean_snr << " dB");
+    CHECK(std::abs(plain_snr - raw_snr) < 3.0);  // the high-pass alone barely touches white hiss
+    CHECK(clean_snr > plain_snr + 6.0);          // the noise floor drops under the voice
+
+    // The rumble under 80 Hz is cut in every mode.
+    const auto rumble = f.dir.path() / "dengung.wav";
+    ffmpeg({"-f", "lavfi", "-i", "sine=frequency=40:sample_rate=48000:duration=3", "-f", "lavfi", "-i",
+            "sine=frequency=440:sample_rate=48000:duration=3", "-filter_complex", "amix=inputs=2", rumble.string()});
+    auto hum =
+        add_narration(f.paths, f.config, process, f.project,
+                      {models::NarrationSlot::Closing, "", models::NoiseFilter::None, "wav"}, test::read_file(rumble));
+    REQUIRE(hum.has_value());
+    // Compared with the 440 Hz tone, since the level of the whole recording changes too.
+    const auto low_band = "lowpass=f=60,lowpass=f=60";
+    const auto mid_band = "bandpass=f=440:width_type=q:w=4";
+    const auto hum_wav = f.project_dir() / hum->processed_file;
+    const double before = mean_volume(rumble, 0.5, 2.0, low_band) - mean_volume(rumble, 0.5, 2.0, mid_band);
+    const double after = mean_volume(hum_wav, 0.5, 2.0, low_band) - mean_volume(hum_wav, 0.5, 2.0, mid_band);
+    INFO("40 Hz dibanding 440 Hz: sebelum " << before << " dB, sesudah " << after << " dB");
+    CHECK(after < before - 10.0);
+}
+
+TEST_CASE("camera colour matching on a test image through ffmpeg", "[color][integration]") {
+    const test::TempDir dir;
+    const auto reference = dir.path() / "kamera-a.png";
+    const auto cast = dir.path() / "kamera-b.png";
+    const auto fixed = dir.path() / "kamera-b-koreksi.png";
+    ffmpeg({"-f", "lavfi", "-i", "testsrc2=size=320x180", "-frames:v", "1", reference.string()});
+    // Camera B: warmer, flatter and darker than A.
+    ffmpeg({"-i", reference.string(), "-vf", "colorchannelmixer=rr=0.9:gg=0.8:bb=0.65,eq=contrast=0.85:brightness=0.03",
+            "-frames:v", "1", cast.string()});
+    const auto png_to_jpg = [&](const fs::path& png) {
+        const auto jpg = fs::path(png).replace_extension(".jpg");
+        ffmpeg({"-i", png.string(), "-q:v", "2", jpg.string()});
+        return jpg;
+    };
+    const auto a = image_color_stats(cv::imread(png_to_jpg(reference).string()));
+    const auto b = image_color_stats(cv::imread(png_to_jpg(cast).string()));
+    models::DeviceColor device;
+    color_correction(b, a, device);
+    const auto filter = color_fix_filter(device);
+    REQUIRE_FALSE(filter.empty());
+    ffmpeg({"-i", cast.string(), "-vf", filter, "-frames:v", "1", fixed.string()});
+    const auto after = image_color_stats(cv::imread(png_to_jpg(fixed).string()));
+    double before_gap = 0.0;
+    double after_gap = 0.0;
+    for (std::size_t c = 0; c < 3; ++c) {
+        before_gap += std::abs(b.mean[c] - a.mean[c]) + std::abs(b.stddev[c] - a.stddev[c]);
+        after_gap += std::abs(after.mean[c] - a.mean[c]) + std::abs(after.stddev[c] - a.stddev[c]);
+    }
+    INFO("selisih sebelum " << before_gap << ", sesudah " << after_gap);
+    CHECK(after_gap < before_gap / 4.0);
+    // The preview (OpenCV) and the render (ffmpeg) apply the same correction.
+    const auto preview = image_color_stats(apply_color_fix(cv::imread(png_to_jpg(cast).string()), device));
+    for (std::size_t c = 0; c < 3; ++c) {
+        CHECK(std::abs(preview.mean[c] - after.mean[c]) < 3.0);
+    }
+}
+
+// Fase 13 done criterion: a video with a voiceover and footage of two cameras looks the same
+// throughout and carries the channel's logo and font.
+TEST_CASE("render with narration, two cameras, logo and brand font", "[render][integration][brand]") {
+    RenderFixture f;
+    f.write_plan();
+    auto ctx = f.ctx();
+
+    // Two cameras: A and C from the "phone", B from the "action cam" with a warm cast.
+    auto clips = load_document<models::ClipList>(f.project_dir() / "clips.json");
+    REQUIRE(clips.has_value());
+    models::SceneList scenes;
+    fs::create_directories(f.project_dir() / "keyframes");
+    for (auto& c : clips->clips) {
+        const bool action_cam = fs::path(c.source_path).filename().string().starts_with("B_");
+        c.device = action_cam ? "Kamera Aksi" : "Ponsel";
+        const auto rel = "keyframes/" + c.id + ".jpg";
+        ffmpeg({"-ss", "1", "-i", c.source_path, "-frames:v", "1", "-vf",
+                action_cam ? "colorchannelmixer=rr=1.0:gg=0.85:bb=0.7" : "null", "-q:v", "2",
+                (f.project_dir() / rel).string()});
+        models::Scene s;
+        s.id = c.id + "-1";
+        s.clip_id = c.id;
+        s.end_s = c.duration_s;
+        s.keyframes = {{1.0, rel, 100.0, false}};
+        scenes.scenes.push_back(s);
+    }
+    REQUIRE(save_document(f.project_dir() / "clips.json", *clips).has_value());
+    REQUIRE(save_document(f.project_dir() / "scenes.json", scenes).has_value());
+
+    // Brand: logo, and DejaVu Sans Bold (Bitstream Vera licence) as the text font when present.
+    const auto brand = f.paths.brand_dir();
+    fs::create_directories(brand / "fonts");
+    ffmpeg({"-f", "lavfi", "-i", "color=c=0xFF6F00:size=240x120", "-frames:v", "1", (brand / "logo.png").string()});
+    const fs::path dejavu = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf";
+    const bool own_font = f.with_text && fs::exists(dejavu);
+    if (own_font) {
+        fs::copy_file(dejavu, brand / "fonts" / "DejaVuSans-Bold.ttf");
+        test::write_file(brand / "fonts" / "LICENSE.txt", "Bitstream Vera Fonts Copyright ... (lisensi bebas)\n");
+        auto style = test::read_file(f.paths.style_file());
+        const auto at = style.find("body: \"\"");
+        REQUIRE(at != std::string::npos);
+        style.replace(at, 8, "body: \"DejaVuSans-Bold.ttf\"");
+        test::write_file(f.paths.style_file(), style);
+    }
+
+    // A 2 s voiceover (1 kHz) placed in the middle section.
+    const auto voice = f.dir.path() / "narasi.wav";
+    ffmpeg({"-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=2", voice.string()});
+    auto take = add_narration(f.paths, f.config, f.process, f.project,
+                              {models::NarrationSlot::Intro, "sambutan", models::NoiseFilter::Afftdn, "wav"},
+                              test::read_file(voice));
+    INFO((take ? std::string() : take.error().message + "\n" + take.error().detail));
+    REQUIRE(take.has_value());
+    auto placed =
+        place_narration_take(f.paths, f.project, take->id, {"", std::string("isi"), 0, std::nullopt, std::nullopt});
+    INFO((placed ? std::string() : placed.error().message));
+    REQUIRE(placed.has_value());
+    for (const auto& issue : placed->issues) {
+        INFO(issue.message);
+    }
+    CHECK(placed->issues.empty());
+
+    MusicStage music(f.process);
+    REQUIRE(music.run(ctx).has_value());
+    RenderStage render(f.process, f.system, nullptr, RenderOptions{true, "", false});
+    auto result = render.run(ctx);
+    INFO((result ? std::string() : result.error().message + "\n" + result.error().detail));
+    REQUIRE(result.has_value());
+
+    auto match = load_document<models::ColorMatch>(f.project_dir() / "color_match.json");
+    REQUIRE(match.has_value());
+    CHECK(match->reference_device == "Ponsel");
+    CHECK(color_match_active(*match));
+    CHECK_FALSE(color_fix_filter(*device_color(*match, "Kamera Aksi")).empty());
+
+    auto info = load_document<models::RenderInfo>(f.project_dir() / "render.uji.preview.json");
+    REQUIRE(info.has_value());
+    if (own_font) {
+        CHECK(info->warnings.empty());
+    }
+    const auto logo = std::ranges::find_if(info->overlays, [](const auto& o) { return o.kind == "logo"; });
+    REQUIRE(logo != info->overlays.end());
+    CHECK(logo->from_s == Catch::Approx(info->sections[1].start_s));
+    CHECK(logo->to_s - logo->from_s <= 3.0);
+    const auto voiced = std::ranges::find_if(info->segments, [](const auto& s) { return s.id == "narasi-intro-1"; });
+    REQUIRE(voiced != info->segments.end());
+
+    // The voice is heard over the clip under it; the 1 kHz band is quiet elsewhere.
+    const auto output = f.project_dir() / "output" / "trip.uji.preview.mp4";
+    const auto m = measure(output);
+    CHECK(std::abs(m.audio_s - m.video_s) < 0.1);
+    CHECK(m.lufs > -15.5);
+    CHECK(m.lufs < -12.5);
+    const auto band = "bandpass=f=1000:width_type=q:w=8,bandpass=f=1000:width_type=q:w=8";
+    INFO("narasi " << voiced->start_s << "-" << voiced->end_s << " dtk; bagian akhir mulai "
+                   << info->sections.back().start_s << "; durasi " << info->duration_s);
+    const double in_voice = mean_volume(output, voiced->start_s + 0.3, 1.2, band);
+    const double outside = mean_volume(output, info->sections.back().start_s + 0.5, 1.5, band);
+    INFO("1 kHz saat narasi " << in_voice << " dB, di luar " << outside << " dB");
+    CHECK(in_voice > outside + 15.0);
+
+    // The logo shows in the top right corner after the hook (orange pixels), not during the hook.
+    const auto frame_at = [&](double t) {
+        const auto jpg = f.dir.path() / std::format("frame-{:.1f}.jpg", t);
+        ffmpeg({"-ss", std::format("{:.2f}", t), "-i", output.string(), "-frames:v", "1", jpg.string()});
+        return cv::imread(jpg.string());
+    };
+    const auto corner_is_orange = [](const cv::Mat& img) {
+        const auto px = img.at<cv::Vec3b>(img.rows / 20 + 4, img.cols - img.cols / 20 - 8);
+        return px[2] > 200 && px[1] > 80 && px[1] < 160 && px[0] < 60;
+    };
+    CHECK(corner_is_orange(frame_at(logo->from_s + 1.0)));
+    CHECK_FALSE(corner_is_orange(frame_at(0.5)));
+
+    // travelcut check: the logo rule is green.
+    QualityStage check(f.process, QualityOptions{true, ""});
+    auto checked = check.run(ctx);
+    INFO((checked ? std::string() : checked.error().message + "\n" + checked.error().detail));
+    REQUIRE(checked.has_value());
+    auto report = load_document<models::QualityReport>(f.project_dir() / "quality_report.json");
+    REQUIRE(report.has_value());
+    const auto logo_rule = std::ranges::find_if(report->findings, [](const auto& x) { return x.rule == "hook.logo"; });
+    REQUIRE(logo_rule != report->findings.end());
+    CHECK(logo_rule->level == models::FindingLevel::Green);
 }

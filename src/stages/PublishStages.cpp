@@ -4,6 +4,7 @@
 
 #include <opencv2/imgcodecs.hpp>
 
+#include "core/Brand.hpp"
 #include "core/Config.hpp"
 #include "core/Document.hpp"
 #include "core/JsonFile.hpp"
@@ -181,10 +182,18 @@ Result<void> ThumbnailStage::run(StageContext& ctx) {
     set.format = in->output;
     set.plan_hash = plan_hash;
     set.generated_by = answer->generated_by;
-    ThumbnailStyle look{style->fonts.title.empty() ? default_text_font() : style->fonts.title,
+    const auto brand = scan_brand(ctx.paths.brand_dir());
+    const auto title_font = resolve_font(brand, style->fonts.title, "judul");
+    if (!title_font.warning.empty()) {
+        set.warnings.push_back(title_font.warning);
+        ctx.log.warn("{}", title_font.warning);
+    }
+    const bool own_font = !title_font.path.empty();
+    ThumbnailStyle look{own_font ? title_font.path : default_text_font(),
                         style->colors.text.empty() ? "#FFFFFF" : style->colors.text,
                         style->colors.accent.empty() ? "#FFC107" : style->colors.accent,
-                        style->colors.primary.empty() ? "#1E88E5" : style->colors.primary};
+                        style->colors.primary.empty() ? "#1E88E5" : style->colors.primary, brand.logo};
+    set.brand = models::BrandUse{title_font.name, brand.logo.has_value()};
     const std::array layouts = {ThumbnailLayout::BottomLeft, ThumbnailLayout::TopLeft, ThumbnailLayout::RightBox};
     for (std::size_t i = 0; i < layouts.size() && !frame_files.empty(); ++i) {
         ctx.report(name(), 50.0 + 15.0 * static_cast<double>(i),  // NOLINT(readability-magic-numbers)
@@ -199,7 +208,7 @@ Result<void> ThumbnailStage::run(StageContext& ctx) {
                                 ProcessOptions::with_timeout(std::chrono::seconds(120)));
         };
         auto made = make();
-        if ((!made || made->exit_code != 0) && style->fonts.title.empty() && !look.font.empty()) {
+        if ((!made || made->exit_code != 0) && !own_font && !look.font.empty()) {
             look.font.clear();  // the default font is not installed: let ImageMagick choose
             made = make();
         }

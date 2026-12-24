@@ -302,7 +302,8 @@ int run_server(const Paths& paths, const Config& config, const ServerOptions& op
                                          use_samples ? samples_dir : std::nullopt);
         },
         .samples_dir = samples_dir,
-        .music = &music});
+        .music = &music,
+        .process = &sample_runner});
     const StaticSite site(options.web_dir);
 
     auto& app = drogon::app();

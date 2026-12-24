@@ -180,4 +180,41 @@ struct MusicArgs {
 
 int cmd_music(const Paths& paths, const Config& config, const MusicArgs& args, bool verbose);
 
+struct NarrationArgs {
+    std::string action;  // import, list, place, unplace, filter, delete
+    std::string project;
+    std::string take;
+    std::string file;
+    std::string slot{"lainnya"};
+    std::string label;
+    std::string filter{"afftdn"};
+    std::string format;
+    std::optional<std::string> section;
+    std::optional<std::size_t> position;  // 1-based, as shown to the user
+    std::optional<std::string> clip;
+    std::optional<double> start_s;
+};
+
+int cmd_narration(const Paths& paths, const Config& config, const NarrationArgs& args);
+
+struct ColorArgs {
+    std::string project;
+    std::optional<std::string> reference;
+    bool off{false};
+    bool on{false};
+    bool remeasure{false};
+    bool json{false};
+};
+
+int cmd_color(const Paths& paths, const ColorArgs& args);
+
+struct BrandArgs {
+    std::string action;  // "" (status) or font
+    std::string font_file;
+    std::string license_file;
+    bool json{false};
+};
+
+int cmd_brand(const Paths& paths, const BrandArgs& args);
+
 }  // namespace tc::cli

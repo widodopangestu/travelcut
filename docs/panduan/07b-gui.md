@@ -92,6 +92,10 @@ tahap-tahap pemrosesan:
 Hanya satu pekerjaan berjalan dalam satu waktu. Pekerjaan proyek lain menunggu giliran
 (status *Antri*).
 
+Tab **Narasi & Warna** di sebuah proyek dipakai untuk merekam narasi sendiri dan menyamakan warna
+footage dari beberapa kamera. Menu **Brand** di atas menyimpan logo, intro, outro, dan font
+channel. Keduanya dijelaskan di [13-audio-warna-brand.md](13-audio-warna-brand.md).
+
 ## Klip & Scene
 
 Tab **Klip & Scene** menampilkan hasil tahap Impor, Transkripsi, dan Analisis:

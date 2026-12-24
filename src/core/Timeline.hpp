@@ -20,8 +20,8 @@ struct Timeline {
 
 Timeline make_timeline(const models::EditPlan& plan, double transition_s);
 
-// Subtitle cues for the rendered video: the speech inside each segment, moved to the
-// segment's place in the timeline.
+// Subtitle cues for the rendered video: the speech inside each clip segment, moved to the
+// segment's place in the timeline. Narration segments get none (the recording is not transcribed).
 std::vector<SubtitleCue> timeline_cues(const models::EditPlan& plan, const Timeline& timeline,
                                        const models::Transcript& transcript, const SubtitleOptions& options);
 

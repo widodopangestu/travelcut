@@ -11,7 +11,7 @@ ffmpeg
 -c:v
 copy
 -af
-loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=-27.61:measured_TP=-9.37:measured_LRA=7.4:measured_thresh=-38.12:offset=0.58:linear=true:print_format=json,aresample=48000
+loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=-27.61:measured_TP=-9.37:measured_LRA=7.4:measured_thresh=-38.12:offset=0.58:linear=true:print_format=json,aresample=48000,apad,atrim=duration=61
 -c:a
 aac
 -b:a

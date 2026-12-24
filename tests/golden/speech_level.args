@@ -1,0 +1,17 @@
+ffmpeg
+-hide_banner
+-nostdin
+-ss
+12
+-t
+30
+-i
+/footage/IMG_0001.MOV
+-vn
+-sn
+-dn
+-af
+loudnorm=I=-14:TP=-1.5:print_format=json
+-f
+null
+-
