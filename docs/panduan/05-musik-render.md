@@ -43,44 +43,24 @@ potongan yang sudah selesai tidak dibuat ulang.
 
 ## Menyiapkan lagu
 
-Lagu disimpan di folder data TravelCut:
+Lagu dikelola di **Bank Musik** (menu **Musik** di GUI, atau `travelcut music`). Caranya ada di
+[11-bank-musik.md](11-bank-musik.md):
 
-1. Taruh file lagu (`.mp3`, `.m4a`, `.wav`, `.ogg`) di `music/library/`.
-2. Catat lagunya di `music/music_library.json`. Contoh dengan data fiktif:
+1. Taruh lagu bebas royalti di `music/inbox/` (atau unggah di halaman Bank Musik).
+2. TravelCut mengukur tempo, energi, dan kekerasannya, memberi label mood, lalu memindahkan lagu
+   ke `music/library/`.
+3. Isi data lisensinya: sumber, jenis lisensi, URL halaman lagu, file bukti, dan teks kredit.
+   **Lagu yang lisensinya belum lengkap tidak pernah dipakai** oleh tahap music dan render.
 
-```json
-{
-  "schema_version": 1,
-  "tracks": [
-    {
-      "id": "ombak-pagi",
-      "file": "ombak-pagi.mp3",
-      "title": "Ombak Pagi",
-      "artist": "Artis Contoh",
-      "moods": ["pantai_ceria", "tropis_santai"],
-      "duration_s": 0,
-      "source": "YouTube Audio Library",
-      "license": "Bebas dipakai di YouTube",
-      "credit": "Ombak Pagi oleh Artis Contoh"
-    }
-  ]
-}
-```
-
-- `id`: nama pendek tanpa spasi.
-- `moods`: pilih dari daftar mood di format video. Untuk panduan keluarga: `pantai_ceria`,
-  `tropis_santai`, `gunung_tenang`, `petualangan_hutan`, `hangat_keluarga`, `santai`.
-- `duration_s`: boleh `0`, nanti diukur otomatis.
-- `license` dan `credit`: isi dari halaman unduhan lagu. Kredit dipakai di deskripsi video
-  (Fase 6). Lagu tanpa lisensi masih boleh dipakai di fase ini, tetapi muncul peringatan.
-  Mulai Fase 11 (Bank Musik), lagu tanpa lisensi tidak bisa dipakai.
-
-Sumber lagu bebas royalti yang aman: YouTube Audio Library, Pixabay Music, dan Free Music
-Archive (cek jenis lisensi tiap lagu). Siapkan sekitar 15–20 lagu dengan mood berbeda.
+Siapkan sekitar 3 lagu untuk setiap mood (lihat kartu Stok per mood).
 
 ## Cara lagu dipilih
 
+- Hanya lagu dengan lisensi lengkap dan file yang ada di `music/library/` yang ikut dipilih.
 - Mood lagu harus sama dengan mood bagian di rencana edit (`music_mood`).
+- Bila ada beberapa lagu yang sama cocoknya, lagu yang ditandai cocok untuk bagian cerita itu
+  (pembuka, puncak, penutup, dan seterusnya) didahulukan.
+- Lagu dimulai dari titik mulai yang diukur saat impor, sehingga hening di awal lagu dilewati.
 - Lagu yang cukup panjang untuk bagian itu didahulukan. Lagu yang lebih pendek diulang.
 - Lagu yang dipakai di 5 proyek terakhir dihindari supaya video tidak terdengar sama.
   Riwayatnya ada di `data/music_history.json`.
@@ -124,9 +104,10 @@ RAM bebas untuk render.
 | --- | --- |
 | `Ruang disk tidak cukup untuk render` | Kosongkan disk, atau pindahkan folder data ke disk lain dengan `--data-dir`. Coba `--preview` dulu karena butuh jauh lebih sedikit ruang |
 | `Rencana edit belum valid` | Perbaiki dengan `travelcut plan-edit <proyek>` |
-| `Belum ada lagu di music/music_library.json` | Video tetap jadi tanpa musik. Tambahkan lagu (lihat Menyiapkan lagu) lalu render lagi |
+| `Belum ada lagu di Bank Musik` atau `Belum ada lagu yang bisa dipakai` | Video tetap jadi tanpa musik. Tambahkan lagu dan lengkapi lisensinya di Bank Musik, lalu render lagi |
+| `... lagu di Bank Musik belum dipakai karena data lisensinya belum lengkap` | Buka Bank Musik, saring "Belum lengkap", lalu isi data lisensinya |
 | `Tidak ada lagu dengan mood "..."` | Tambahkan lagu dengan mood itu, atau ubah `music_mood` di rencana edit |
-| `Lagu "..." belum punya data lisensi` | Isi `license` dan `credit` di `music_library.json` |
+| `Lisensi lagu "..." belum lengkap; bagian ... tanpa musik` | Lisensi lagu berubah setelah lagu dipilih (misalnya file bukti terhapus). Lengkapi lagi, jalankan `travelcut run <proyek> --from music`, lalu render ulang |
 | `Teks lokasi tidak bisa dibuat dengan ImageMagick` | Video jadi tanpa teks lokasi. Pasang ImageMagick 7 (lihat [01-instalasi.md](01-instalasi.md)) lalu cek dengan `travelcut doctor` |
 | `NVENC diminta ... tetapi tidak bisa dipakai` | Ubah `render.encoder` ke `auto` di `config.yaml` |
 | `ffmpeg gagal saat ...` | Jalankan lagi dengan `--verbose`, lalu lihat log di `work/<proyek>/logs/` |

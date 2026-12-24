@@ -7,6 +7,7 @@
 #include "core/Config.hpp"
 #include "core/Document.hpp"
 #include "core/JsonFile.hpp"
+#include "core/MusicCatalog.hpp"
 #include "core/StoryInput.hpp"
 #include "core/ThumbnailPicker.hpp"
 #include "core/ThumbnailReadability.hpp"
@@ -331,9 +332,9 @@ Result<void> MetadataStage::run(StageContext& ctx) {
         meta.music_credits = music_credits(*music, library);
         for (const auto& cue : music->cues) {
             const auto t = std::ranges::find_if(library.tracks, [&](const auto& x) { return x.id == cue.track_id; });
-            if (t != library.tracks.end() && t->license.empty() && t->credit.empty()) {
-                meta.warnings.push_back("Lagu \"" + t->id +
-                                        "\" belum punya data lisensi dan kredit; lengkapi music_library.json.");
+            if (t != library.tracks.end() && !check_license(ctx.paths, *t).complete()) {
+                meta.warnings.push_back("Lisensi lagu \"" + t->title +
+                                        "\" belum lengkap; lengkapi di Bank Musik agar kreditnya benar.");
                 break;
             }
         }

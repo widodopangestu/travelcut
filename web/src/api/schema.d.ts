@@ -2163,7 +2163,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Perpustakaan musik */
+        /** Bank Musik: lagu, status lisensi, stok per mood, inbox, dan pekerjaan yang berjalan */
         get: {
             parameters: {
                 query?: never;
@@ -2179,7 +2179,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["music_library.schema"];
+                        "application/json": components["schemas"]["MusicBank"];
                     };
                 };
             };
@@ -2840,6 +2840,272 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/music/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Proses lagu baru di music/inbox/ (analisis audio, label mood, pindah ke music/library/) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Diterima; dikerjakan di latar belakang */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MusicJob"];
+                    };
+                };
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/music/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Buat "Saran lagu yang perlu dicari" (AI, atau daftar mood bila AI tidak ada) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Diterima; dikerjakan di latar belakang */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MusicJob"];
+                    };
+                };
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/music/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unggah lagu atau file bukti ke music/inbox/ (isi body = isi file) */
+        post: {
+            parameters: {
+                query: {
+                    /** @description Nama file asli */
+                    name: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            responses: {
+                /** @description Tersimpan di inbox */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            name: string;
+                        };
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/music/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Ubah judul, artis, mood, bagian cerita, vokal, atau data lisensi lagu */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID lagu */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        title?: string;
+                        artist?: string;
+                        moods?: string[];
+                        story_parts?: string[];
+                        vocal?: boolean | null;
+                        /** @enum {string} */
+                        source?: "youtube_audio_library" | "ncs" | "pixabay" | "fma" | "incompetech" | "lainnya" | "";
+                        source_name?: string;
+                        license?: string;
+                        source_url?: string;
+                        credit?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["tracks-items"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        trace?: never;
+    };
+    "/api/music/{id}/proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Simpan file bukti lisensi di samping lagu (<id>.lisensi.<ext>) */
+        put: {
+            parameters: {
+                query: {
+                    /** @description Nama file asli */
+                    name: string;
+                };
+                header?: never;
+                path: {
+                    /** @description ID lagu */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["tracks-items"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/music/{id}/label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Minta AI memberi label mood lagi untuk satu lagu */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID lagu */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Diterima; dikerjakan di latar belakang */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MusicJob"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3161,6 +3427,67 @@ export interface components {
             notes: components["schemas"]["GentleNote"][];
             work: components["schemas"]["WorkOverview"];
             steps: components["schemas"]["WorkStep"][];
+        };
+        MusicTrackView: components["schemas"]["tracks-items"] & {
+            source_label: string;
+            /** @description Lisensi lengkap dan file ada: boleh dipakai tahap music/render */
+            usable: boolean;
+            file_exists: boolean;
+            license_missing: string[];
+            /** @description Peringatan lisensi NC/ND */
+            license_warnings: string[];
+            usage: {
+                uses: number;
+                projects: number;
+                overused: boolean;
+                last_used?: string;
+            };
+        };
+        MoodStock: {
+            id: string;
+            label: string;
+            usable: number;
+            incomplete: number;
+            target: number;
+            short_by: number;
+        };
+        MusicJob: {
+            running: boolean;
+            /** @description impor, label, atau saran */
+            kind: string;
+            track: string;
+            percent: number;
+            message: string;
+            last_kind: string;
+            last_ok: boolean;
+            last_message: string;
+            finished_at: string;
+        };
+        SongSearchList: components["schemas"]["song_search.schema"];
+        MusicBank: {
+            schema_version: number;
+            tracks: components["schemas"]["MusicTrackView"][];
+            stock: {
+                moods: components["schemas"]["MoodStock"][];
+                usable: number;
+                incomplete: number;
+                untagged: string[];
+            };
+            moods: components["schemas"]["moods-items"][];
+            story_parts: components["schemas"]["story_parts-items"][];
+            sources: {
+                id: string;
+                label: string;
+            }[];
+            inbox: {
+                name: string;
+                size: number;
+                settling: boolean;
+                song: boolean;
+            }[];
+            inbox_folder: string;
+            suggestions: components["schemas"]["song_search.schema"] | null;
+            job?: components["schemas"]["MusicJob"];
         };
         schema_version: number;
         /** @enum {string} */
@@ -3588,20 +3915,70 @@ export interface components {
             suggestions: string[];
             generated_by?: components["schemas"]["generated_by"];
         };
-        /** music/music_library.json */
-        "music_library.schema": {
-            schema_version: components["schemas"]["schema_version"];
-            tracks: {
-                id: components["schemas"]["id"];
-                file: string;
-                title?: string;
-                artist?: string;
-                moods: string[];
+        "tracks-items": {
+            id: components["schemas"]["id"];
+            file: string;
+            title?: string;
+            artist?: string;
+            moods: string[];
+            bpm?: number | null;
+            duration_s?: number;
+            /** @enum {string} */
+            source?: "" | "youtube_audio_library" | "ncs" | "pixabay" | "fma" | "incompetech" | "lainnya";
+            license?: string;
+            credit?: string;
+            story_parts?: string[];
+            mood_reason?: string;
+            /** @enum {string} */
+            moods_by?: "aturan" | "ai" | "pengguna";
+            tagged_by?: components["schemas"]["generated_by"];
+            vocal?: boolean;
+            analysis?: {
                 bpm?: number | null;
-                duration_s?: number;
-                source?: string;
-                license?: string;
-                credit?: string;
+                bpm_confidence?: number;
+                energy?: number;
+                energy_variation?: number;
+                loudness_lufs?: number | null;
+                true_peak_db?: number | null;
+                vocal_score?: number;
+                start_s?: number;
+                end_s?: number;
+                waveform?: number[];
+            };
+            source_name?: string;
+            source_url?: string;
+            proof_file?: string;
+            sha256?: string;
+            added_at?: string;
+        };
+        "moods-items": {
+            id: components["schemas"]["id"];
+            label: string;
+            bpm_min?: number;
+            bpm_max?: number;
+            hint?: string;
+            search?: string[];
+        };
+        "story_parts-items": {
+            id: components["schemas"]["id"];
+            label: string;
+            sections?: string[];
+        };
+        /** music/saran_lagu.json */
+        "song_search.schema": {
+            schema_version: components["schemas"]["schema_version"];
+            created_at: string;
+            /** @enum {string} */
+            made_by: "aturan" | "ai" | "pengguna";
+            generated_by?: components["schemas"]["generated_by"];
+            items: {
+                mood: string;
+                bpm_min: number;
+                bpm_max: number;
+                instruments: string[];
+                keywords: string[];
+                sources: ("youtube_audio_library" | "ncs" | "pixabay" | "fma" | "incompetech" | "lainnya")[];
+                note: string;
             }[];
         };
         /** <DATA>/config.yaml */
@@ -3660,6 +4037,22 @@ export interface components {
                 review_every_days: number;
                 target_hours_per_video: number;
             };
+            music: {
+                min_tracks_per_mood: number;
+                moods: {
+                    id: components["schemas"]["id"];
+                    label: string;
+                    bpm_min?: number;
+                    bpm_max?: number;
+                    hint?: string;
+                    search?: string[];
+                }[];
+                story_parts: {
+                    id: components["schemas"]["id"];
+                    label: string;
+                    sections?: string[];
+                }[];
+            };
         };
         /** <DATA>/style.yaml */
         "style.schema": {
@@ -3702,6 +4095,46 @@ export interface components {
                 time_s?: number;
                 section_id?: string;
                 fix?: string;
+            }[];
+        };
+        /** music/music_library.json */
+        "music_library.schema": {
+            schema_version: components["schemas"]["schema_version"];
+            tracks: {
+                id: components["schemas"]["id"];
+                file: string;
+                title?: string;
+                artist?: string;
+                moods: string[];
+                bpm?: number | null;
+                duration_s?: number;
+                /** @enum {string} */
+                source?: "" | "youtube_audio_library" | "ncs" | "pixabay" | "fma" | "incompetech" | "lainnya";
+                license?: string;
+                credit?: string;
+                story_parts?: string[];
+                mood_reason?: string;
+                /** @enum {string} */
+                moods_by?: "aturan" | "ai" | "pengguna";
+                tagged_by?: components["schemas"]["generated_by"];
+                vocal?: boolean;
+                analysis?: {
+                    bpm?: number | null;
+                    bpm_confidence?: number;
+                    energy?: number;
+                    energy_variation?: number;
+                    loudness_lufs?: number | null;
+                    true_peak_db?: number | null;
+                    vocal_score?: number;
+                    start_s?: number;
+                    end_s?: number;
+                    waveform?: number[];
+                };
+                source_name?: string;
+                source_url?: string;
+                proof_file?: string;
+                sha256?: string;
+                added_at?: string;
             }[];
         };
     };

@@ -1,4 +1,4 @@
-import type { components } from './schema';
+import type { components, paths } from './schema';
 
 type Schemas = components['schemas'];
 
@@ -67,3 +67,15 @@ export type WorkLog = Schemas['WorkLog'];
 export type Review = Schemas['Review'];
 export type ReviewPeriod = Schemas['ReviewPeriod'];
 export type FunAnswer = Review['still_fun'];
+export type MusicBank = Schemas['MusicBank'];
+export type MusicTrack = Schemas['MusicTrackView'];
+export type MusicJob = Schemas['MusicJob'];
+export type MoodStock = Schemas['MoodStock'];
+export type MusicMood = MusicBank['moods'][number];
+export type StoryPart = MusicBank['story_parts'][number];
+export type SongSearchList = NonNullable<MusicBank['suggestions']>;
+export type SongSearch = SongSearchList['items'][number];
+export type MusicSource = NonNullable<MusicTrack['source']>;
+export type MusicTrackChange = NonNullable<
+  paths['/api/music/{id}']['patch']['requestBody']
+>['content']['application/json'];

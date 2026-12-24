@@ -11,6 +11,7 @@ import { Dashboard } from './pages/Dashboard';
 import { Evaluation } from './pages/Evaluation';
 import { Glossary, NotFound } from './pages/Glossary';
 import { Locations } from './pages/Locations';
+import { MusicPage } from './pages/Music';
 import { Pipeline } from './pages/Pipeline';
 import { ReviewPage } from './pages/Review';
 import { LocationLayout, OnLocation } from './pages/OnLocation';
@@ -32,6 +33,7 @@ export function routes(events?: JobEventsOptions): RouteObject[] {
         { path: 'proyek/:id/nilai-anak', element: <KidsRatingPage /> },
         { path: 'lokasi-wisata', element: <Locations /> },
         { path: 'kalender', element: <CalendarPage /> },
+        { path: 'musik', element: <MusicPage /> },
         { path: 'evaluasi-3-bulanan', element: <ReviewPage /> },
         { path: 'pengaturan', element: <Settings /> },
         { path: 'glosarium', element: <Glossary /> },

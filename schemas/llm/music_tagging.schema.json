@@ -1,0 +1,37 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/llm/music_tagging.schema.json",
+  "title": "Jawaban LLM untuk prompts/music_tagging.md",
+  "type": "object",
+  "properties": {
+    "moods": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "story_parts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 300
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "moods",
+    "story_parts",
+    "reason"
+  ]
+}

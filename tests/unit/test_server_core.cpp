@@ -161,6 +161,24 @@ TEST_CASE("media paths never leave the project folder", "[server][security]") {
 #endif
 }
 
+TEST_CASE("music media stays inside music/library", "[server][security][music]") {
+    test::StageFixture f;
+    test::write_file(f.paths.music_library_dir() / "ombak.mp3", "mp3");
+    test::write_file(f.paths.music_dir() / "music_library.json", "{}");
+    test::write_file(f.paths.music_library_dir() / "sub" / "x.mp3", "mp3");
+    auto ok = resolve_media_path(f.paths, "/media/_musik/ombak.mp3");
+    REQUIRE(ok);
+    CHECK(ok->filename() == "ombak.mp3");
+    for (const char* bad : {"/media/_musik/../music_library.json", "/media/_musik/sub/x.mp3", "/media/_musik/",
+                            "/media/_musik/tidak-ada.mp3", "/media/_lain/ombak.mp3"}) {
+        INFO(bad);
+        CHECK_FALSE(resolve_media_path(f.paths, bad));
+    }
+    CHECK(mime_type("a.flac") == "audio/flac");
+    CHECK(mime_type("a.opus") == "audio/ogg");
+    CHECK(mime_type("bukti.pdf") == "application/pdf");
+}
+
 TEST_CASE("byte ranges for video seeking", "[server]") {
     const auto range = [](std::string_view h, std::uint64_t size) { return parse_byte_range(h, size); };
     CHECK_FALSE(range("", 100).value());

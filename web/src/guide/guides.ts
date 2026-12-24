@@ -61,6 +61,7 @@ export const pageHelp: Record<string, HelpTopic> = {
   kalender: { file: '10-kalender.md', section: 'Kalender konten' },
   'evaluasi-3-bulanan': { file: '10-kalender.md', section: 'Evaluasi 3 bulanan' },
   ritme: { file: '10-kalender.md', section: 'Mengatur ritme' },
+  musik: { file: '11-bank-musik.md', section: 'Halaman Bank Musik' },
 };
 
 export interface GlossaryEntry {

@@ -17,6 +17,7 @@ struct MusicRequest {
     std::string format;
     std::vector<std::pair<std::string, std::string>> sections;  // section id, music mood (in order)
     std::vector<double> durations;                              // section durations in seconds
+    std::vector<std::string> story_parts;  // story part per section (optional): a song tagged for it wins ties
 };
 
 struct MusicChoice {

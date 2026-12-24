@@ -1,5 +1,7 @@
 #include "core/Migration.hpp"
 
+#include "core/MusicCatalog.hpp"
+
 namespace tc {
 
 void Migrator::add_step(std::string kind, int from_version, Step step) {
@@ -7,7 +9,12 @@ void Migrator::add_step(std::string kind, int from_version, Step step) {
 }
 
 const Migrator& Migrator::builtin() {
-    static const Migrator migrator;
+    static const Migrator migrator = [] {
+        Migrator m;
+        // Fase 11: free-text source -> fixed list (+ source_name), license fields added.
+        m.add_step("music_library", 1, migrate_music_library_v1);
+        return m;
+    }();
     return migrator;
 }
 

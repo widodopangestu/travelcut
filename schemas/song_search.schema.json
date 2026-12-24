@@ -1,0 +1,101 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/song_search.schema.json",
+  "title": "music/saran_lagu.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "created_at": {
+      "type": "string"
+    },
+    "made_by": {
+      "type": "string",
+      "enum": [
+        "aturan",
+        "ai",
+        "pengguna"
+      ]
+    },
+    "generated_by": {
+      "$ref": "common.schema.json#/definitions/generated_by"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "mood": {
+            "type": "string",
+            "minLength": 1
+          },
+          "bpm_min": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 300
+          },
+          "bpm_max": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 300
+          },
+          "instruments": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            }
+          },
+          "keywords": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            }
+          },
+          "sources": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "type": "string",
+              "enum": [
+                "youtube_audio_library",
+                "ncs",
+                "pixabay",
+                "fma",
+                "incompetech",
+                "lainnya"
+              ]
+            }
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "mood",
+          "bpm_min",
+          "bpm_max",
+          "instruments",
+          "keywords",
+          "sources",
+          "note"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "created_at",
+    "made_by",
+    "items"
+  ]
+}

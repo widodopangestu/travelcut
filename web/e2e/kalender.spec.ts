@@ -73,7 +73,7 @@ test('kalender, papan status, jam kerja, dan evaluasi keluarga', async ({ page, 
   const work = page.getByRole('region', { name: 'Jam kerja' });
   await work.getByLabel('Proyek').selectOption(id);
   await work.getByLabel('Langkah').selectOption('publikasi');
-  await work.getByLabel('Menit').fill('25');
+  await work.getByLabel('Menit', { exact: true }).fill('25');
   await work.getByRole('button', { name: 'Catat' }).click();
   await expect(work.getByText('25 menit dicatat.')).toBeVisible();
   await noSideScroll(page);

@@ -79,6 +79,7 @@ pemeriksaan. Jalankan `travelcut check` lagi.
 | Judul | Maksimal 70 karakter, nama tempat di awal | lebih dari 100 karakter | lebih dari 70, atau nama tempat terlalu belakang |
 | Thumbnail | 1280×720, ≤ 2 MB | dilanggar | – |
 | Thumbnail | ≤ 4 kata, teks terbaca saat diperkecil seukuran daftar video di HP | kontras sangat rendah | kontras rendah, huruf terlalu kecil |
+| Hak & privasi | Lisensi semua lagu lengkap: sumber, jenis lisensi, URL, file bukti, teks kredit (lihat [11-bank-musik.md](11-bank-musik.md)) | lagu tanpa lisensi lengkap, atau lagu tidak ada di Bank Musik | lisensi NC (non-komersial) atau ND (tidak boleh diubah) |
 | Hak & privasi | Tidak ada koordinat GPS di file video | ada GPS | – |
 | Akhir video | 20 detik terakhir untuk end screen | bagian terakhir terlalu pendek | belum diberi latar end screen |
 
@@ -86,8 +87,6 @@ pemeriksaan. Jalankan `travelcut check` lagi.
 
 - logo channel ≤ 3 detik sesudah hook (Fase 13);
 - gaya thumbnail konsisten antar video (Fase 13);
-- lisensi musik lengkap (wajib mulai Bank Musik, Fase 11). Sampai saat itu, lagu yang data
-  lisensinya sudah lengkap di `music_library.json` langsung hijau;
 - area blur untuk wajah orang lain dan plat nomor (Fase 7C).
 
 ### Cara keterbacaan thumbnail diukur

@@ -23,7 +23,13 @@ const isReply = (x: unknown): x is Reply =>
 export function fakeServer(routes: Record<string, Answer>) {
   const calls: Call[] = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const request = input instanceof Request ? input : new Request(String(input), init);
+    // Relative paths (fetchRaw) are resolved like the browser does.
+    // jsdom File/Blob bodies (uploads) cannot go into a Node Request: send their text instead.
+    const blob = init?.body as { text?: () => Promise<string> } | null | undefined;
+    if (init && typeof blob?.text === 'function') {
+      init = { ...init, body: await blob.text() };
+    }
+    const request = input instanceof Request ? input : new Request(new URL(String(input), 'http://localhost'), init);
     const url = new URL(request.url, 'http://localhost');
     let body: unknown = undefined;
     const text = await request.clone().text();

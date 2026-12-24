@@ -150,10 +150,37 @@ MusicPlan sample(MusicPlan* /*tag*/) {
     return MusicPlan{1, "panduan_keluarga", "abc123", {{"hook", "track-01", 2.0, -16.0, -12.0}}, {"peringatan"}};
 }
 MusicLibrary sample(MusicLibrary* /*tag*/) {
-    MusicTrack t{
-        "track-01", "ceria.mp3", "Lagu Ceria",           "Artis Contoh", {"pantai_ceria"},
-        120.0,      95.0,        "Contoh Audio Library", "CC-BY 4.0",    "Lagu Ceria oleh Artis Contoh (CC-BY 4.0)"};
-    return MusicLibrary{1, {t}};
+    MusicTrack t;
+    t.id = "track-01";
+    t.file = "track-01.mp3";
+    t.title = "Lagu Ceria";
+    t.artist = "Artis Contoh";
+    t.moods = {"pantai_ceria", "hangat_keluarga"};
+    t.story_parts = {"pembuka"};
+    t.mood_reason = "Tempo 120 BPM dan energi tinggi.";
+    t.moods_by = TagOrigin::Ai;
+    t.tagged_by = gen();
+    t.bpm = 120.0;
+    t.duration_s = 95.0;
+    t.vocal = false;
+    t.analysis = MusicAnalysis{120.0, 0.8, 0.7, 0.2, -14.1, -1.2, 0.05, 0.4, 93.5, {0.1, 0.9, 0.5}};
+    t.source = MusicSource::Other;
+    t.source_name = "Contoh Audio Library";
+    t.license = "CC BY 4.0";
+    t.source_url = "https://contoh.example/lagu-ceria";
+    t.proof_file = "track-01.lisensi.png";
+    t.credit = "Lagu Ceria oleh Artis Contoh (CC BY 4.0)";
+    t.sha256 = "ab12";
+    t.added_at = "2026-07-01T08:00:00Z";
+    return MusicLibrary{2, {t}};
+}
+SongSearchList sample(SongSearchList* /*tag*/) {
+    SongSearchList l;
+    l.created_at = "2026-07-01T08:00:00Z";
+    l.made_by = TagOrigin::Ai;
+    l.generated_by = gen();
+    l.items = {{"haru", 60, 85, {"piano"}, {"emotional piano"}, {MusicSource::YoutubeAudioLibrary}, "Tanpa vokal."}};
+    return l;
 }
 MusicHistory sample(MusicHistory* /*tag*/) {
     return MusicHistory{1, {{"pantai-juli", "panduan_keluarga", "track-01", "2026-07-20T10:00:00Z"}}};
@@ -340,7 +367,8 @@ const tc::SchemaRegistry& schemas() {
 TEMPLATE_TEST_CASE("model round-trips through JSON and matches its schema", "[models]", Project, Brief, ShotList,
                    ClipList, Transcript, SceneList, GapReport, EditPlan, MusicPlan, MusicLibrary, MusicHistory,
                    RenderInfo, ThumbnailSet, YoutubeMetadata, QualityReport, BackupStatus, WorkLog, Costs, KidsRating,
-                   JobList, FeedbackList, FewShotSet, EvalHistory, ShotHistory, LocationLibrary, ReviewList) {
+                   JobList, FeedbackList, FewShotSet, EvalHistory, ShotHistory, LocationLibrary, ReviewList,
+                   SongSearchList) {
     const TestType original = sample_of<TestType>();
     const json first = original;
     const auto kind = DocumentTraits<TestType>::kind;
@@ -362,8 +390,8 @@ TEMPLATE_TEST_CASE("model round-trips through JSON and matches its schema", "[mo
 TEMPLATE_TEST_CASE("schema rejects documents without schema_version or with unknown keys", "[models]", Project, Brief,
                    ShotList, ClipList, Transcript, SceneList, GapReport, EditPlan, MusicPlan, MusicLibrary,
                    MusicHistory, RenderInfo, ThumbnailSet, YoutubeMetadata, QualityReport, BackupStatus, WorkLog, Costs,
-                   KidsRating, JobList, FeedbackList, FewShotSet, EvalHistory, ShotHistory, LocationLibrary,
-                   ReviewList) {
+                   KidsRating, JobList, FeedbackList, FewShotSet, EvalHistory, ShotHistory, LocationLibrary, ReviewList,
+                   SongSearchList) {
     const auto kind = DocumentTraits<TestType>::kind;
     json doc = sample_of<TestType>();
 

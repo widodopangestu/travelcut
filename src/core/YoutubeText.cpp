@@ -5,6 +5,7 @@
 #include <format>
 #include <set>
 
+#include "core/MusicCatalog.hpp"
 #include "core/ThumbnailPicker.hpp"
 
 namespace tc {
@@ -78,7 +79,7 @@ std::string music_credits(const models::MusicPlan& music, const models::MusicLib
             if (!t->artist.empty()) {
                 line += " – " + t->artist;
             }
-            std::string extra = t->source;
+            std::string extra = source_label(*t);
             if (!t->license.empty()) {
                 extra += (extra.empty() ? "" : ", ") + t->license;
             }

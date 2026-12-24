@@ -8,6 +8,7 @@
 
 #include "core/Document.hpp"
 #include "core/JsonFile.hpp"
+#include "core/MusicCatalog.hpp"
 #include "core/ProjectStore.hpp"
 #include "core/QualityChecker.hpp"
 #include "core/ThumbnailReadability.hpp"
@@ -177,6 +178,13 @@ Result<void> QualityStage::run(StageContext& ctx) {
     q.music = music ? &*music : nullptr;
     const auto library = load_optional<models::MusicLibrary>(ctx.paths.music_library_file());
     q.library = library ? &*library : nullptr;
+    if (library) {
+        for (const auto& t : library->tracks) {
+            std::error_code proof_ec;
+            q.proof_exists[t.id] = !t.proof_file.empty() &&
+                                   std::filesystem::is_regular_file(music_file_path(ctx.paths, t.proof_file), proof_ec);
+        }
+    }
     q.places = in->places;
     if (const auto z = zones->find(format.aspect); z != zones->end()) {
         q.safe_zone = z->second;

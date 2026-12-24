@@ -128,16 +128,20 @@ struct RenderFixture : test::StageFixture {
                 "sine=frequency=330:sample_rate=44100:duration=12", "-filter_complex", "amix=inputs=2", "-c:a",
                 "libmp3lame", (paths.music_library_dir() / "ceria.mp3").string()});
         models::MusicLibrary library;
-        library.tracks.push_back({"ceria",
-                                  "ceria.mp3",
-                                  "Lagu Ceria",
-                                  "Artis Contoh",
-                                  {"santai"},
-                                  std::nullopt,
-                                  0.0,
-                                  "contoh",
-                                  "CC0",
-                                  "Lagu Ceria oleh Artis Contoh"});
+        models::MusicTrack ceria;
+        ceria.id = "ceria";
+        ceria.file = "ceria.mp3";
+        ceria.title = "Lagu Ceria";
+        ceria.artist = "Artis Contoh";
+        ceria.moods = {"santai"};
+        ceria.source = models::MusicSource::Other;
+        ceria.source_name = "contoh";
+        ceria.license = "CC0";
+        ceria.source_url = "https://contoh.example/ceria";
+        ceria.proof_file = "ceria.lisensi.txt";
+        ceria.credit = "Lagu Ceria oleh Artis Contoh";
+        library.tracks.push_back(ceria);
+        test::write_file(paths.music_library_dir() / "ceria.lisensi.txt", "Lisensi CC0 (contoh fiktif)\n");
         REQUIRE(save_document(paths.music_library_file(), library).has_value());
 
         test::write_file(paths.data_dir() / "formats" / "uji.yaml",
@@ -568,6 +572,30 @@ TEST_CASE("render without songs and with burned subtitles", "[render][integratio
     CHECK(std::abs(m.lufs + 14.0) < 1.5);
 }
 
+TEST_CASE("songs without a complete license are never used", "[render][integration][music]") {
+    RenderFixture f;
+    f.write_plan();
+    auto ctx = f.ctx();
+    REQUIRE(MusicStage(f.process).run(ctx).has_value());  // licensed: picked
+    CHECK_FALSE(load_document<models::MusicPlan>(f.project_dir() / "music.json")->cues.empty());
+
+    // The proof disappears after the song was picked: render plays that section without music.
+    fs::remove(f.paths.music_library_dir() / "ceria.lisensi.txt");
+    RenderStage render(f.process, f.system, nullptr, RenderOptions{true, "", false});
+    REQUIRE(render.run(ctx).has_value());
+    auto info = load_document<models::RenderInfo>(f.project_dir() / "render.uji.preview.json");
+    REQUIRE_FALSE(info->warnings.empty());
+    CHECK_THAT(info->warnings.front(), ContainsSubstring("Lisensi lagu \"Lagu Ceria\" belum lengkap"));
+
+    // A new music choice leaves the song out and says why.
+    auto again = MusicStage(f.process).run(ctx);
+    REQUIRE(again.has_value());
+    auto music = load_document<models::MusicPlan>(f.project_dir() / "music.json");
+    CHECK(music->cues.empty());
+    REQUIRE(music->warnings.size() == 2);
+    CHECK_THAT(music->warnings[1], ContainsSubstring("1 lagu di Bank Musik belum dipakai"));
+}
+
 TEST_CASE("render refuses an invalid plan and a full disk", "[render][integration]") {
     RenderFixture f;
     f.write_plan();
@@ -735,7 +763,7 @@ TEST_CASE("quality check finds each broken rule in synthetic videos", "[quality]
     CHECK(has(report, "teks.area_aman", models::FindingLevel::Red));
     CHECK(has(report, "chapter.awal", models::FindingLevel::Red));
     CHECK(has(report, "chapter.jumlah", models::FindingLevel::Red));
-    CHECK(has(report, "hak.lisensi_musik", models::FindingLevel::NotApplicable));
+    CHECK(has(report, "hak.lisensi_musik", models::FindingLevel::Red));  // not in the Bank Musik
     CHECK(has(report, "privasi.blur", models::FindingLevel::NotApplicable));
 
     // The report stays current until the render or one of the files it read changes.

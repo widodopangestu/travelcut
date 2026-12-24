@@ -158,8 +158,14 @@ Result<fs::path> resolve_media_path(const Paths& paths, std::string_view url_pat
     }
     const std::string project(rest.substr(0, slash));
     const auto relative = rest.substr(slash + 1);
-    if (!validate_project_id(project) || relative.empty() || relative.find('\\') != std::string_view::npos ||
-        relative.find('\0') != std::string_view::npos || relative.find(':') != std::string_view::npos) {
+    // "/media/_musik/<file>": songs and license proofs of the Bank Musik (no sub-folders).
+    const bool music = project == kMusicMediaFolder;
+    if (music && relative.find('/') != std::string_view::npos) {
+        return refuse();
+    }
+    if ((!music && !validate_project_id(project)) || relative.empty() ||
+        relative.find('\\') != std::string_view::npos || relative.find('\0') != std::string_view::npos ||
+        relative.find(':') != std::string_view::npos) {
         return refuse();
     }
     fs::path rel;
@@ -176,7 +182,7 @@ Result<fs::path> resolve_media_path(const Paths& paths, std::string_view url_pat
         }
         start = end + 1;
     }
-    const auto base = paths.project_dir(project);
+    const auto base = music ? paths.music_library_dir() : paths.project_dir(project);
     const auto file = base / rel;
     std::error_code ec;
     if (!fs::is_regular_file(file, ec) || !path_is_within(file, base)) {
@@ -256,6 +262,11 @@ std::string mime_type(const fs::path& file) {
                                                               {".mp3", "audio/mpeg"},
                                                               {".m4a", "audio/mp4"},
                                                               {".ogg", "audio/ogg"},
+                                                              {".oga", "audio/ogg"},
+                                                              {".opus", "audio/ogg"},
+                                                              {".flac", "audio/flac"},
+                                                              {".aac", "audio/aac"},
+                                                              {".pdf", "application/pdf"},
                                                               {".srt", "application/x-subrip"},
                                                               {".vtt", "text/vtt"},
                                                               {".txt", "text/plain; charset=utf-8"},

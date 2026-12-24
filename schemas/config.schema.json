@@ -246,6 +246,90 @@
         "review_every_days",
         "target_hours_per_video"
       ]
+    },
+    "music": {
+      "type": "object",
+      "properties": {
+        "min_tracks_per_mood": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50
+        },
+        "moods": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "common.schema.json#/definitions/id"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "bpm_min": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 300
+              },
+              "bpm_max": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 300
+              },
+              "hint": {
+                "type": "string"
+              },
+              "search": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label"
+            ]
+          }
+        },
+        "story_parts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "common.schema.json#/definitions/id"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sections": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "min_tracks_per_mood",
+        "moods",
+        "story_parts"
+      ]
     }
   },
   "additionalProperties": false,
@@ -258,6 +342,7 @@
     "render",
     "server",
     "shorts",
-    "calendar"
+    "calendar",
+    "music"
   ]
 }

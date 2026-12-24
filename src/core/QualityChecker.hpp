@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -51,6 +52,9 @@ struct QualityInputs {
     std::vector<ThumbnailFacts> thumbnail_facts;
     const models::MusicPlan* music{nullptr};
     const models::MusicLibrary* library{nullptr};
+    // Proof files checked on disk, by track id; a track missing here counts its proof as
+    // present when proof_file is filled in.
+    std::map<std::string, bool> proof_exists;
     std::vector<std::string> places;  // glossary place names
     std::optional<SafeZone> safe_zone;
     QualityStandard standard;

@@ -146,4 +146,27 @@ std::vector<std::string> editor_command(const char* visual, const char* editor);
 // Names of the pipeline stages available in this version, in order.
 std::vector<std::string> pipeline_stage_names();
 
+// travelcut music <aksi> ... (Bank Musik, Fase 11)
+struct MusicArgs {
+    std::string action;  // import, list, edit, license, label, report
+    std::string track;
+    bool no_ai{false};
+    bool json{false};
+    // edit
+    std::optional<std::string> title;
+    std::optional<std::string> artist;
+    std::optional<std::string> moods;        // "pantai_ceria,hangat_keluarga"
+    std::optional<std::string> story_parts;  // "pembuka,puncak"
+    std::optional<std::string> vocal;        // ya | tidak | otomatis
+    // license
+    std::optional<std::string> source;
+    std::optional<std::string> source_name;
+    std::optional<std::string> license;
+    std::optional<std::string> url;
+    std::optional<std::string> proof;  // file to copy next to the song
+    std::optional<std::string> credit;
+};
+
+int cmd_music(const Paths& paths, const Config& config, const MusicArgs& args, bool verbose);
+
 }  // namespace tc::cli

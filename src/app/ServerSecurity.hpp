@@ -66,6 +66,9 @@ std::string token_cookie(std::string_view token);
 // Maps "/media/<project>/<file inside work/<project>>" to a file on disk. Refuses ids that are
 // not valid, "..", absolute paths, backslashes, hidden files and anything that resolves (also
 // through symlinks) outside work/<project>/.
+// "/media/_musik/<file>" serves a file directly inside music/library/ ("_musik" is never a
+// valid project id).
+inline constexpr std::string_view kMusicMediaFolder = "_musik";
 Result<std::filesystem::path> resolve_media_path(const Paths& paths, std::string_view url_path);
 
 struct ByteRange {

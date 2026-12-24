@@ -5,6 +5,44 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Fase 11 – Bank Musik
+- Inbox lagu: file di `music/inbox/` (atau unggahan dari web) dianalisis, dipindah ke
+  `music/library/`, lalu dicatat di `music_library.json` (schema v2, migrasi otomatis dari v1
+  dengan cadangan).
+  - Duplikat (SHA-256 sama) dipindah ke `inbox/duplikat/`, file rusak ke `inbox/gagal/`.
+  - Bukti lisensi yang namanya sama ikut lagunya.
+  - Tidak ada fitur unduh dari situs mana pun.
+- Analisis audio tanpa LLM (ffmpeg + OpenCV): BPM dan tingkat keyakinannya, energi rata-rata dan
+  naik-turunnya, LUFS dan true peak, perkiraan vokal, titik mulai/akhir untuk fade, dan waveform.
+- AI memberi label mood dan bagian cerita (`prompts/music_tagging.md` v1, JSON schema, maks.
+  3 kali). Bila AI gagal, label dibuat dari pengukuran. Koreksi pengguna ditandai dan tidak
+  ditimpa saat impor.
+- Lisensi wajib: sumber, jenis lisensi, URL halaman, file bukti, dan teks kredit. Lagu yang belum
+  lengkap:
+  - tidak dipilih tahap music;
+  - dilewati saat render;
+  - memberi temuan merah di pemeriksa kualitas.
+  Lisensi CC NC/ND memberi peringatan kuning.
+- Laporan stok per mood, lagu yang sering dipakai, dan saran lagu yang perlu dicari
+  (`prompts/music_search.md` v1; tanpa judul, artis, atau URL). Saran disimpan di
+  `music/saran_lagu.json`.
+- Pemilih lagu mendahulukan lagu yang cocok untuk bagian cerita, dan memutar lagu dari titik
+  mulainya.
+- CLI: `travelcut music import|list|edit|license|label|report`.
+- Endpoint:
+  - `GET /api/music` (bentuk baru);
+  - `POST /api/music/import`, `POST /api/music/suggestions`, `POST /api/music/{id}/label`;
+  - `POST /api/music/upload`, `PATCH /api/music/{id}`, `PUT /api/music/{id}/proof`;
+  - file lagu dan bukti di `/media/_musik/` (dengan CSP sandbox).
+- Frontend: halaman Bank Musik:
+  - tabel dengan saringan mood, BPM, dan lisensi;
+  - pemutar dengan waveform;
+  - formulir mood dan lisensi;
+  - stok per mood dan kartu saran lagu;
+  - unggah ke inbox.
+- Konfigurasi baru `music:`: 9 mood dengan rentang BPM dan kata kunci, bagian cerita, dan patokan stok.
+- Panduan `docs/panduan/11-bank-musik.md`; panduan 05 dan 06b serta glosarium diperbarui.
+
 ### Fase 10 – Kalender konten
 - Ritme konten di `config.yaml` (`calendar:`): satu video panjang tiap 1–4 minggu pada hari
   tayang tetap, Shorts per siklus, target setahun, patokan bank video, target jam kerja per video.

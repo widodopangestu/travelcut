@@ -76,6 +76,31 @@ struct CalendarConfig {
 TC_DEFINE_JSON(CalendarConfig, cycle_days, upload_weekday, cycle_start, long_videos_per_cycle, shorts_per_cycle,
                yearly_target, min_bank, stale_footage_days, review_every_days, target_hours_per_video)
 
+// One mood of the Bank Musik (Fase 11): a fixed list the AI and the edit plan choose from.
+struct MusicMood {
+    std::string id;
+    std::string label;
+    int bpm_min{0};
+    int bpm_max{0};
+    std::string hint;                 // instruments and feeling, for tagging and search suggestions
+    std::vector<std::string> search;  // search words for the music sites (English)
+};
+TC_DEFINE_JSON(MusicMood, id, label, bpm_min, bpm_max, hint, search)
+
+struct StoryPart {
+    std::string id;
+    std::string label;
+    std::vector<std::string> sections;  // section ids of the formats that belong to this part
+};
+TC_DEFINE_JSON(StoryPart, id, label, sections)
+
+struct MusicConfig {
+    int min_tracks_per_mood{3};  // fewer usable songs: the mood shows up in "Saran lagu"
+    std::vector<MusicMood> moods;
+    std::vector<StoryPart> story_parts;
+};
+TC_DEFINE_JSON(MusicConfig, min_tracks_per_mood, moods, story_parts)
+
 struct ServerConfig {
     int port{8080};
     bool lan{false};
@@ -92,11 +117,12 @@ struct Config {
     ServerConfig server;
     ShortsConfig shorts;
     CalendarConfig calendar;
+    MusicConfig music;
 
     // Ollama models referenced by routing and fallback, without the "ollama:" prefix, sorted.
     [[nodiscard]] std::vector<std::string> ollama_models() const;
 };
-TC_DEFINE_JSON(Config, schema_version, tools, ollama, whisper, llm, render, server, shorts, calendar)
+TC_DEFINE_JSON(Config, schema_version, tools, ollama, whisper, llm, render, server, shorts, calendar, music)
 
 struct StyleColors {
     std::string primary;

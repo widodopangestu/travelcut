@@ -20,7 +20,7 @@ models::MusicTrack track(const std::string& id, const std::string& mood, double 
 }
 
 MusicRequest request(std::vector<std::pair<std::string, std::string>> sections, std::vector<double> durations) {
-    return MusicRequest{"pantai-juli", "panduan_keluarga", std::move(sections), std::move(durations)};
+    return MusicRequest{"pantai-juli", "panduan_keluarga", std::move(sections), std::move(durations), {}};
 }
 
 std::set<std::string> all(const models::MusicLibrary& lib) {
@@ -84,21 +84,22 @@ TEST_CASE("only the five most recent other projects count", "[music]") {
     CHECK(recent == std::set<std::string>{"t2", "t3", "t4", "t5", "t6"});
 }
 
-TEST_CASE("missing moods, files and licences give warnings", "[music]") {
+TEST_CASE("missing moods and files give warnings", "[music]") {
     models::MusicLibrary lib;
     lib.tracks = {track("x", "pantai_ceria", 100, ""), track("hilang", "gunung_tenang", 100)};
+    // Licenses are checked before picking (MusicStage leaves unlicensed songs out of `available`).
     const auto choice = pick_music(request({{"spot", "gunung_tenang"}}, {60}), lib, {}, {"x"});
     REQUIRE(choice.plan.cues.size() == 1);
     CHECK(choice.plan.cues[0].track_id == "x");
-    REQUIRE(choice.warnings.size() == 2);
+    REQUIRE(choice.warnings.size() == 1);
     CHECK_THAT(choice.warnings[0], ContainsSubstring("mood \"gunung_tenang\""));
-    CHECK_THAT(choice.warnings[1], ContainsSubstring("belum punya data lisensi"));
+    CHECK_THAT(choice.warnings[0], ContainsSubstring("Bank Musik"));
 
     const auto none = pick_music(request({{"spot", "santai"}}, {60}), lib, {}, {});
     CHECK(none.plan.cues.empty());
-    CHECK_THAT(none.warnings.at(0), ContainsSubstring("music/library"));
+    CHECK_THAT(none.warnings.at(0), ContainsSubstring("lisensinya lengkap"));
     const auto empty = pick_music(request({{"spot", "santai"}}, {60}), {}, {}, {});
-    CHECK_THAT(empty.warnings.at(0), ContainsSubstring("music_library.json"));
+    CHECK_THAT(empty.warnings.at(0), ContainsSubstring("Belum ada lagu di Bank Musik"));
 }
 
 TEST_CASE("history keeps one entry per song and replaces this project's old choice", "[music]") {
@@ -113,4 +114,26 @@ TEST_CASE("history keeps one entry per song and replaces this project's old choi
     CHECK(history.uses[1].track_id == "a");
     CHECK(history.uses[2].track_id == "b");
     CHECK(history.uses[2].used_at == "t1");
+}
+
+TEST_CASE("a song tagged for the story part wins a tie and starts after its silence", "[music]") {
+    models::MusicLibrary lib;
+    auto a = track("a", "santai", 100);
+    a.story_parts = {"penutup"};
+    auto b = track("b", "santai", 100);
+    b.story_parts = {"kuliner"};
+    b.analysis = models::MusicAnalysis{};
+    b.analysis->start_s = 1.5;
+    auto c = track("c", "santai", 100);  // not tagged: fits every part
+    lib.tracks = {a, b, c};
+    auto req = request({{"kuliner", "santai"}}, {30});
+    req.story_parts = {"kuliner"};
+    auto choice = pick_music(req, lib, {}, all(lib));
+    REQUIRE(choice.plan.cues.size() == 1);
+    CHECK(choice.plan.cues[0].track_id == "b");
+    CHECK(choice.plan.cues[0].start_offset_s == 1.5);
+    req.story_parts = {"penutup"};
+    CHECK(pick_music(req, lib, {}, all(lib)).plan.cues[0].track_id == "a");
+    req.story_parts = {"puncak"};  // nobody tagged it: the untagged song beats the others
+    CHECK(pick_music(req, lib, {}, all(lib)).plan.cues[0].track_id == "c");
 }

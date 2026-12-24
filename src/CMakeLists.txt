@@ -8,6 +8,8 @@ add_library(travelcut_core STATIC
   app/ShotJobs.cpp
   app/TripData.cpp
   app/ContentCalendar.cpp
+  app/MusicBank.cpp
+  app/MusicJobs.cpp
   app/JobManager.cpp
   app/ManualTasks.cpp
   app/Pipeline.cpp
@@ -23,6 +25,7 @@ add_library(travelcut_core STATIC
   core/FileLock.cpp
   core/FootageQuality.cpp
   core/Format.cpp
+  core/MusicCatalog.cpp
   core/MusicPicker.cpp
   core/FrameAnalysis.cpp
   core/Glossary.cpp
@@ -47,6 +50,7 @@ add_library(travelcut_core STATIC
   core/ShotListRules.cpp
   core/ShotSync.cpp
   core/Cards.cpp
+  core/AudioAnalysis.cpp
   core/Calendar.cpp
   core/WorkTime.cpp
   core/CropPath.cpp

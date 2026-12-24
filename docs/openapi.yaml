@@ -186,7 +186,8 @@ paths:
           $ref: '#/components/responses/NotFound'
   /api/projects/{id}/status:
     patch:
-      summary: Ubah status proyek. siap_upload/terjadwal butuh laporan kualitas terbaru tanpa temuan merah; terjadwal butuh tanggal tayang
+      summary: Ubah status proyek. siap_upload/terjadwal butuh laporan kualitas terbaru tanpa temuan merah; terjadwal butuh
+        tanggal tayang
       tags:
       - Proyek
       parameters:
@@ -1321,16 +1322,16 @@ paths:
           $ref: '#/components/responses/NotFound'
   /api/music:
     get:
-      summary: Perpustakaan musik
+      summary: 'Bank Musik: lagu, status lisensi, stok per mood, inbox, dan pekerjaan yang berjalan'
       tags:
-      - Lain-lain
+      - Bank Musik
       responses:
         '200':
           description: Berhasil
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/MusicLibrary'
+                $ref: '#/components/schemas/MusicBank'
   /api/settings:
     get:
       summary: config.yaml dan style.yaml (sudah digabung dengan nilai bawaan)
@@ -1701,6 +1702,191 @@ paths:
                 format: binary
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/music/import:
+    post:
+      summary: Proses lagu baru di music/inbox/ (analisis audio, label mood, pindah ke music/library/)
+      tags:
+      - Bank Musik
+      responses:
+        '202':
+          description: Diterima; dikerjakan di latar belakang
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MusicJob'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/music/suggestions:
+    post:
+      summary: Buat "Saran lagu yang perlu dicari" (AI, atau daftar mood bila AI tidak ada)
+      tags:
+      - Bank Musik
+      responses:
+        '202':
+          description: Diterima; dikerjakan di latar belakang
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MusicJob'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/music/upload:
+    post:
+      summary: Unggah lagu atau file bukti ke music/inbox/ (isi body = isi file)
+      tags:
+      - Bank Musik
+      parameters:
+      - name: name
+        in: query
+        required: true
+        schema:
+          type: string
+        description: Nama file asli
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: Tersimpan di inbox
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - name
+                properties:
+                  name:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/music/{id}:
+    patch:
+      summary: Ubah judul, artis, mood, bagian cerita, vokal, atau data lisensi lagu
+      tags:
+      - Bank Musik
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ID lagu
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                title:
+                  type: string
+                artist:
+                  type: string
+                moods:
+                  type: array
+                  items:
+                    type: string
+                story_parts:
+                  type: array
+                  items:
+                    type: string
+                vocal:
+                  type:
+                  - boolean
+                  - 'null'
+                source:
+                  type: string
+                  enum:
+                  - youtube_audio_library
+                  - ncs
+                  - pixabay
+                  - fma
+                  - incompetech
+                  - lainnya
+                  - ''
+                source_name:
+                  type: string
+                license:
+                  type: string
+                source_url:
+                  type: string
+                credit:
+                  type: string
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/music_library.schema.json#/properties/tracks/items
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/music/{id}/proof:
+    put:
+      summary: Simpan file bukti lisensi di samping lagu (<id>.lisensi.<ext>)
+      tags:
+      - Bank Musik
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ID lagu
+      - name: name
+        in: query
+        required: true
+        schema:
+          type: string
+        description: Nama file asli
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/music_library.schema.json#/properties/tracks/items
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/music/{id}/label:
+    post:
+      summary: Minta AI memberi label mood lagi untuk satu lagu
+      tags:
+      - Bank Musik
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: ID lagu
+      responses:
+        '202':
+          description: Diterima; dikerjakan di latar belakang
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MusicJob'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 components:
   securitySchemes:
     bearerAuth:
@@ -2548,6 +2734,190 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/WorkStep'
+    MusicTrackView:
+      allOf:
+      - $ref: ../schemas/music_library.schema.json#/properties/tracks/items
+      - type: object
+        required:
+        - source_label
+        - usable
+        - file_exists
+        - license_missing
+        - license_warnings
+        - usage
+        properties:
+          source_label:
+            type: string
+          usable:
+            type: boolean
+            description: 'Lisensi lengkap dan file ada: boleh dipakai tahap music/render'
+          file_exists:
+            type: boolean
+          license_missing:
+            type: array
+            items:
+              type: string
+          license_warnings:
+            type: array
+            items:
+              type: string
+            description: Peringatan lisensi NC/ND
+          usage:
+            type: object
+            required:
+            - uses
+            - projects
+            - overused
+            properties:
+              uses:
+                type: integer
+              projects:
+                type: integer
+              overused:
+                type: boolean
+              last_used:
+                type: string
+    MoodStock:
+      type: object
+      required:
+      - id
+      - label
+      - usable
+      - incomplete
+      - target
+      - short_by
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        usable:
+          type: integer
+        incomplete:
+          type: integer
+        target:
+          type: integer
+        short_by:
+          type: integer
+    MusicJob:
+      type: object
+      required:
+      - running
+      - kind
+      - track
+      - percent
+      - message
+      - last_kind
+      - last_ok
+      - last_message
+      - finished_at
+      properties:
+        running:
+          type: boolean
+        kind:
+          type: string
+          description: impor, label, atau saran
+        track:
+          type: string
+        percent:
+          type: number
+        message:
+          type: string
+        last_kind:
+          type: string
+        last_ok:
+          type: boolean
+        last_message:
+          type: string
+        finished_at:
+          type: string
+    SongSearchList:
+      $ref: ../schemas/song_search.schema.json
+    MusicBank:
+      type: object
+      required:
+      - schema_version
+      - tracks
+      - stock
+      - moods
+      - story_parts
+      - sources
+      - inbox
+      - inbox_folder
+      - suggestions
+      properties:
+        schema_version:
+          type: integer
+        tracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/MusicTrackView'
+        stock:
+          type: object
+          required:
+          - moods
+          - usable
+          - incomplete
+          - untagged
+          properties:
+            moods:
+              type: array
+              items:
+                $ref: '#/components/schemas/MoodStock'
+            usable:
+              type: integer
+            incomplete:
+              type: integer
+            untagged:
+              type: array
+              items:
+                type: string
+        moods:
+          type: array
+          items:
+            $ref: ../schemas/config.schema.json#/properties/music/properties/moods/items
+        story_parts:
+          type: array
+          items:
+            $ref: ../schemas/config.schema.json#/properties/music/properties/story_parts/items
+        sources:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - label
+            properties:
+              id:
+                type: string
+              label:
+                type: string
+        inbox:
+          type: array
+          items:
+            type: object
+            required:
+            - name
+            - size
+            - settling
+            - song
+            properties:
+              name:
+                type: string
+              size:
+                type: integer
+              settling:
+                type: boolean
+              song:
+                type: boolean
+        inbox_folder:
+          type: string
+        suggestions:
+          oneOf:
+          - $ref: '#/components/schemas/SongSearchList'
+          - type: 'null'
+        job:
+          $ref: '#/components/schemas/MusicJob'
   responses:
     Ok:
       description: Berhasil
@@ -2599,3 +2969,6 @@ components:
       content:
         application/json:
           schema: *id009
+tags:
+- name: Bank Musik
+  description: 'Lagu bebas royalti: inbox, analisis audio, mood, lisensi, saran lagu (Fase 11)'

@@ -263,6 +263,44 @@ int main(int argc, char** argv) {
     calendar_cmd->add_flag("--json", calendar_args.json, "Tampilkan dalam format JSON (termasuk jam kerja per video)");
     tc::cli::localize(*calendar_cmd);
 
+    tc::cli::MusicArgs music_args;
+    auto* music_cmd = app.add_subcommand(
+        "music", "Bank Musik: impor lagu dari music/inbox/, isi lisensi, mood, dan saran lagu yang perlu dicari");
+    music_cmd->group("PERINTAH");
+    music_cmd->require_subcommand(1);
+    tc::cli::localize(*music_cmd);
+    auto* music_import = music_cmd->add_subcommand(
+        "import", "Proses lagu baru di music/inbox/: analisis tempo, energi, loudness, vokal, lalu label mood");
+    music_import->add_flag("--tanpa-ai", music_args.no_ai, "Mood dari pengukuran saja, tanpa AI");
+    auto* music_list = music_cmd->add_subcommand("list", "Daftar lagu, status lisensi, dan stok per mood");
+    music_list->add_flag("--json", music_args.json, "Tampilkan dalam format JSON");
+    auto* music_edit = music_cmd->add_subcommand("edit", "Ubah judul, artis, mood, bagian cerita, atau vokal lagu");
+    music_edit->add_option("lagu", music_args.track, "ID lagu (lihat travelcut music list)")->required();
+    music_edit->add_option("--judul", music_args.title, "Judul lagu");
+    music_edit->add_option("--artis", music_args.artist, "Nama artis");
+    music_edit->add_option("--mood", music_args.moods, "Mood, dipisah koma (dari daftar di config.yaml bagian music)");
+    music_edit->add_option("--bagian", music_args.story_parts, "Bagian cerita yang cocok, dipisah koma");
+    music_edit->add_option("--vokal", music_args.vocal, "Ada vokal? ya, tidak, atau otomatis");
+    auto* music_license =
+        music_cmd->add_subcommand("license", "Isi data lisensi lagu (wajib lengkap sebelum lagu bisa dipakai)");
+    music_license->add_option("lagu", music_args.track, "ID lagu (lihat travelcut music list)")->required();
+    music_license->add_option("--sumber", music_args.source,
+                              "Sumber: youtube_audio_library, ncs, pixabay, fma, incompetech, atau lainnya");
+    music_license->add_option("--nama-sumber", music_args.source_name, "Nama situs jika --sumber lainnya");
+    music_license->add_option("--lisensi", music_args.license, "Jenis lisensi, misalnya \"CC BY 4.0\"");
+    music_license->add_option("--url", music_args.url, "URL halaman lagu tempat mengunduh (https://...)");
+    music_license->add_option("--bukti", music_args.proof,
+                              "File bukti lisensi (tangkapan layar, PDF); disalin ke samping lagu");
+    music_license->add_option("--kredit", music_args.credit, "Teks kredit untuk deskripsi video");
+    auto* music_label = music_cmd->add_subcommand("label", "Minta AI memberi label mood lagi untuk satu lagu");
+    music_label->add_option("lagu", music_args.track, "ID lagu")->required();
+    auto* music_report = music_cmd->add_subcommand(
+        "report", "Laporan stok per mood, lagu yang sering dipakai, dan saran lagu yang perlu dicari");
+    music_report->add_flag("--tanpa-ai", music_args.no_ai, "Saran dari daftar mood saja, tanpa AI");
+    for (auto* sub : {music_import, music_list, music_edit, music_license, music_label, music_report}) {
+        tc::cli::localize(*sub);
+    }
+
     tc::cli::ReviewArgs review_args;
     auto* review_cmd = app.add_subcommand(
         "review", "Evaluasi keluarga tiap 3 bulan: ringkasan periode ini, atau simpan jawaban dengan --seru");
@@ -407,6 +445,12 @@ int main(int argc, char** argv) {
     }
     if (calendar_cmd->parsed()) {
         return tc::cli::cmd_calendar(*paths, *config, calendar_args);
+    }
+    if (music_cmd->parsed()) {
+        for (auto* sub : music_cmd->get_subcommands()) {
+            music_args.action = sub->get_name();
+        }
+        return tc::cli::cmd_music(*paths, *config, music_args, verbose);
     }
     if (review_cmd->parsed()) {
         return tc::cli::cmd_review(*paths, *config, review_args);

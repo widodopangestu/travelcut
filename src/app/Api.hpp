@@ -9,6 +9,7 @@
 #include <nlohmann/json.hpp>
 
 #include "app/JobManager.hpp"
+#include "app/MusicJobs.hpp"
 #include "app/Pipeline.hpp"
 #include "core/Config.hpp"
 #include "core/Doctor.hpp"
@@ -60,6 +61,7 @@ struct ApiDeps {
     // First-run tour: makes the example project (synthetic clips, or `samples_dir` when asked).
     std::function<Result<models::Project>(bool use_samples)> create_sample;
     std::optional<std::filesystem::path> samples_dir;
+    MusicJobs* music{nullptr};  // Bank Musik worker (null: those endpoints answer 400)
 };
 
 class Api {
@@ -85,6 +87,7 @@ private:
     void register_shot_routes();
     void register_format_routes();
     void register_calendar_routes();
+    void register_music_routes();
 
     ApiDeps deps_;
     std::vector<Route> routes_;
