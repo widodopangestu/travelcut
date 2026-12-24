@@ -1,0 +1,571 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/quality.schema.json",
+  "title": "data/quality.yaml",
+  "type": "object",
+  "definitions": {
+    "groups": {
+      "type": "object",
+      "properties": {
+        "footage": {
+          "type": "object",
+          "properties": {
+            "shake_minor": {
+              "type": "number",
+              "minimum": 0
+            },
+            "shake_major": {
+              "type": "number",
+              "minimum": 0
+            },
+            "blur_minor": {
+              "type": "number",
+              "minimum": 0
+            },
+            "blur_major": {
+              "type": "number",
+              "minimum": 0
+            },
+            "dark_mean": {
+              "type": "number",
+              "minimum": 0
+            },
+            "dark_fraction": {
+              "type": "number",
+              "minimum": 0
+            },
+            "dark_mean_major": {
+              "type": "number",
+              "minimum": 0
+            },
+            "bright_mean": {
+              "type": "number",
+              "minimum": 0
+            },
+            "bright_fraction": {
+              "type": "number",
+              "minimum": 0
+            },
+            "bright_fraction_major": {
+              "type": "number",
+              "minimum": 0
+            },
+            "too_short_s": {
+              "type": "number",
+              "minimum": 0
+            },
+            "wind_minor": {
+              "type": "number",
+              "minimum": 0
+            },
+            "wind_major": {
+              "type": "number",
+              "minimum": 0
+            },
+            "noise_minor": {
+              "type": "number",
+              "minimum": 0
+            },
+            "clipping_minor": {
+              "type": "number",
+              "minimum": 0
+            },
+            "clipping_major": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "hook": {
+          "type": "object",
+          "properties": {
+            "max_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "logo_max_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "rhythm": {
+          "type": "object",
+          "properties": {
+            "broll_max_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "static_max_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "audio": {
+          "type": "object",
+          "properties": {
+            "target_lufs": {
+              "type": "number"
+            },
+            "lufs_tolerance": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "lufs_red_tolerance": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "true_peak_max_db": {
+              "type": "number"
+            },
+            "true_peak_red_db": {
+              "type": "number"
+            },
+            "silence_db": {
+              "type": "number",
+              "maximum": 0
+            },
+            "silence_max_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "silence_red_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "image": {
+          "type": "object",
+          "properties": {
+            "black_pixel_threshold": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            },
+            "black_min_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "black_red_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "freeze_noise_db": {
+              "type": "number",
+              "maximum": 0
+            },
+            "freeze_max_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "freeze_red_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "text": {
+          "type": "object",
+          "properties": {
+            "max_lines": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "min_duration_s": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "subtitles": {
+          "type": "object",
+          "properties": {
+            "max_chars_per_line": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_lines": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "place_max_typos": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "thumbnail": {
+          "type": "object",
+          "properties": {
+            "width": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_words": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_bytes": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "small_width": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "min_contrast": {
+              "type": "number",
+              "minimum": 1
+            },
+            "min_contrast_red": {
+              "type": "number",
+              "minimum": 1
+            },
+            "min_text_height_px": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "title": {
+          "type": "object",
+          "properties": {
+            "max_chars": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_chars_red": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "keyword_max_position": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "chapters": {
+          "type": "object",
+          "properties": {
+            "min_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "min_length_s": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "footage": {
+      "type": "object",
+      "properties": {
+        "shake_minor": {
+          "type": "number",
+          "minimum": 0
+        },
+        "shake_major": {
+          "type": "number",
+          "minimum": 0
+        },
+        "blur_minor": {
+          "type": "number",
+          "minimum": 0
+        },
+        "blur_major": {
+          "type": "number",
+          "minimum": 0
+        },
+        "dark_mean": {
+          "type": "number",
+          "minimum": 0
+        },
+        "dark_fraction": {
+          "type": "number",
+          "minimum": 0
+        },
+        "dark_mean_major": {
+          "type": "number",
+          "minimum": 0
+        },
+        "bright_mean": {
+          "type": "number",
+          "minimum": 0
+        },
+        "bright_fraction": {
+          "type": "number",
+          "minimum": 0
+        },
+        "bright_fraction_major": {
+          "type": "number",
+          "minimum": 0
+        },
+        "too_short_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "wind_minor": {
+          "type": "number",
+          "minimum": 0
+        },
+        "wind_major": {
+          "type": "number",
+          "minimum": 0
+        },
+        "noise_minor": {
+          "type": "number",
+          "minimum": 0
+        },
+        "clipping_minor": {
+          "type": "number",
+          "minimum": 0
+        },
+        "clipping_major": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "hook": {
+      "type": "object",
+      "properties": {
+        "max_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "logo_max_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "rhythm": {
+      "type": "object",
+      "properties": {
+        "broll_max_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "static_max_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "audio": {
+      "type": "object",
+      "properties": {
+        "target_lufs": {
+          "type": "number"
+        },
+        "lufs_tolerance": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "lufs_red_tolerance": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "true_peak_max_db": {
+          "type": "number"
+        },
+        "true_peak_red_db": {
+          "type": "number"
+        },
+        "silence_db": {
+          "type": "number",
+          "maximum": 0
+        },
+        "silence_max_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "silence_red_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "image": {
+      "type": "object",
+      "properties": {
+        "black_pixel_threshold": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "black_min_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "black_red_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "freeze_noise_db": {
+          "type": "number",
+          "maximum": 0
+        },
+        "freeze_max_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "freeze_red_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "text": {
+      "type": "object",
+      "properties": {
+        "max_lines": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "min_duration_s": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "subtitles": {
+      "type": "object",
+      "properties": {
+        "max_chars_per_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_lines": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "place_max_typos": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "thumbnail": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_words": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "small_width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "min_contrast": {
+          "type": "number",
+          "minimum": 1
+        },
+        "min_contrast_red": {
+          "type": "number",
+          "minimum": 1
+        },
+        "min_text_height_px": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "title": {
+      "type": "object",
+      "properties": {
+        "max_chars": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_chars_red": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "keyword_max_position": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "chapters": {
+      "type": "object",
+      "properties": {
+        "min_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "min_length_s": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "formats": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/groups"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "footage",
+    "hook",
+    "rhythm",
+    "audio",
+    "image",
+    "text",
+    "subtitles",
+    "thumbnail",
+    "title",
+    "chapters"
+  ]
+}

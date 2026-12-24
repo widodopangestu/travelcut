@@ -41,6 +41,8 @@ public:
     [[nodiscard]] std::filesystem::path style_file() const { return root_ / "style.yaml"; }
     [[nodiscard]] std::filesystem::path data_dir() const { return root_ / "data"; }
     [[nodiscard]] std::filesystem::path glossary_file() const { return data_dir() / "glossary.yaml"; }
+    [[nodiscard]] std::filesystem::path quality_file() const { return data_dir() / "quality.yaml"; }
+    [[nodiscard]] std::filesystem::path safe_zones_file() const { return data_dir() / "safe_zones.yaml"; }
     [[nodiscard]] std::filesystem::path models_dir() const { return root_ / "models"; }
     [[nodiscard]] std::filesystem::path music_dir() const { return root_ / "music"; }
     [[nodiscard]] std::filesystem::path music_library_dir() const { return music_dir() / "library"; }

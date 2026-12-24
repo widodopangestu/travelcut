@@ -43,6 +43,11 @@ struct ThumbnailStyle {
 
 // A 1280x720 JPEG: the frame cropped to fill 16:9 and made a little more vivid, the text
 // (upper case, outlined, with shadow) in the chosen layout, metadata stripped.
+// The same picture without any text, for finding where the text went (quality check). JPEG,
+// because OpenCV is built without PNG support.
+std::vector<std::string> thumbnail_base_args(const ToolsConfig& tools, const std::filesystem::path& frame,
+                                             const std::filesystem::path& output);
+
 std::vector<std::string> thumbnail_args(const ToolsConfig& tools, const std::filesystem::path& frame,
                                         std::string_view text, ThumbnailLayout layout, const ThumbnailStyle& style,
                                         const std::filesystem::path& output);

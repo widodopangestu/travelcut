@@ -14,6 +14,7 @@ add_library(travelcut_core STATIC
   core/FrameAnalysis.cpp
   core/Glossary.cpp
   core/JsonFile.cpp
+  core/ImageSize.cpp
   core/Keyframes.cpp
   core/Logging.cpp
   core/Migration.cpp
@@ -24,12 +25,15 @@ add_library(travelcut_core STATIC
   core/Prompt.cpp
   core/Redact.cpp
   core/SceneDetector.cpp
+  core/QualityChecker.cpp
+  core/QualityStandard.cpp
   core/Schema.cpp
   core/Sha256.cpp
   core/Speech.cpp
   core/StoryInput.cpp
   core/Subtitles.cpp
   core/ThumbnailPicker.cpp
+  core/ThumbnailReadability.cpp
   core/Timeline.cpp
   core/TimeUtil.cpp
   core/Yaml.cpp
@@ -39,6 +43,7 @@ add_library(travelcut_core STATIC
   services/FFmpeg.cpp
   services/GpuScheduler.cpp
   services/Magick.cpp
+  services/QualityProbe.cpp
   services/RenderArgs.cpp
   services/ReprocProcessRunner.cpp
   services/SystemProbe.cpp
@@ -51,6 +56,7 @@ add_library(travelcut_core STATIC
   stages/MusicStage.cpp
   stages/PlanStage.cpp
   stages/PublishStages.cpp
+  stages/QualityStage.cpp
   stages/RenderStage.cpp
   stages/StageRunner.cpp
   stages/TranscribeStage.cpp)

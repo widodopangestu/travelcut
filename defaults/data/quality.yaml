@@ -1,0 +1,85 @@
+# Standar kualitas video untuk `travelcut check` (lihat docs/panduan/06b-pemeriksa-kualitas.md).
+# Ubah angka di sini untuk semua video, atau tulis hanya yang berbeda di bagian `formats`
+# untuk satu format video. "kuning" = peringatan, "merah" = harus diperbaiki sebelum upload.
+schema_version: 1
+
+# Pemeriksaan footage mentah saat analisis (lihat 03-analisis.md). Berlaku untuk proyek baru
+# atau setelah analisis diulang (travelcut run <proyek> --from analyze).
+footage:
+  shake_minor: 1.0       # goyang, % lebar frame per langkah
+  shake_major: 2.0
+  blur_minor: 30         # makin kecil makin buram
+  blur_major: 10
+  dark_mean: 45          # kecerahan rata-rata di bawah ini dianggap gelap ...
+  dark_fraction: 0.4     # ... jika berlaku untuk 40% frame
+  dark_mean_major: 25
+  bright_mean: 205       # terlalu terang ...
+  bright_fraction: 0.3
+  bright_fraction_major: 0.6
+  too_short_s: 3         # klip lebih pendek dari ini
+  wind_minor: 0.3        # bagian suara yang tertiup angin
+  wind_major: 0.6
+  noise_minor: 0.5       # bagian suara dengan bising (ombak, air terjun)
+  clipping_minor: 0.05   # bagian suara yang pecah
+  clipping_major: 0.2
+
+hook:
+  max_s: 15              # bagian pembuka (momen terkuat) selesai dalam 15 detik pertama
+  logo_max_s: 3          # logo channel paling lama 3 detik, sesudah hook
+
+rhythm:
+  broll_max_s: 8         # potongan tanpa suara bicara paling lama 8 detik (kuning)
+  static_max_s: 20       # potongan tanpa bicara lebih dari 20 detik (merah)
+
+audio:
+  target_lufs: -14
+  lufs_tolerance: 1      # kuning di luar -15..-13 LUFS
+  lufs_red_tolerance: 2  # merah di luar -16..-12 LUFS
+  true_peak_max_db: -1   # kuning di atas -1 dBTP
+  true_peak_red_db: 0    # merah di atas 0 dBTP (pasti pecah)
+  silence_db: -50        # di bawah ini dianggap hening
+  silence_max_s: 2       # hening lebih dari 2 detik: kuning
+  silence_red_s: 5       # hening lebih dari 5 detik: merah
+
+image:
+  black_pixel_threshold: 0.10  # piksel lebih gelap dari 10% dianggap hitam
+  black_min_s: 0.5       # gambar hitam 0,5 detik atau lebih: kuning
+  black_red_s: 1.5       # gambar hitam 1,5 detik atau lebih: merah
+  freeze_noise_db: -60   # makin kecil makin ketat menganggap gambar "diam"
+  freeze_max_s: 3        # gambar beku 3 detik atau lebih: kuning
+  freeze_red_s: 6        # gambar beku 6 detik atau lebih: merah
+
+text:
+  max_lines: 2
+  min_duration_s: 2      # teks di layar tampil minimal 2 detik
+
+subtitles:
+  max_chars_per_line: 42
+  max_lines: 2
+  place_max_typos: 2     # nama tempat yang mirip kamus istilah tapi beda ejaan
+
+thumbnail:
+  width: 1280
+  height: 720
+  max_words: 4
+  max_bytes: 2097152     # 2 MB, batas YouTube
+  small_width: 168       # lebar thumbnail di daftar video HP
+  min_contrast: 3.0      # rasio kontras teks terhadap sekitarnya (di bawah ini kuning)
+  min_contrast_red: 1.8  # di bawah ini merah
+  min_text_height_px: 6  # tinggi teks setelah diperkecil (di bawah ini kuning)
+
+title:
+  max_chars: 70          # lebih panjang terpotong di HP: kuning
+  max_chars_red: 100     # batas YouTube: merah
+  keyword_max_position: 30  # nama tempat sebaiknya mulai dalam 30 karakter pertama
+
+chapters:
+  min_count: 3
+  min_length_s: 10
+
+# Pengecualian per format video, misalnya:
+# formats:
+#   shorts:
+#     rhythm:
+#       broll_max_s: 5
+formats: {}

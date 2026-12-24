@@ -1,15 +1,20 @@
 // Music choice and render with the real ffmpeg on synthetic clips (preview size, so it is quick).
 
+#include <thread>
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "core/Document.hpp"
+#include "core/QualityChecker.hpp"
+#include "core/TimeUtil.hpp"
 #include "services/FFmpeg.hpp"
 #include "services/ProcessRunner.hpp"
 #include "services/SystemProbe.hpp"
 #include "stages/IngestStage.hpp"
 #include "stages/MusicStage.hpp"
 #include "stages/PublishStages.hpp"
+#include "stages/QualityStage.hpp"
 #include "stages/RenderStage.hpp"
 #include "support/StageFixture.hpp"
 
@@ -274,6 +279,38 @@ TEST_CASE("thumbnails and YouTube metadata from a rendered preview", "[publish][
     }
     CHECK_FALSE(fs::exists(f.project_dir() / "tmp" / "thumb-frame-1.png"));
 
+    // The finished preview passes the quality check: no red findings.
+    auto render_info = load_document<models::RenderInfo>(f.project_dir() / "render.uji.preview.json");
+    CHECK(render_info->end_screen_s == 3.0);
+    REQUIRE(render_info->overlays.size() == 1);
+    CHECK(render_info->overlays[0].text == "Pantai Contohsari");
+    CHECK(render_info->overlays[0].lines == 1);
+    // Regression: the PNG size was read with OpenCV, which is built without PNG support here.
+    CHECK(render_info->overlays[0].height > 10);
+    CHECK(render_info->overlays[0].width > 50);
+    CHECK(render_info->overlays[0].y + render_info->overlays[0].height == 310);  // bottom at 86% of 360
+    CHECK(std::abs(render_info->overlays[0].from_s - 2.5) < 0.01);               // 0.5 s into the segment at 2.0 s
+    for (const auto& t : set->items) {
+        REQUIRE(t.text_box.has_value());
+        CHECK(t.text_box->width > 200);
+    }
+    QualityStage check(f.process, QualityOptions{true, ""});
+    REQUIRE_FALSE(check.is_complete(ctx));
+    auto checked = check.run(ctx);
+    INFO((checked ? std::string() : checked.error().message + "\n" + checked.error().detail));
+    REQUIRE(checked.has_value());
+    CHECK(check.is_complete(ctx));
+    auto report = load_document<models::QualityReport>(f.project_dir() / "quality_report.json");
+    REQUIRE(report.has_value());
+    INFO(quality_report_text(*report, false));
+    CHECK(count_findings(report->findings).red == 0);
+    CHECK(report->preview);
+    for (const auto& finding : report->findings) {
+        if (finding.rule == "thumbnail.terbaca") {
+            CHECK(finding.level != models::FindingLevel::Red);
+        }
+    }
+
     // A changed plan makes both stages run again.
     auto plan = load_document<models::EditPlan>(f.project_dir() / "edit_plan.uji.json");
     plan->sections[0].chapter_title = "Halo";
@@ -401,4 +438,161 @@ TEST_CASE("render refuses an invalid plan and a full disk", "[render][integratio
     CHECK_THAT(invalid.error().message, ContainsSubstring("travelcut plan-edit trip"));
     auto music_again = MusicStage(f.process).run(ctx);
     REQUIRE_FALSE(music_again.has_value());
+}
+
+namespace {
+
+struct Violation {
+    std::string name;
+    std::vector<std::string> video_filter;  // extra ffmpeg arguments for the synthetic video
+    std::string rule;
+    models::FindingLevel level;
+};
+
+}  // namespace
+
+TEST_CASE("quality check finds each broken rule in synthetic videos", "[quality][integration]") {
+    RenderFixture f;
+    f.write_plan();
+    auto ctx = f.ctx();
+    const auto output = f.project_dir() / "output" / "trip.uji.preview.mp4";
+    fs::create_directories(output.parent_path());
+    const auto make_video = [&](const std::string& video_graph, const std::string& audio_graph,
+                                const std::vector<std::string>& extra) {
+        std::vector<std::string> args = {"-f",
+                                         "lavfi",
+                                         "-i",
+                                         "testsrc2=size=640x360:rate=30:duration=10",
+                                         "-f",
+                                         "lavfi",
+                                         "-i",
+                                         "sine=frequency=440:sample_rate=48000:duration=10",
+                                         "-filter_complex",
+                                         video_graph + ";" + audio_graph,
+                                         "-map",
+                                         "[v]",
+                                         "-map",
+                                         "[a]",
+                                         "-c:v",
+                                         "libx264",
+                                         "-preset",
+                                         "ultrafast",
+                                         "-pix_fmt",
+                                         "yuv420p",
+                                         "-c:a",
+                                         "aac",
+                                         "-map_metadata",
+                                         "-1"};
+        args.insert(args.end(), extra.begin(), extra.end());
+        args.push_back(output.string());
+        ffmpeg(args);
+    };
+    const std::string video = "[0:v]null[v]";
+    const std::string audio = "[1:a]loudnorm=I=-14:TP=-2:LRA=11[a]";
+    const auto write_render = [&] {
+        models::RenderInfo info;
+        info.format = "uji";
+        info.preview = true;
+        info.output = "output/trip.uji.preview.mp4";
+        info.duration_s = 10.0;
+        info.width = 640;
+        info.height = 360;
+        info.fps = 30;
+        info.rendered_at = now_iso8601_utc() + std::to_string(std::rand());  // NOLINT: a new render each time
+        info.end_screen_s = 3.0;
+        info.sections = {{"hook", "Pembuka", 0, 3}, {"isi", "Main", 3, 7}, {"penutup", "Pulang", 7, 10}};
+        REQUIRE(save_document(f.project_dir() / "render.uji.preview.json", info).has_value());
+        return info;
+    };
+    const auto check = [&]() {
+        QualityStage stage(f.process, QualityOptions{true, ""});
+        auto ran = stage.run(ctx);
+        INFO((ran ? std::string() : ran.error().message + "\n" + ran.error().detail));
+        REQUIRE(ran.has_value());
+        auto report = load_document<models::QualityReport>(f.project_dir() / "quality_report.json");
+        REQUIRE(report.has_value());
+        return *report;
+    };
+    const auto has = [](const models::QualityReport& r, std::string_view rule, models::FindingLevel level) {
+        return std::ranges::any_of(r.findings, [&](const auto& x) { return x.rule == rule && x.level == level; });
+    };
+
+    QualityStage missing(f.process, QualityOptions{true, ""});
+    auto none = missing.run(ctx);
+    REQUIRE_FALSE(none.has_value());
+    CHECK_THAT(none.error().message, ContainsSubstring("travelcut render trip --preview"));
+
+    // The clean synthetic video: nothing red in sound, picture or privacy.
+    make_video(video, audio, {});
+    write_render();
+    auto clean = check();
+    INFO(quality_report_text(clean, false));
+    CHECK(count_findings(clean.findings).red == 0);
+    CHECK(has(clean, "audio.loudness", models::FindingLevel::Green));
+    CHECK(has(clean, "gambar.beku", models::FindingLevel::Green));
+
+    const std::vector<Violation> violations = {
+        {"terlalu pelan",
+         {"[0:v]null[v]", "[1:a]loudnorm=I=-14:TP=-2:LRA=11,volume=-12dB[a]"},
+         "audio.loudness",
+         models::FindingLevel::Red},
+        {"gambar hitam",
+         {"[0:v]drawbox=enable='between(t,4,6)':color=black:t=fill[v]", audio},
+         "gambar.hitam",
+         models::FindingLevel::Red},
+        {"gambar beku",
+         {"[0:v]split[x][y];[x][y]freezeframes=first=30:last=240:replace=30[v]", audio},
+         "gambar.beku",
+         models::FindingLevel::Red},
+        {"hening",
+         {video, "[1:a]loudnorm=I=-14:TP=-2:LRA=11,volume=enable='between(t,2,8)':volume=0[a]"},
+         "audio.hening",
+         models::FindingLevel::Red}};
+    for (const auto& v : violations) {
+        INFO(v.name);
+        make_video(v.video_filter[0], v.video_filter[1], {});
+        write_render();
+        const auto report = check();
+        INFO(quality_report_text(report, false));
+        CHECK(has(report, v.rule, v.level));
+    }
+
+    // GPS left in the file.
+    make_video(video, audio, {"-metadata", "location=+06.1234+106.5678/"});
+    write_render();
+    CHECK(has(check(), "privasi.gps", models::FindingLevel::Red));
+
+    // Text outside the safe area, broken chapters, a song without licence: from the project files.
+    make_video(video, audio, {});
+    auto info = write_render();
+    info.overlays = {{"teks_lokasi", "Pantai Contohsari", 1.0, 4.0, 30, 330, 300, 28, 1}};
+    REQUIRE(save_document(f.project_dir() / "render.uji.preview.json", info).has_value());
+    models::YoutubeMetadata yt;
+    yt.format = "uji";
+    yt.titles = {"Pantai Contohsari bersama keluarga", "B Pantai", "C Pantai"};
+    yt.chapters = {{1, "Awal"}, {3, "Main"}};
+    REQUIRE(save_document(f.project_dir() / "youtube.json", yt).has_value());
+    models::MusicPlan music;
+    music.cues = {{"isi", "tanpa-lisensi", 0, -18, -10}};
+    REQUIRE(save_document(f.project_dir() / "music.json", music).has_value());
+    const auto report = check();
+    INFO(quality_report_text(report, false));
+    CHECK(has(report, "teks.area_aman", models::FindingLevel::Red));
+    CHECK(has(report, "chapter.awal", models::FindingLevel::Red));
+    CHECK(has(report, "chapter.jumlah", models::FindingLevel::Red));
+    CHECK(has(report, "hak.lisensi_musik", models::FindingLevel::NotApplicable));
+    CHECK(has(report, "privasi.blur", models::FindingLevel::NotApplicable));
+
+    // The report stays current until the render or one of the files it read changes.
+    CHECK(quality_report_current(f.paths, "trip", "uji", true));
+    CHECK(QualityStage(f.process, QualityOptions{true, ""}).is_complete(ctx));
+    CHECK_FALSE(quality_report_current(f.paths, "trip", "uji", false));
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    yt.titles[0] = "Judul baru";
+    REQUIRE(save_document(f.project_dir() / "youtube.json", yt).has_value());
+    CHECK_FALSE(quality_report_current(f.paths, "trip", "uji", true));
+    check();
+    CHECK(quality_report_current(f.paths, "trip", "uji", true));
+    write_render();
+    CHECK_FALSE(quality_report_current(f.paths, "trip", "uji", true));
 }

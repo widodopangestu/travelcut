@@ -31,4 +31,7 @@ std::string srt_timestamp(double seconds);
 // SubRip text, numbered from 1, with CRLF-free '\n' line endings.
 std::string to_srt(const std::vector<SubtitleCue>& cues);
 
+// Reads an .srt file (as written by to_srt or another tool); broken blocks are skipped.
+std::vector<SubtitleCue> parse_srt(std::string_view text);
+
 }  // namespace tc

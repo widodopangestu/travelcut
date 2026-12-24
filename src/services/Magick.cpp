@@ -75,15 +75,30 @@ std::string layout_name(ThumbnailLayout layout) {
     return "";
 }
 
+namespace {
+
+std::vector<std::string> thumbnail_frame_args(const ToolsConfig& tools, const std::filesystem::path& frame) {
+    const std::string size = std::to_string(kThumbWidth) + "x" + std::to_string(kThumbHeight);
+    return {
+        tools.magick, frame.string(),        "-resize", size + "^", "-gravity", "center", "-extent", size, "-modulate",
+        "100,115",    "-sigmoidal-contrast", "3x50%"};
+}
+
+}  // namespace
+
+std::vector<std::string> thumbnail_base_args(const ToolsConfig& tools, const std::filesystem::path& frame,
+                                             const std::filesystem::path& output) {
+    auto args = thumbnail_frame_args(tools, frame);
+    args.insert(args.end(), {"-quality", "95", "JPEG:" + output.string()});
+    return args;
+}
+
 std::vector<std::string> thumbnail_args(const ToolsConfig& tools, const std::filesystem::path& frame,
                                         std::string_view text, ThumbnailLayout layout, const ThumbnailStyle& style,
                                         const std::filesystem::path& output) {
     constexpr int kMargin = 56;
     constexpr int kPointSize = 118;
-    const std::string size = std::to_string(kThumbWidth) + "x" + std::to_string(kThumbHeight);
-    std::vector<std::string> args = {
-        tools.magick, frame.string(),        "-resize", size + "^", "-gravity", "center", "-extent", size, "-modulate",
-        "100,115",    "-sigmoidal-contrast", "3x50%"};
+    std::vector<std::string> args = thumbnail_frame_args(tools, frame);
     std::string fill = style.text_color;
     std::string gravity = "SouthWest";
     int text_width = kThumbWidth * 3 / 4;  // NOLINT(readability-magic-numbers)

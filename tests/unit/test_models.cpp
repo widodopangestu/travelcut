@@ -137,7 +137,8 @@ ThumbnailSet sample(ThumbnailSet* /*tag*/) {
     ThumbnailSet t;
     t.format = "panduan_keluarga";
     t.plan_hash = "abc";
-    t.items = {{"output/p.panduan_keluarga.thumb-1.jpg", "a", 12.5, "Pantai Rahasia!", "kiri_bawah"}};
+    t.items = {
+        {"output/p.panduan_keluarga.thumb-1.jpg", "a", 12.5, "Pantai Rahasia!", "kiri_bawah", Box{56, 400, 700, 260}}};
     t.warnings = {"x"};
     t.generated_by = gen();
     return t;
@@ -153,6 +154,8 @@ RenderInfo sample(RenderInfo* /*tag*/) {
     r.fps = 30.0;
     r.encoder = "libx264";
     r.plan_hash = "def";
+    r.end_screen_s = 20.0;
+    r.overlays = {{"teks_lokasi", "Pantai Contohsari", 2.5, 6.5, 115, 870, 600, 60, 1}};
     r.input_hash = "abc";
     r.rendered_at = "2026-07-21T10:00:00Z";
     r.sections = {{"hook", "Pembuka", 0.0, 5.0}};
@@ -178,8 +181,10 @@ QualityReport sample(QualityReport* /*tag*/) {
     QualityReport q;
     q.created_at = "2026-12-10T10:00:00Z";
     q.render_path = "output/final.mp4";
-    q.findings = {{"loudness", FindingLevel::Red, "Terlalu pelan", 12.0, std::string("hook")},
-                  {"blur_regions", FindingLevel::NotApplicable, "Belum berlaku", std::nullopt, std::nullopt}};
+    q.format = "panduan_keluarga";
+    q.rendered_at = "2026-12-10T09:00:00Z";
+    q.findings = {{"loudness", FindingLevel::Red, "Terlalu pelan", 12.0, std::string("hook"), "Render ulang"},
+                  {"blur_regions", FindingLevel::NotApplicable, "Belum berlaku", std::nullopt, std::nullopt, ""}};
     return q;
 }
 BackupStatus sample(BackupStatus* /*tag*/) {
