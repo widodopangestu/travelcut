@@ -26,7 +26,7 @@ struct LlmRequest {
     std::string scope;
     // Repair rounds: what was wrong with the previous answer, as "- ..." lines for the user. The
     // model reads the same list in `user`; "" = first round.
-    std::string problems{};
+    std::string problems;
 };
 
 struct LlmResponse {

@@ -41,7 +41,7 @@ struct ManualRequest {
     int prompt_version{0};
     std::string hash;
     std::string created_at;
-    std::string problems{};  // LlmRequest::problems, names hidden
+    std::string problems;  // LlmRequest::problems, names hidden
 };
 TC_DEFINE_JSON(ManualRequest, schema_version, task, key, prompt, prompt_version, hash, created_at, problems)
 
