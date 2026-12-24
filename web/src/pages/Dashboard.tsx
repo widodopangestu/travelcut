@@ -2,10 +2,11 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { api, call } from '../api/client';
-import { useCreateProject, useProjects, useRestoreProject, useProject } from '../api/queries';
+import { useCalendar, useCreateProject, useProjects, useRestoreProject, useProject } from '../api/queries';
 import type { ProjectSummary, Theme } from '../api/types';
 import { FolderPicker } from '../components/FolderPicker';
 import { NextStepBox } from '../components/NextStepBox';
+import { GentleNotes, RhythmSummary } from './Calendar';
 import { Badge, EmptyState, ErrorMessage, Loading, PageHeader, ProgressBar, Term, Tooltip } from '../components/ui';
 import { useLiveEvents } from '../hooks/JobEventsContext';
 import { stageLabel, statusLabel, themeLabel } from '../stages';
@@ -212,6 +213,26 @@ function Trash() {
   );
 }
 
+// Video bank, next upload day and up to two gentle reminders; the rest is on the Kalender page.
+function RhythmCard() {
+  const calendar = useCalendar();
+  if (!calendar.data) {
+    return null; // the project list matters more than a missing calendar
+  }
+  return (
+    <section className="card mb-6 space-y-3" aria-label="Bank video dan jadwal tayang">
+      <div className="flex items-center gap-2">
+        <h2 className="mr-auto text-lg font-semibold">Ritme konten</h2>
+        <Link to="/kalender" className="btn">
+          Buka kalender
+        </Link>
+      </div>
+      <RhythmSummary data={calendar.data} />
+      <GentleNotes notes={calendar.data.notes} limit={2} />
+    </section>
+  );
+}
+
 export function Dashboard() {
   const projects = useProjects();
   const [creating, setCreating] = useState(false);
@@ -240,6 +261,7 @@ export function Dashboard() {
           membuat proyek contoh dengan klip fiktif.
         </EmptyState>
       )}
+      {projects.data && projects.data.projects.length > 0 && <RhythmCard />}
       {projects.data && projects.data.projects.length > 0 && (
         <ul className="grid gap-4 md:grid-cols-2">
           {projects.data.projects.map((p) => (

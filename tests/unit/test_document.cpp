@@ -13,7 +13,7 @@ TEST_CASE("save and load a document", "[document]") {
     test::TempDir dir;
     const auto path = dir.path() / "work" / "p" / "worklog.json";
     models::WorkLog log;
-    log.manual.push_back({"tinjau", 30, "2026-12-07", ""});
+    log.manual.push_back({"tinjau", 30, "2026-12-07", "", std::nullopt});
     REQUIRE(save_document(path, log).has_value());
     CHECK_FALSE(std::filesystem::exists(path.string() + ".tmp"));
 

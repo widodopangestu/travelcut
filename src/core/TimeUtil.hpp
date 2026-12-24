@@ -14,6 +14,8 @@ std::string now_iso8601_utc();
 
 // Calendar date in UTC, e.g. "2026-12-18".
 std::string today_utc();
+// Calendar date in the computer's time zone (UTC if the zone is unknown).
+std::string today_local();
 
 // Normalises camera timestamps ("2024-07-01T09:15:22+0700", "2024-07-01 02:15:22",
 // "2024-07-01T02:15:22.000000Z") to "YYYY-MM-DDTHH:MM:SSZ" (UTC). Timestamps without a zone

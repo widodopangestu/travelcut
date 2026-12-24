@@ -58,6 +58,9 @@ export const pageHelp: Record<string, HelpTopic> = {
   'nilai-anak': { file: '09-format-tema.md', section: 'Nilai dari Anak-Anak' },
   'lokasi-wisata': { file: '09-format-tema.md', section: 'Perpustakaan Lokasi' },
   format: { file: '09-format-tema.md', section: 'Template format' },
+  kalender: { file: '10-kalender.md', section: 'Kalender konten' },
+  'evaluasi-3-bulanan': { file: '10-kalender.md', section: 'Evaluasi 3 bulanan' },
+  ritme: { file: '10-kalender.md', section: 'Mengatur ritme' },
 };
 
 export interface GlossaryEntry {

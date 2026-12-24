@@ -9,6 +9,7 @@ add_executable(travelcut_unit_tests
   unit/test_suncalc.cpp
   unit/test_shorts.cpp
   unit/test_format_theme.cpp
+  unit/test_calendar.cpp
   unit/test_shot_stages.cpp
   unit/test_backup.cpp
   unit/test_clip_order.cpp

@@ -25,10 +25,12 @@
 #define TC_STDIN_FD STDIN_FILENO
 #endif
 
+#include "app/ContentCalendar.hpp"
 #include "app/Pipeline.hpp"
 #include "app/Projects.hpp"
 #include "app/ShotJobs.hpp"
 #include "core/Backup.hpp"
+#include "core/Calendar.hpp"
 #include "core/ClipOrder.hpp"
 #include "core/Document.hpp"
 #include "core/JsonFile.hpp"
@@ -39,6 +41,7 @@
 #include "core/Schema.hpp"
 #include "core/ShotEvaluation.hpp"
 #include "core/TimeUtil.hpp"
+#include "core/WorkTime.hpp"
 #include "core/Yaml.hpp"
 #include "services/HttpClient.hpp"
 #include "services/ProcessRunner.hpp"
@@ -648,8 +651,6 @@ namespace tc::cli {
 
 namespace {
 
-constexpr double kMaxMinutesPerEntry = 24.0 * 60.0;
-
 std::string human_bytes(std::uint64_t bytes) {
     const auto b = static_cast<double>(bytes);
     if (b >= 1e9) {                                // NOLINT(readability-magic-numbers)
@@ -716,28 +717,12 @@ std::uint64_t remove_temporary(const fs::path& project_dir) {
 
 }  // namespace
 
-const std::vector<std::pair<std::string, std::string>>& worklog_steps() {
-    static const std::vector<std::pair<std::string, std::string>> steps = {
-        {"rencana_rekam", "Rencana rekam (brief, shot list)"},
-        {"di_lokasi", "Merekam di lokasi"},
-        {"malam", "Malam hari: salin, backup, proses"},
-        {"klip_scene", "Cek klip & scene"},
-        {"rencana_edit", "Rencana edit"},
-        {"narasi_musik", "Narasi & musik"},
-        {"preview", "Menonton preview & memperbaiki"},
-        {"final", "Render final & pemeriksa kualitas"},
-        {"publikasi", "Publikasi (thumbnail, judul, upload)"},
-        {"sesudah_tayang", "Sesudah tayang (komentar, analitik)"},
-        {"lainnya", "Lainnya"}};
-    return steps;
-}
-
 const std::vector<std::string>& temporary_folders() {
     static const std::vector<std::string> folders = {"render", "proxy", "keyframes", "tmp"};
     return folders;
 }
 
-int cmd_status(const Paths& paths, const std::string& project_id, const std::string& status) {
+int cmd_status(const Paths& paths, const std::string& project_id, const std::string& status, const std::string& date) {
     auto project = load_project(paths, project_id);
     if (!project) {
         print_error(project.error());
@@ -753,11 +738,18 @@ int cmd_status(const Paths& paths, const std::string& project_id, const std::str
         print_error(parsed.error());
         return kExitUsage;
     }
-    if (auto changed = change_project_status(paths, project_id, *parsed); !changed) {
+    auto changed = change_project_status(paths, project_id, *parsed,
+                                         date.empty() ? std::nullopt : std::optional<std::string>(date));
+    if (!changed) {
         print_error(changed.error());
         return kExitProblem;
     }
-    std::cout << "✔ Status proyek " << project_id << " sekarang: " << status << "\n";
+    std::cout << "✔ Status proyek " << project_id << " sekarang: " << status;
+    if (const auto& upload = changed->upload_date;
+        upload && (*parsed == models::ProjectStatus::Scheduled || !date.empty())) {
+        std::cout << " (tayang " << day_label(*upload) << ")";
+    }
+    std::cout << "\n";
     if (*parsed == models::ProjectStatus::Published) {
         std::cout << "Setelah video aman di YouTube, file sementara bisa dibersihkan: travelcut clean " << project_id
                   << "\n";
@@ -865,68 +857,198 @@ int cmd_worklog(const Paths& paths, const WorklogArgs& args) {
         print_error(project.error());
         return kExitProblem;
     }
-    const auto file = paths.project_file(args.project, models::DocumentTraits<models::WorkLog>::file_name);
-    models::WorkLog log;
-    if (auto loaded = load_document<models::WorkLog>(file)) {
-        log = std::move(*loaded);
-    } else if (loaded.error().code != ErrorCode::NotFound) {
-        print_error(loaded.error());
+    auto log = load_work_log(paths, args.project);
+    if (!log) {
+        print_error(log.error());
         return kExitProblem;
     }
-    const auto& steps = worklog_steps();
+    const auto& steps = work_steps();
     if (!args.step.empty()) {
-        if (std::ranges::none_of(steps, [&](const auto& s) { return s.first == args.step; })) {
-            std::string names;
-            for (const auto& s : steps) {
-                names += (names.empty() ? "" : ", ") + s.first;
-            }
-            std::cerr << "Kesalahan: langkah \"" << args.step << "\" tidak dikenal. Pilihan: " << names << ".\n";
-            return kExitUsage;
+        const models::ManualWork entry{args.step, args.minutes, args.date.empty() ? today_local() : args.date,
+                                       args.note, models::WorkSource::Manual};
+        auto added = add_manual_work(paths, args.project, entry);
+        if (!added) {
+            print_error(added.error());
+            return added.error().code == ErrorCode::InvalidArgument ? kExitUsage : kExitProblem;
         }
-        if (args.minutes <= 0.0 || args.minutes > kMaxMinutesPerEntry) {
-            std::cerr << "Kesalahan: menit harus lebih dari 0 dan paling banyak 1440 (24 jam).\n";
-            return kExitUsage;
-        }
-        const std::string date = args.date.empty() ? today_utc() : args.date;
-        if (date.size() != 10 || date[4] != '-' || date[7] != '-') {  // NOLINT(readability-magic-numbers)
-            std::cerr << "Kesalahan: tanggal harus berbentuk YYYY-MM-DD, misalnya 2026-07-20.\n";
-            return kExitUsage;
-        }
-        log.manual.push_back({args.step, args.minutes, date, args.note});
-        if (auto saved = save_document(file, log); !saved) {
-            print_error(saved.error());
-            return kExitProblem;
-        }
+        log = std::move(added);
         std::cout << std::format("✔ {:.0f} menit untuk {} dicatat.\n", args.minutes, args.step);
     }
 
-    std::map<std::string, double> manual;
-    double manual_total = 0.0;
-    for (const auto& m : log.manual) {
-        manual[m.step] += m.minutes;
-        manual_total += m.minutes;
-    }
+    const auto summary = summarize_work(*load_project(paths, args.project), *log);
     std::cout << "Kerja manual (menit):\n";
-    if (manual.empty()) {
+    if (summary.steps.empty()) {
         std::cout << "  belum ada. Catat dengan: travelcut worklog " << args.project << " <langkah> <menit>\n";
     }
     for (const auto& [id, label] : steps) {
-        if (const auto it = manual.find(id); it != manual.end()) {
+        if (const auto it = summary.steps.find(id); it != summary.steps.end()) {
             std::cout << std::format("  {:<16} {:>6.0f}  {}\n", id, it->second, label);
         }
     }
-    if (manual_total > 0.0) {
-        std::cout << std::format("  {:<16} {:>6.0f}  ({:.1f} jam)\n", "total", manual_total,
-                                 manual_total / 60.0);  // NOLINT(readability-magic-numbers)
+    if (summary.manual_min > 0.0) {
+        std::cout << std::format("  {:<16} {:>6.0f}  ({:.1f} jam", "total", summary.manual_min,
+                                 summary.manual_min / 60.0);  // NOLINT(readability-magic-numbers)
+        if (summary.auto_min > 0.0) {
+            std::cout << std::format(", {:.0f} menit dicatat otomatis dari web", summary.auto_min);
+        }
+        std::cout << ")\n";
     }
     std::map<std::string, double> machine;
-    for (const auto& r : log.stage_runs) {
+    for (const auto& r : log->stage_runs) {
         machine[r.stage] += r.duration_s;
     }
     if (!machine.empty()) {
         std::cout << "Waktu proses mesin (menit):\n";
         for (const auto& [stage, seconds] : machine) {
             std::cout << std::format("  {:<16} {:>6.1f}\n", stage, seconds / 60.0);  // NOLINT
+        }
+    }
+    return kExitOk;
+}
+
+int cmd_schedule(const Paths& paths, const ScheduleArgs& args) {
+    nlohmann::json changes = nlohmann::json::object();
+    if (!args.trip_start.empty()) {
+        changes["trip_start"] = args.trip_start;
+    }
+    if (!args.trip_end.empty()) {
+        changes["trip_end"] = args.trip_end;
+    }
+    if (!args.upload.empty()) {
+        changes["upload_date"] = args.upload == "kosong" ? nlohmann::json(nullptr) : nlohmann::json(args.upload);
+    }
+    if (!args.trip_type.empty()) {
+        changes["trip_type"] = args.trip_type;
+    }
+    auto project =
+        changes.empty() ? load_project(paths, args.project) : change_project_plan(paths, args.project, changes);
+    if (!project) {
+        print_error(project.error());
+        return project.error().code == ErrorCode::InvalidArgument ? kExitUsage : kExitProblem;
+    }
+    if (!changes.empty()) {
+        std::cout << "✔ Jadwal proyek " << args.project << " disimpan.\n";
+    }
+    const auto label = [](const std::optional<std::string>& d) {
+        return d ? day_label(*d) : std::string("(belum diisi)");
+    };
+    std::cout << std::format(
+        "Proyek {} ({})\n  Tipe trip     : {}\n  Trip mulai    : {}\n  Trip selesai  : {}\n"
+        "  Tanggal tayang: {}\n  Status        : {}\n",
+        project->name, project->id,
+        project->trip_type == models::TripType::Casual ? "santai (Shorts saja)" : "syuting penuh",
+        label(project->trip_start), label(project->trip_end), label(project->upload_date),
+        nlohmann::json(project->status).get<std::string>());
+    return kExitOk;
+}
+
+int cmd_calendar(const Paths& paths, const Config& config, const CalendarArgs& args) {
+    auto view = load_calendar(paths, config.calendar, today_local(), args.month);
+    if (!view) {
+        print_error(view.error());
+        return view.error().code == ErrorCode::InvalidArgument ? kExitUsage : kExitProblem;
+    }
+    if (args.json) {
+        nlohmann::json out = *view;
+        out["work"] = load_work_overview(paths, config.calendar);
+        std::cout << out.dump(2) << "\n";
+        return kExitOk;
+    }
+    const auto& r = view->rhythm;
+    std::cout << std::format("Kalender {} (hari ini {})\n\n", view->month, day_label(view->today));
+    std::cout << std::format("Bank video: {} siap tayang (patokan {})\n", view->bank.count, view->bank.min);
+    for (const auto& v : view->bank.videos) {
+        std::cout << std::format("  - {} ({}){}\n", v.name, v.project,
+                                 v.upload_date ? ", tayang " + day_label(*v.upload_date) : "");
+    }
+    if (r.next_slot) {
+        std::cout << std::format("Slot tayang berikutnya: {} ({}{})\n", day_label(r.next_slot->date),
+                                 r.next_slot->state, r.next_slot->project ? ": " + *r.next_slot->project : "");
+    }
+    std::cout << std::format(
+        "Ritme: 1 video panjang tiap {} hari, {} Shorts per siklus. Tahun ini {} video tayang "
+        "(target setahun {}).\n",
+        r.cycle_days, r.shorts_per_cycle, r.published_this_year, r.yearly_target);
+    std::cout << "\nAgenda bulan ini:\n";
+    if (view->events.empty() && view->slots.empty()) {
+        std::cout << "  (kosong)\n";
+    }
+    for (const auto& slot : view->slots) {
+        std::cout << std::format("  {}  slot tayang: {}{}\n", slot.date, slot.state,
+                                 slot.project ? " (" + *slot.project + ")" : "");
+    }
+    for (const auto& e : view->events) {
+        std::cout << std::format("  {}{}  {}: {} ({})\n", e.date, e.end ? " s.d. " + *e.end : "", e.kind, e.name,
+                                 e.detail);
+    }
+    if (!view->notes.empty()) {
+        std::cout << "\nPengingat:\n";
+        for (const auto& n : view->notes) {
+            std::cout << "  • " << n.message << "\n";
+        }
+    }
+    const auto work = load_work_overview(paths, config.calendar);
+    if (work.avg_hours) {
+        std::cout << std::format(
+            "\nRata-rata kerja manual: {:.1f} jam per video ({} video tayang; target {:.0f} jam)\n", *work.avg_hours,
+            work.counted, work.target_hours);
+    }
+    return kExitOk;
+}
+
+int cmd_review(const Paths& paths, const Config& config, const ReviewArgs& args) {
+    const auto today = today_local();
+    if (!args.fun.empty()) {
+        ReviewAnswers answers;
+        if (args.fun == "ya") {
+            answers.still_fun = models::FunAnswer::Yes;
+        } else if (args.fun == "lumayan") {
+            answers.still_fun = models::FunAnswer::Somewhat;
+        } else if (args.fun == "tidak") {
+            answers.still_fun = models::FunAnswer::No;
+        } else {
+            std::cerr << "Kesalahan: --seru harus ya, lumayan, atau tidak.\n";
+            return kExitUsage;
+        }
+        answers.keep = args.keep;
+        answers.change = args.change;
+        answers.notes = args.notes;
+        auto saved = save_review(paths, config.calendar, answers, today);
+        if (!saved) {
+            print_error(saved.error());
+            return kExitProblem;
+        }
+        std::cout << "✔ Evaluasi " << saved->period_start << " s.d. " << saved->period_end << " disimpan.\n";
+        if (saved->still_fun != models::FunAnswer::Yes) {
+            std::cout << "Terima kasih sudah jujur. Coba kurangi target ritme di Pengaturan atau ganti satu trip "
+                         "syuting penuh menjadi trip santai.\n";
+        }
+        return kExitOk;
+    }
+    auto period = current_review_period(paths, config.calendar, today);
+    auto list = load_reviews(paths);
+    if (!period || !list) {
+        print_error(!period ? period.error() : list.error());
+        return kExitProblem;
+    }
+    const auto& st = period->stats;
+    std::cout << std::format("Evaluasi 3 bulanan: periode {} s.d. {}{}\n", period->start, period->end,
+                             period->due ? " (sudah waktunya)" : "");
+    std::cout << std::format(
+        "  Video tayang      : {}\n  Slot tayang       : {} dari {} terpenuhi\n"
+        "  Kerja manual      : {:.1f} jam\n  Trip              : {} syuting penuh, {} santai\n",
+        st.published, st.slots_met, st.slots_total, st.manual_hours, st.trips_full, st.trips_casual);
+    if (st.avg_hours_per_video) {
+        std::cout << std::format("  Rata-rata per video: {:.1f} jam\n", *st.avg_hours_per_video);
+    }
+    std::cout << "Simpan jawaban keluarga dengan: travelcut review --seru ya|lumayan|tidak --pertahankan \"...\" "
+                 "--ubah \"...\"\n";
+    if (!list->reviews.empty()) {
+        std::cout << "\nEvaluasi sebelumnya:\n";
+        for (const auto& r : list->reviews) {
+            std::cout << std::format("  {} s.d. {}: masih seru? {}{}\n", r.period_start, r.period_end,
+                                     nlohmann::json(r.still_fun).get<std::string>(),
+                                     r.change.empty() ? "" : "; ubah: " + r.change);
         }
     }
     return kExitOk;

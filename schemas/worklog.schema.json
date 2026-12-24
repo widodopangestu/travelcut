@@ -59,6 +59,13 @@
           },
           "note": {
             "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "otomatis"
+            ]
           }
         },
         "additionalProperties": false,

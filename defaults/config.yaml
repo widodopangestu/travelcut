@@ -55,3 +55,16 @@ shorts:
   person_model_config: "ssd_mobilenet_v1_coco_2017_11_17.pbtxt"
   person_class_id: 1
   min_confidence: 0.5
+
+calendar:
+  # Ritme konten: satu video panjang tiap siklus, tayang di hari yang sama.
+  cycle_days: 14            # 7, 14, 21, atau 28 hari
+  upload_weekday: 6         # 0 = Minggu, 1 = Senin, ..., 6 = Sabtu
+  # cycle_start: "2027-01-02"  # opsional: satu tanggal tayang untuk menyelaraskan siklus
+  long_videos_per_cycle: 1
+  shorts_per_cycle: 3
+  yearly_target: 26         # target berupa proses (jumlah video), bukan jumlah subscriber
+  min_bank: 2               # pengingat lembut jika video siap tayang kurang dari ini
+  stale_footage_days: 21    # pengingat lembut jika footage menunggu lebih lama dari ini
+  review_every_days: 90     # evaluasi keluarga tiap 3 bulan
+  target_hours_per_video: 4

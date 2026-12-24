@@ -5,6 +5,30 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Fase 10 – Kalender konten
+- Ritme konten di `config.yaml` (`calendar:`): satu video panjang tiap 1–4 minggu pada hari
+  tayang tetap, Shorts per siklus, target setahun, patokan bank video, target jam kerja per video.
+  Bisa diatur di Pengaturan → Ritme konten.
+- Kalender: slot tayang, bank video, trip dan jadwal tayang per bulan, serta pengingat lembut
+  (bank menipis, footage menunggu > 3 minggu, jadwal terlewat, slot kosong, dua trip syuting
+  penuh berturut-turut, waktunya evaluasi keluarga).
+- Status terjadwal wajib punya tanggal tayang (`status --tanggal`, `upload_date` di API).
+  Tanggal trip, tanggal tayang, dan tipe trip bisa diubah setelah proyek dibuat.
+- Waktu kerja: pencatatan otomatis menit aktif per langkah dari halaman proyek di web, catatan
+  manual dari formulir atau CLI, grafik jam kerja per video, dan rata-rata dibanding target 4 jam.
+  `worklog.json` kini ditulis dengan kunci agar catatan tidak hilang saat beberapa penulis jalan
+  bersamaan.
+- Evaluasi 3 bulanan (`data/reviews.json`): ringkasan periode dan jawaban keluarga.
+- CLI: `travelcut calendar`, `travelcut schedule`, `travelcut review`, `travelcut status … --tanggal`.
+- Endpoint: `GET /api/calendar`, `PATCH /api/projects/{id}`, `GET/POST /api/projects/{id}/worklog`,
+  `GET/POST /api/reviews`.
+- Frontend:
+  - halaman Kalender (bulan, papan status dengan geser-taruh, jam kerja);
+  - halaman Evaluasi 3 bulanan;
+  - kartu Ritme konten di Dashboard;
+  - notifikasi pengingat opsional (maks. 1 per hari, tidak di malam hari).
+- Panduan `docs/panduan/10-kalender.md` dan istilah baru di glosarium.
+
 ### Fase 9 – Format video dan tema
 - Format baru di `data/formats/`: `petualangan_keluarga`, `shorts` (3 video 9:16), `sinematik`,
   dan `peringkat_versi_anak`. Format panduan keluarga mendapat kartu biaya dan nilai anak, aturan

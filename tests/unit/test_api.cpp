@@ -995,3 +995,89 @@ TEST_CASE("a shot list adds format shots and sun times of the chosen location", 
     });
     CHECK(vertical != list->items.end());
 }
+
+TEST_CASE("calendar, work time, family review and project plan API", "[api][calendar]") {
+    ApiFixture f;
+    {  // a fixed creation day, so the review period does not depend on when the test runs
+        auto p = *load_project(f.paths, f.project);
+        p.created_at = "2026-11-01T08:00:00Z";
+        REQUIRE(save_project(f.paths, p));
+    }
+    // Plan the trip and the upload date.
+    auto r = f.call("PATCH", "/api/projects/trip",
+                    R"({"trip_start":"2026-11-28","trip_end":"2026-11-29","trip_type":"santai"})");
+    REQUIRE(r.status == 200);
+    CHECK(ApiFixture::body(r)["trip_type"] == "santai");
+    CHECK(f.call("PATCH", "/api/projects/trip", R"({"trip_end":"2026-11-01"})").status == 400);
+    CHECK(f.call("PATCH", "/api/projects/trip", R"({"id":"lain"})").status == 400);
+    CHECK(f.call("PATCH", "/api/projects/tidak-ada", "{}").status == 404);
+
+    // terjadwal without a date is explained; with a date it still needs the quality check.
+    r = f.call("PATCH", "/api/projects/trip/status", R"({"status":"terjadwal"})");
+    CHECK(r.status == 422);
+    CHECK_THAT(r.body, ContainsSubstring("tanggal tayang"));
+    r = f.call("PATCH", "/api/projects/trip/status", R"({"status":"tayang","upload_date":"2026-12-20"})");
+    REQUIRE(r.status == 200);
+    CHECK(ApiFixture::body(r)["upload_date"] == "2026-12-20");
+
+    // Work time: a manual entry and active time measured by the web app.
+    r = f.call("POST", "/api/projects/trip/worklog", R"({"step":"rencana_edit","minutes":45,"note":"hook"})",
+               {{"today", "2026-12-14"}});
+    REQUIRE(r.status == 200);
+    CHECK(ApiFixture::body(r)["summary"]["manual_min"] == 45.0);
+    r = f.call("POST", "/api/projects/trip/worklog", R"({"step":"klip_scene","seconds":120,"source":"otomatis"})",
+               {{"today", "2026-12-14"}});
+    REQUIRE(r.status == 200);
+    CHECK(ApiFixture::body(r)["summary"]["auto_min"] == 2.0);
+    CHECK(f.call("POST", "/api/projects/trip/worklog", R"({"step":"klip_scene","seconds":900,"source":"otomatis"})")
+              .status == 400);
+    CHECK(f.call("POST", "/api/projects/trip/worklog", R"({"step":"tidur","minutes":5})").status == 400);
+    CHECK(f.call("POST", "/api/projects/trip/worklog", R"({"step":"preview","minutes":5})", {{"today", "besok"}})
+              .status == 400);
+    CHECK(f.call("POST", "/api/projects/tidak-ada/worklog", R"({"step":"preview","minutes":5})").status == 404);
+    r = f.call("GET", "/api/projects/trip/worklog");
+    REQUIRE(r.status == 200);
+    auto log = ApiFixture::body(r);
+    CHECK(log["manual"].size() == 2);
+    CHECK(log["manual"][1]["source"] == "otomatis");
+    CHECK(log["summary"]["steps"]["klip_scene"] == 2.0);
+    CHECK(log["steps"].size() == 11);
+    CHECK(f.call("GET", "/api/projects/tidak-ada/worklog").status == 404);
+
+    // The calendar of the month, with the bank and the hours per video.
+    r = f.call("GET", "/api/calendar", "", {{"month", "2026-11"}, {"today", "2026-12-14"}});
+    REQUIRE(r.status == 200);
+    auto cal = ApiFixture::body(r);
+    CHECK(cal["month"] == "2026-11");
+    CHECK(cal["today"] == "2026-12-14");
+    REQUIRE(cal["events"].size() == 1);
+    CHECK(cal["events"][0]["detail"] == "trip santai");
+    CHECK(cal["bank"]["count"] == 0);
+    CHECK(cal["notes"][0]["kind"] == "bank");
+    CHECK(cal["work"]["counted"] == 1);
+    CHECK(cal["work"]["avg_hours"] == 0.8);
+    CHECK(cal["steps"].size() == 11);
+    CHECK(cal["rhythm"]["cycle_days"] == 14);
+    CHECK(f.call("GET", "/api/calendar", "", {{"month", "nov"}}).status == 400);
+    CHECK(f.call("GET", "/api/calendar", "", {{"today", "2026-13-01"}}).status == 400);
+    CHECK(f.call("GET", "/api/calendar").status == 200);  // the server's own date
+
+    // The family review: the period runs from the creation of the first project.
+    r = f.call("GET", "/api/reviews", "", {{"today", "2026-12-31"}});
+    REQUIRE(r.status == 200);
+    CHECK(ApiFixture::body(r)["reviews"].empty());
+    CHECK(ApiFixture::body(r)["current"]["stats"]["published"] == 1);
+    CHECK(f.call("POST", "/api/reviews", R"({"still_fun":"mungkin"})").status == 400);
+    CHECK(f.call("POST", "/api/reviews", R"({"still_fun":"ya"})", {{"today", "x"}}).status == 400);
+    r = f.call("POST", "/api/reviews", R"({"still_fun":"lumayan","keep":"trip santai","change":"kurangi drone"})",
+               {{"today", "2026-12-31"}});
+    REQUIRE(r.status == 201);
+    CHECK(ApiFixture::body(r)["still_fun"] == "lumayan");
+    CHECK(ApiFixture::body(f.call("GET", "/api/reviews", "", {{"today", "2026-12-31"}}))["reviews"].size() == 1);
+    CHECK(fs::exists(f.paths.reviews_file()));
+
+    f.config_ok = false;
+    CHECK(f.call("GET", "/api/calendar").status == 422);
+    CHECK(f.call("GET", "/api/reviews").status == 422);
+    CHECK(f.call("POST", "/api/reviews", R"({"still_fun":"ya"})").status == 422);
+}

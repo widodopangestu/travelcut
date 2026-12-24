@@ -205,7 +205,46 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        patch?: never;
+        /** Ubah rencana proyek: nama, tanggal trip, tanggal tayang (null = hapus), tipe trip */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        /** Format: date */
+                        trip_start?: string | null;
+                        /** Format: date */
+                        trip_end?: string | null;
+                        /** Format: date */
+                        upload_date?: string | null;
+                        /** @enum {string} */
+                        trip_type?: "syuting_penuh" | "santai";
+                    };
+                };
+            };
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["project.schema"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                404: components["responses"]["NotFound"];
+            };
+        };
         trace?: never;
     };
     "/api/projects/{id}/status": {
@@ -221,7 +260,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Ubah status proyek. siap_upload/terjadwal butuh laporan kualitas terbaru tanpa temuan merah */
+        /** Ubah status proyek. siap_upload/terjadwal butuh laporan kualitas terbaru tanpa temuan merah; terjadwal butuh tanggal tayang */
         patch: {
             parameters: {
                 query?: never;
@@ -237,6 +276,11 @@ export interface paths {
                     "application/json": {
                         /** @enum {string} */
                         status: "rencana" | "direkam" | "diedit" | "siap_upload" | "terjadwal" | "tayang";
+                        /**
+                         * Format: date
+                         * @description Tanggal tayang; wajib untuk terjadwal bila belum diisi
+                         */
+                        upload_date?: string;
                     };
                 };
             };
@@ -1483,6 +1527,210 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Kalender konten: agenda bulan, slot tayang, bank video, ritme, pengingat lembut, dan jam kerja per video */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Bulan YYYY-MM; kosong = bulan ini */
+                    month?: string;
+                    /** @description Tanggal hari ini menurut browser (YYYY-MM-DD); kosong = tanggal komputer server */
+                    today?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CalendarResponse"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/worklog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Catatan waktu kerja proyek (manual, otomatis dari web, dan waktu proses mesin) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["worklog.schema"] & {
+                            summary: components["schemas"]["WorkSummary"];
+                            steps: components["schemas"]["WorkStep"][];
+                        };
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /** Catat kerja manual (minutes) atau waktu aktif dari web (source otomatis, seconds ≤ 300) */
+        post: {
+            parameters: {
+                query?: {
+                    /** @description Tanggal hari ini menurut browser (YYYY-MM-DD); kosong = tanggal komputer server */
+                    today?: string;
+                };
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        step: string;
+                        minutes?: number;
+                        seconds?: number;
+                        /** Format: date */
+                        date?: string;
+                        note?: string;
+                        /** @enum {string} */
+                        source?: "manual" | "otomatis";
+                    };
+                };
+            };
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            summary: components["schemas"]["WorkSummary"];
+                        };
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Evaluasi keluarga 3 bulanan yang tersimpan dan ringkasan periode sekarang */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Tanggal hari ini menurut browser (YYYY-MM-DD); kosong = tanggal komputer server */
+                    today?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            reviews: components["schemas"]["reviews-items"][];
+                            current: components["schemas"]["ReviewPeriod"];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Simpan evaluasi keluarga periode sekarang (angka dihitung program) */
+        post: {
+            parameters: {
+                query?: {
+                    /** @description Tanggal hari ini menurut browser (YYYY-MM-DD); kosong = tanggal komputer server */
+                    today?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        still_fun: "ya" | "lumayan" | "tidak";
+                        keep?: string;
+                        change?: string;
+                        notes?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Dibuat */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["reviews-items"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -2827,6 +3075,93 @@ export interface components {
                 }[];
             }[];
         };
+        WorkLog: components["schemas"]["worklog.schema"];
+        Review: components["schemas"]["reviews-items"];
+        ReviewStats: components["schemas"]["stats"];
+        ReviewPeriod: {
+            start: string;
+            end: string;
+            due: boolean;
+            stats: components["schemas"]["stats"];
+        };
+        WorkStep: {
+            id: string;
+            label: string;
+        };
+        WorkSummary: {
+            project: string;
+            name: string;
+            /** @enum {string} */
+            status: "rencana" | "direkam" | "diedit" | "siap_upload" | "terjadwal" | "tayang";
+            upload_date?: string;
+            manual_min: number;
+            auto_min: number;
+            machine_min: number;
+            steps: {
+                [key: string]: number;
+            };
+        };
+        WorkOverview: {
+            videos: components["schemas"]["WorkSummary"][];
+            counted: number;
+            avg_hours?: number;
+            avg_step_min: {
+                [key: string]: number;
+            };
+            target_hours: number;
+        };
+        CalendarEvent: {
+            /** @enum {string} */
+            kind: "trip" | "jadwal" | "tayang";
+            date: string;
+            end?: string;
+            project: string;
+            name: string;
+            detail: string;
+        };
+        UploadSlot: {
+            date: string;
+            /** @enum {string} */
+            state: "terisi" | "kosong" | "terpenuhi" | "terlewat";
+            project?: string;
+        };
+        GentleNote: {
+            id: string;
+            /** @enum {string} */
+            kind: "bank" | "footage" | "jadwal_lewat" | "slot" | "ritme" | "evaluasi";
+            message: string;
+            project?: string;
+        };
+        BankVideo: {
+            project: string;
+            name: string;
+            status: string;
+            upload_date?: string;
+        };
+        CalendarResponse: {
+            month: string;
+            today: string;
+            events: components["schemas"]["CalendarEvent"][];
+            slots: components["schemas"]["UploadSlot"][];
+            bank: {
+                count: number;
+                min: number;
+                videos: components["schemas"]["BankVideo"][];
+            };
+            rhythm: {
+                cycle_days: number;
+                upload_weekday: number;
+                long_videos_per_cycle: number;
+                shorts_per_cycle: number;
+                yearly_target: number;
+                published_this_year: number;
+                expected_by_now: number;
+                next_slot?: components["schemas"]["UploadSlot"];
+            };
+            notes: components["schemas"]["GentleNote"][];
+            work: components["schemas"]["WorkOverview"];
+            steps: components["schemas"]["WorkStep"][];
+        };
         schema_version: number;
         /** @enum {string} */
         theme: "pantai" | "pegunungan" | "lainnya";
@@ -3133,6 +3468,54 @@ export interface components {
                 updated_at?: components["schemas"]["timestamp"];
             }[];
         };
+        /** work/<proyek>/worklog.json */
+        "worklog.schema": {
+            schema_version: components["schemas"]["schema_version"];
+            stage_runs: {
+                stage: string;
+                started_at: components["schemas"]["timestamp"];
+                duration_s: number;
+                /** @enum {string} */
+                status: "berhasil" | "gagal" | "dibatalkan";
+            }[];
+            manual: {
+                step: string;
+                minutes: number;
+                date: components["schemas"]["date"];
+                note?: string;
+                /** @enum {string} */
+                source?: "manual" | "otomatis";
+            }[];
+        };
+        "reviews-items": {
+            id: string;
+            created_at: components["schemas"]["timestamp"];
+            period_start: components["schemas"]["date"];
+            period_end: components["schemas"]["date"];
+            /** @enum {string} */
+            still_fun: "ya" | "lumayan" | "tidak";
+            keep: string;
+            change: string;
+            notes: string;
+            stats: {
+                published: number;
+                slots_total: number;
+                slots_met: number;
+                manual_hours: number;
+                avg_hours_per_video?: number;
+                trips_full: number;
+                trips_casual: number;
+            };
+        };
+        stats: {
+            published: number;
+            slots_total: number;
+            slots_met: number;
+            manual_hours: number;
+            avg_hours_per_video?: number;
+            trips_full: number;
+            trips_casual: number;
+        };
         /** work/<proyek>/shotlist.json */
         "shotlist.schema": {
             schema_version: components["schemas"]["schema_version"];
@@ -3263,6 +3646,19 @@ export interface components {
                 person_model_config: string;
                 person_class_id: number;
                 min_confidence: number;
+            };
+            calendar: {
+                /** @enum {integer} */
+                cycle_days: 7 | 14 | 21 | 28;
+                upload_weekday: number;
+                cycle_start?: components["schemas"]["date"];
+                long_videos_per_cycle: number;
+                shorts_per_cycle: number;
+                yearly_target: number;
+                min_bank: number;
+                stale_footage_days: number;
+                review_every_days: number;
+                target_hours_per_video: number;
             };
         };
         /** <DATA>/style.yaml */

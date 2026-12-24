@@ -1,0 +1,111 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/reviews.schema.json",
+  "title": "<DATA>/data/reviews.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "reviews": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+          },
+          "created_at": {
+            "$ref": "common.schema.json#/definitions/timestamp"
+          },
+          "period_start": {
+            "$ref": "common.schema.json#/definitions/date"
+          },
+          "period_end": {
+            "$ref": "common.schema.json#/definitions/date"
+          },
+          "still_fun": {
+            "type": "string",
+            "enum": [
+              "ya",
+              "lumayan",
+              "tidak"
+            ]
+          },
+          "keep": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "change": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "stats": {
+            "type": "object",
+            "properties": {
+              "published": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "slots_total": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "slots_met": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "manual_hours": {
+                "type": "number",
+                "minimum": 0
+              },
+              "avg_hours_per_video": {
+                "type": "number",
+                "minimum": 0
+              },
+              "trips_full": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "trips_casual": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "published",
+              "slots_total",
+              "slots_met",
+              "manual_hours",
+              "trips_full",
+              "trips_casual"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "created_at",
+          "period_start",
+          "period_end",
+          "still_fun",
+          "keep",
+          "change",
+          "notes",
+          "stats"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "reviews"
+  ]
+}

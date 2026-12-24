@@ -104,3 +104,35 @@ describe('Settings', () => {
     expect(within(screen.getByRole('region', { name: 'Cek sistem' })).getByText('FFmpeg')).toBeInTheDocument();
   });
 });
+
+describe('Settings: ritme dan pengingat', () => {
+  beforeEach(() => FakeSocket.reset());
+
+  it('saves the content rhythm', async () => {
+    const server = fakeServer(base({ 'PUT /api/settings': (c) => ({ ...(c.body as object), restart_needed: false }) }));
+    renderApp('/pengaturan');
+    const rhythm = await screen.findByRole('region', { name: 'Ritme konten' });
+    await userEvent.selectOptions(within(rhythm).getByLabelText(/Satu video panjang tiap/), '7');
+    await userEvent.selectOptions(within(rhythm).getByLabelText(/Hari tayang/), '0');
+    await userEvent.clear(within(rhythm).getByLabelText(/Target video setahun/));
+    await userEvent.type(within(rhythm).getByLabelText(/Target video setahun/), '12');
+    await userEvent.click(screen.getByRole('button', { name: 'Simpan pengaturan' }));
+    await waitFor(() => expect(server.find('PUT', '/api/settings')).toHaveLength(1));
+    const body = server.find('PUT', '/api/settings')[0]?.body as { config: { calendar: Record<string, number> } };
+    expect(body.config.calendar).toMatchObject({ cycle_days: 7, upload_weekday: 0, yearly_target: 12, min_bank: 2 });
+  });
+
+  it('turns the work timer off and explains why notifications are not possible here', async () => {
+    fakeServer(base());
+    renderApp('/pengaturan');
+    const box = await screen.findByRole('region', { name: 'Waktu kerja & pengingat' });
+    const timer = within(box).getByLabelText(/Catat waktu kerja otomatis/);
+    expect(timer).toBeChecked();
+    await userEvent.click(timer);
+    expect(timer).not.toBeChecked();
+    expect(JSON.parse(localStorage.getItem('travelcut.preferences') ?? '{}')).toMatchObject({ trackWork: false });
+    // jsdom has no Notification API.
+    await userEvent.click(within(box).getByLabelText(/Notifikasi pengingat lembut/));
+    expect(await within(box).findByText(/tidak mendukung notifikasi/)).toBeInTheDocument();
+  });
+});

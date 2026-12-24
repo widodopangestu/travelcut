@@ -660,13 +660,18 @@ struct StageRun {
 };
 TC_DEFINE_JSON(StageRun, stage, started_at, duration_s, status)
 
+// manual: typed in by the user (CLI or form); otomatis: active time measured by the web app.
+enum class WorkSource { Manual, Auto };
+NLOHMANN_JSON_SERIALIZE_ENUM(WorkSource, {{WorkSource::Manual, "manual"}, {WorkSource::Auto, "otomatis"}})
+
 struct ManualWork {
     std::string step;
     double minutes{0.0};
     std::string date;
     std::string note;
+    std::optional<WorkSource> source;  // absent: manual (files before Fase 10)
 };
-TC_DEFINE_JSON(ManualWork, step, minutes, date, note)
+TC_DEFINE_JSON(ManualWork, step, minutes, date, note, source)
 
 struct WorkLog {
     int schema_version{1};
@@ -887,6 +892,45 @@ struct ShotHistory {
 };
 TC_DEFINE_JSON(ShotHistory, schema_version, videos)
 
+// ---------------------------------------------------------------- <DATA>/data/reviews.json
+
+// The family's answer to "is this still fun?" in the 3-monthly review.
+enum class FunAnswer { Yes, Somewhat, No };
+NLOHMANN_JSON_SERIALIZE_ENUM(FunAnswer,
+                             {{FunAnswer::Yes, "ya"}, {FunAnswer::Somewhat, "lumayan"}, {FunAnswer::No, "tidak"}})
+
+// Numbers of the period, computed by the program when the review is saved.
+struct ReviewStats {
+    int published{0};          // long videos that went live in the period
+    int slots_total{0};        // upload slots of the rhythm in the period
+    int slots_met{0};          // ... with a video uploaded around that day
+    double manual_hours{0.0};  // manual work recorded in the period
+    std::optional<double> avg_hours_per_video;
+    int trips_full{0};
+    int trips_casual{0};
+};
+TC_DEFINE_JSON(ReviewStats, published, slots_total, slots_met, manual_hours, avg_hours_per_video, trips_full,
+               trips_casual)
+
+struct Review {
+    std::string id;
+    std::string created_at;
+    std::string period_start;  // YYYY-MM-DD
+    std::string period_end;
+    FunAnswer still_fun{FunAnswer::Yes};
+    std::string keep;    // what the family wants to keep doing
+    std::string change;  // what should change
+    std::string notes;
+    ReviewStats stats;
+};
+TC_DEFINE_JSON(Review, id, created_at, period_start, period_end, still_fun, keep, change, notes, stats)
+
+struct ReviewList {
+    int schema_version{1};
+    std::vector<Review> reviews;
+};
+TC_DEFINE_JSON(ReviewList, schema_version, reviews)
+
 // ---------------------------------------------------------------- document traits
 
 // kind: schema name (schemas/<kind>.schema.json); version: current schema_version;
@@ -928,6 +972,7 @@ TC_DOCUMENT(FewShotSet, "fewshot", "fewshot.json", 1)
 TC_DOCUMENT(EvalHistory, "eval_history", "eval_history.json", 1)
 TC_DOCUMENT(ShotHistory, "shot_history", "shot_history.json", 1)
 TC_DOCUMENT(LocationLibrary, "locations", "locations.json", 1)
+TC_DOCUMENT(ReviewList, "reviews", "reviews.json", 1)
 
 #undef TC_DOCUMENT
 

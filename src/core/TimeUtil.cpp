@@ -32,6 +32,15 @@ std::string today_utc() {
     return std::format("{:%F}", std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now()));
 }
 
+std::string today_local() {
+    try {
+        const std::chrono::zoned_time local{std::chrono::current_zone(), std::chrono::system_clock::now()};
+        return std::format("{:%F}", std::chrono::floor<std::chrono::days>(local.get_local_time()));
+    } catch (const std::exception&) {
+        return today_utc();  // no time zone database on this computer
+    }
+}
+
 std::optional<std::string> normalize_timestamp(std::string_view text) {
     // YYYY-MM-DD[T ]HH:MM:SS[.fff][Z|+HHMM|+HH:MM]
     int year = 0;

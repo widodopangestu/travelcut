@@ -245,6 +245,10 @@ travelcut answer <project> <tugas> <file>                      # Fase 12
 travelcut eval [--prompt <nama>] [--provider ollama|manual-fixture]  # Fase 15
 travelcut shotlist <project>                                   # Fase 8
 travelcut gaps <project>                                       # Fase 8
+travelcut calendar [--bulan YYYY-MM] [--json]                  # Fase 10
+travelcut schedule <project> [--trip-mulai] [--trip-selesai] [--tayang] [--tipe]  # Fase 10
+travelcut status <project> terjadwal --tanggal YYYY-MM-DD      # Fase 10
+travelcut review [--seru ya|lumayan|tidak --pertahankan --ubah] # Fase 10
 travelcut setup [--non-interactive]                            # Fase 16
 ```
 
@@ -280,7 +284,7 @@ travelcut setup [--non-interactive]                            # Fase 16
 | Shot list | `POST /brief`, `GET/PUT /shotlist`, `POST /shotlist/generate`, `PATCH /shotlist/items/{itemId}`, `POST /shotlist/sync`, `GET /shotlist/export` | 8 |
 | Evaluasi footage | `POST/GET /api/projects/{id}/gap-report` | 8 |
 | Lokasi, biaya, nilai anak | `GET/PUT /api/locations`, `GET/PUT /api/projects/{id}/costs`, `GET/PUT /api/projects/{id}/kids-rating`, `GET /api/sun?lat=&lon=&date=` | 9 |
-| Kalender & waktu kerja | `GET /api/calendar`, `GET/POST /api/projects/{id}/worklog`, `GET/POST /api/reviews` | 10 |
+| Kalender & waktu kerja | `GET /api/calendar`, `PATCH /api/projects/{id}`, `GET/POST /api/projects/{id}/worklog`, `GET/POST /api/reviews` | 10 |
 | Bank musik | `GET/PATCH /api/music/{id}`, `POST /api/music/upload`, `GET /api/music/report` | 11 |
 | Narasi | `POST /api/projects/{id}/narration` | 13 |
 | Data penonton & upload | `POST /api/projects/{id}/analytics/import`, `GET /api/projects/{id}/analytics`, `GET/PATCH /api/projects/{id}/upload-checklist` | 14 |
@@ -1458,3 +1462,46 @@ Bagian ini diisi oleh Claude Code selama pengembangan: keputusan yang menyimpang
     - "Gaya thumbnail" per format belum ada: thumbnail tetap memakai gaya `style.yaml`.
     - Jumlah Shorts bawaan 3 (bisa 1–5 lewat `outputs`).
 14. **Kriteria selesai** "satu trip menghasilkan video panduan + 3 Shorts" diuji dengan test integrasi: footage sintetis, penyusun Shorts tanpa AI, musik dan render nyata untuk 4 output. Belum dicoba dengan footage trip sungguhan.
+
+**2026-12-19 – Fase 10 (kalender konten).**
+
+1. **Slot tayang**:
+   - Hari tayang dihitung dari ritme di `config.yaml` (`calendar:`; bawaan tiap 14 hari, hari Sabtu).
+   - Tanpa `cycle_start`, siklus dihitung dari hari tayang pertama setelah 1970-01-01, sehingga tanggalnya tetap walaupun program dijalankan ulang. `cycle_start` menggeser siklus.
+   - `cycle_days` hanya kelipatan 7 (7/14/21/28), agar slot selalu jatuh di hari yang sama.
+   - Video dengan `upload_date` ±3 hari dari slot dan berstatus terjadwal/tayang mengisi slot itu. Satu video hanya mengisi satu slot (yang terdekat).
+   - Status slot: terisi/kosong (hari ini ke depan), terpenuhi/terlewat (sudah lewat).
+2. **Bank video** = proyek `siap_upload`, ditambah `terjadwal` dengan tanggal tayang hari ini atau sesudahnya.
+3. **Pengingat lembut**:
+   - Dihitung tanpa LLM di `core/Calendar`, dengan id stabil (`footage:<proyek>`, `slot:<tanggal>`) agar web bisa menampilkan tiap pengingat sekali.
+   - Jenisnya: bank kurang dari patokan (dengan pesan khusus sebelum video pertama tayang), footage menunggu ≥ 21 hari sejak trip selesai, jadwal terlewat tapi status masih terjadwal, slot dalam 7 hari masih kosong, dua trip syuting penuh berturut-turut dalam satu siklus, dan evaluasi keluarga sudah ≥ 90 hari.
+   - Tidak ada pengingat "tertinggal dari target". Angka tahunan ditampilkan sebagai "sesuai ritme" atau "santai saja", tidak pernah merah.
+4. **Status terjadwal wajib punya tanggal tayang**:
+   - `PATCH /status` dan `travelcut status` menerima `upload_date` / `--tanggal`.
+   - Tanggal hanya disimpan jika perubahan status berhasil.
+   - `PATCH /api/projects/{id}` (tidak ada di tabel API awal) mengubah nama, tanggal trip, tanggal tayang, dan tipe trip. Field lain ditolak. Tanggal tayang video terjadwal tidak bisa dikosongkan.
+5. **Tanggal "hari ini"**:
+   - Web mengirim tanggal perangkat (`?today=`), karena server bisa berjalan di WSL dengan zona UTC sementara keluarga di WIB.
+   - CLI memakai `today_local()` (zona waktu komputer, jatuh ke UTC jika database zona waktu tidak ada).
+   - Status tayang kini mengisi tanggal lokal, bukan UTC.
+6. **Waktu kerja otomatis**:
+   - Halaman proyek di web menghitung detik aktif: halaman terlihat dan ada input dalam 2 menit terakhir, atau video sedang diputar.
+   - Langkah kerja ditentukan oleh halaman (dan status proyek untuk halaman Pipeline).
+   - Laporan dikirim tiap 60 detik dan saat halaman ditinggalkan; laporan di bawah 5 detik tidak dikirim. Server menolak laporan > 300 detik.
+   - Detik aktif digabung ke satu entri `otomatis` per langkah per hari di `worklog.json` (field baru `source`, opsional, sehingga `schema_version` tetap 1).
+   - Semua penulis `worklog.json` (StageRunner, CLI, API) kini memakai kunci pendek `worklog.lock` (ada test dengan beberapa thread).
+   - Bisa dimatikan per perangkat di Pengaturan (localStorage).
+7. **Rata-rata jam kerja** dihitung dari video berstatus tayang yang punya catatan waktu, karena video yang sedang dikerjakan akan menurunkan rata-rata. Waktu proses mesin ditampilkan terpisah.
+8. **Evaluasi 3 bulanan**:
+   - Disimpan di `<DATA>/data/reviews.json` (data keluarga, tidak ikut paket diagnosis, tidak dikirim ke AI).
+   - Periodenya dimulai sehari setelah evaluasi terakhir, atau sejak proyek pertama dibuat. Angkanya dihitung program saat disimpan.
+   - Menyimpan dua kali di hari yang sama mengganti jawaban hari itu.
+9. **Notifikasi PWA**:
+   - Tanpa Web Push (butuh layanan push di internet). Notifikasi dibuat oleh halaman atau service worker selama TravelCut terbuka atau terpasang.
+   - Maksimal 1 per hari, tidak pukul 21.00–07.00, dan pengingat yang sama tidak diulang dalam 3 hari.
+   - Hanya setelah pengguna mencentang dan memberi izin; perlu secure context.
+10. **Kanban**: geser-taruh (HTML5) di desktop dan menu status di tiap kartu untuk HP/keyboard, karena drag-and-drop HTML5 tidak berjalan di layar sentuh. Menaruh kartu di kolom Terjadwal tanpa tanggal tidak mengubah apa pun; pengguna diberi tahu cara memilih tanggal.
+11. **Grafik jam kerja**: SVG sederhana tanpa pustaka grafik. Satu seri (warna aksen), garis target putus-putus, tooltip per batang, dan tabel angka yang sama untuk pembaca layar.
+12. **Trip santai**: shot list ringkas khusus Shorts sudah ada sejak Fase 8. Fase ini menambahkan cara mengubah tipe trip setelah proyek dibuat (Papan status, `travelcut schedule --tipe`), tanda di kalender, dan pengingat ritme bergantian.
+13. **Shorts per siklus** baru berupa patokan yang ditampilkan. Status tayang per Short belum dilacak, karena checklist upload per video baru ada di Fase 14.
+14. **Kriteria selesai** "Dashboard menampilkan bank video dan jadwal upload" diuji di test komponen dan E2E (desktop + 375 px).

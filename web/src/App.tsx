@@ -5,12 +5,14 @@ import { ApiError } from './api/client';
 import { Layout } from './components/Layout';
 import type { JobEventsOptions } from './hooks/useJobEvents';
 import { PreferencesContext, usePreferencesState } from './hooks/usePreferences';
+import { CalendarPage } from './pages/Calendar';
 import { Clips } from './pages/Clips';
 import { Dashboard } from './pages/Dashboard';
 import { Evaluation } from './pages/Evaluation';
 import { Glossary, NotFound } from './pages/Glossary';
 import { Locations } from './pages/Locations';
 import { Pipeline } from './pages/Pipeline';
+import { ReviewPage } from './pages/Review';
 import { LocationLayout, OnLocation } from './pages/OnLocation';
 import { Settings } from './pages/Settings';
 import { ShotPlan } from './pages/ShotPlan';
@@ -29,6 +31,8 @@ export function routes(events?: JobEventsOptions): RouteObject[] {
         { path: 'proyek/:id/biaya', element: <CostsPage /> },
         { path: 'proyek/:id/nilai-anak', element: <KidsRatingPage /> },
         { path: 'lokasi-wisata', element: <Locations /> },
+        { path: 'kalender', element: <CalendarPage /> },
+        { path: 'evaluasi-3-bulanan', element: <ReviewPage /> },
         { path: 'pengaturan', element: <Settings /> },
         { path: 'glosarium', element: <Glossary /> },
         { path: '*', element: <NotFound /> },

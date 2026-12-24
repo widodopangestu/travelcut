@@ -5,6 +5,7 @@
 
 #include "core/Document.hpp"
 #include "core/TimeUtil.hpp"
+#include "core/WorkTime.hpp"
 
 namespace tc {
 
@@ -35,25 +36,13 @@ Result<std::size_t> StageRunner::index_of(const std::string& name) const {
 
 void StageRunner::record(const StageContext& ctx, const std::string& stage, const std::string& started_at,
                          double seconds, const Error* error) {
-    const auto path = ctx.paths.project_file(ctx.project, models::DocumentTraits<models::WorkLog>::file_name);
-    models::WorkLog log;
-    std::error_code ec;
-    if (std::filesystem::exists(path, ec)) {
-        auto loaded = load_document<models::WorkLog>(path);
-        if (!loaded) {
-            ctx.log.warn("worklog.json tidak bisa dibaca, durasi tahap {} tidak dicatat: {}", stage,
-                         loaded.error().message);
-            return;
-        }
-        log = std::move(*loaded);
-    }
     models::RunStatus status = models::RunStatus::Ok;
     if (error != nullptr) {
         status = error->code == ErrorCode::Cancelled ? models::RunStatus::Cancelled : models::RunStatus::Failed;
     }
-    log.stage_runs.push_back(models::StageRun{stage, started_at, seconds, status});
-    if (auto saved = save_document(path, log); !saved) {
-        ctx.log.warn("Durasi tahap {} tidak bisa dicatat: {}", stage, saved.error().message);
+    if (auto added = add_stage_run(ctx.paths, ctx.project, models::StageRun{stage, started_at, seconds, status});
+        !added) {
+        ctx.log.warn("Durasi tahap {} tidak bisa dicatat di worklog.json: {}", stage, added.error().message);
     }
 }
 

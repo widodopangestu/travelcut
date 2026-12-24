@@ -7,6 +7,7 @@ titik-titik di GUI memakai arti dari tabel ini.
 | --- | --- |
 | **B-roll** | Gambar pendukung tanpa orang bicara (pemandangan, detail, suasana) yang ditempel di atas cerita. |
 | **Bagian cerita** | Potongan besar video: hook, perjalanan, spot, penutup. Rencana edit disusun per bagian. |
+| **Bank video** | Video yang sudah selesai tetapi belum tayang (Siap upload atau Terjadwal). Bank 3–4 video membuat jadwal tetap aman saat minggu sedang sibuk. |
 | **Bitrate** | Banyaknya data per detik video. Makin tinggi, makin tajam tetapi makin besar filenya. |
 | **Blue hour** | Sekitar 20 menit sebelum matahari terbit dan setelah terbenam; langit biru lembut, cocok untuk suasana tenang. |
 | **Brief trip** | Ringkasan trip sebelum berangkat: tujuan, tanggal, anggota keluarga, aktivitas, peralatan, dan catatan lokasi. Dasar pembuatan shot list. |
@@ -16,6 +17,7 @@ titik-titik di GUI memakai arti dari tabel ini.
 | **Ducking** | Musik dikecilkan otomatis saat ada orang bicara, lalu dikeraskan lagi. |
 | **End screen** | 20 detik terakhir video, tempat YouTube menaruh tombol video lain dan subscribe. |
 | **Establishing shot** | Gambar lebar pembuka yang menunjukkan tempat, misalnya pantai dari kejauhan. |
+| **Evaluasi 3 bulanan** | Obrolan keluarga tiap 3 bulan: masih menyenangkan? Apa yang dipertahankan dan diubah? Disimpan di komputer ini saja. |
 | **Evaluasi footage** | Pengecekan malam hari: footage dicocokkan dengan shot list, lalu muncul daftar yang perlu diulang dan saran untuk besok. |
 | **Footage** | Video mentah hasil rekaman kamera atau HP. TravelCut tidak pernah mengubahnya. |
 | **Format video** | Resep sebuah video: bagian cerita, porsi durasi, mood musik, dan rasio gambar. Contoh: Panduan Keluarga, Shorts. |
@@ -37,11 +39,14 @@ titik-titik di GUI memakai arti dari tabel ini.
 | **PWA** | Situs yang bisa dipasang seperti aplikasi di HP dan tetap terbuka tanpa sinyal. |
 | **Rencana edit** | Daftar potongan klip per bagian cerita yang disusun AI dan bisa Anda perbaiki. |
 | **Render** | Proses membuat file video jadi dari rencana edit, musik, dan subtitle. |
+| **Ritme konten** | Kebiasaan unggah yang dipilih sendiri, misalnya satu video panjang tiap 2 minggu plus 3 Shorts. |
 | **Scene** | Bagian sebuah klip dengan gambar yang kurang lebih sama, misalnya satu sudut pandang. |
 | **Shorts** | Video vertikal 9:16 berdurasi maksimal 60 detik untuk YouTube Shorts. TravelCut membuat 3 Shorts per trip. |
 | **Shot list** | Daftar gambar yang ingin direkam selama trip, dibuat sebelum berangkat di halaman Rencana Rekam. |
+| **Slot tayang** | Hari tayang menurut ritme konten (bawaan: Sabtu, tiap 2 minggu). |
 | **SRT** | Format file subtitle yang bisa diunggah ke YouTube. |
 | **Timelapse** | Rekaman panjang yang dipercepat, misalnya awan bergerak atau matahari terbenam dalam beberapa detik. |
 | **Token** | Kunci acak yang membuktikan bahwa perangkat Anda boleh membuka TravelCut dalam mode LAN. |
 | **Transkripsi** | Mengubah ucapan di video menjadi teks, lengkap dengan waktunya. |
+| **Trip santai** | Trip tanpa target video panjang: hanya Shorts atau tanpa kamera sama sekali, supaya liburan tetap nomor satu. |
 | **Whisper** | Model pengenal ucapan yang dipakai untuk transkripsi, berjalan di komputer Anda. |

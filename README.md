@@ -158,12 +158,17 @@ travelcut run pantai-juli
 travelcut check pantai-juli                    # laporan hijau/kuning/merah
 travelcut check pantai-juli --format shorts-1  # tiap Short diperiksa sendiri
 travelcut status pantai-juli siap_upload       # hanya jika tidak ada temuan merah
+travelcut status pantai-juli terjadwal --tanggal 2026-07-18
+travelcut calendar                             # bank video, slot tayang, pengingat lembut
 
 # 6. Setelah upload
-travelcut worklog pantai-juli publikasi 30     # catat menit kerja manual
+travelcut worklog pantai-juli publikasi 30     # kerja di luar TravelCut (di web tercatat otomatis)
 travelcut status pantai-juli tayang
 travelcut clean pantai-juli                    # hapus file sementara dan proxy
 travelcut archive pantai-juli                  # pindahkan proyek lama ke arsip
+
+# Tiap 3 bulan: evaluasi bersama keluarga (masih menyenangkan?)
+travelcut review --seru ya --pertahankan "trip santai" --ubah "kamera 1 jam per hari"
 ```
 
 ### Lewat browser dan HP

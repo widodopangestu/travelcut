@@ -1,4 +1,4 @@
-import type { Brief, GapReport, Job, Project, ShotItem, ShotList } from '../api/types';
+import type { Brief, CalendarResponse, GapReport, Job, Project, ShotItem, ShotList } from '../api/types';
 
 export const project = (over: Partial<Project> = {}): Project => ({
   schema_version: 1,
@@ -38,6 +38,17 @@ export const settings = {
     tools: { ffmpeg: 'ffmpeg', ffprobe: 'ffprobe', magick: 'magick' },
     ollama: { url: 'http://127.0.0.1:11434', timeout_s: 300, num_ctx: 12288 },
     whisper: { model: 'ggml-large-v3-turbo-q5_0.bin', language: 'id', threads: 0 },
+    calendar: {
+      cycle_days: 14,
+      upload_weekday: 6,
+      long_videos_per_cycle: 1,
+      shorts_per_cycle: 3,
+      yearly_target: 26,
+      min_bank: 2,
+      stale_footage_days: 21,
+      review_every_days: 90,
+      target_hours_per_video: 4,
+    },
     llm: {
       premium_provider: 'manual',
       fallback: 'ollama:qwen2.5:7b',
@@ -133,5 +144,74 @@ export const gapReport = (over: Partial<GapReport> = {}): GapReport => ({
   imbalance: ['Shot reaksi baru 0%; idealnya minimal 15%.'],
   suggestions: ['Ulangi "Kerang di pasir": goyang berat.', 'Hari ke-2: 1 shot wajib.'],
   stats: { establishing: { count: 1, seconds: 10 } },
+  ...over,
+});
+
+export const workSteps = [
+  { id: 'rencana_rekam', label: 'Rencana rekam (brief, shot list)' },
+  { id: 'klip_scene', label: 'Cek klip & scene' },
+  { id: 'rencana_edit', label: 'Rencana edit' },
+  { id: 'publikasi', label: 'Publikasi (thumbnail, judul, upload)' },
+];
+
+export const calendarData = (over: Partial<CalendarResponse> = {}): CalendarResponse => ({
+  month: '2026-12',
+  today: '2026-12-14',
+  events: [
+    {
+      kind: 'trip',
+      date: '2026-11-28',
+      end: '2026-12-01',
+      project: 'pantai-juli',
+      name: 'Pantai Juli',
+      detail: 'syuting penuh',
+    },
+    { kind: 'tayang', date: '2026-12-05', project: 'pantai-juli', name: 'Pantai Juli', detail: 'sudah tayang' },
+  ],
+  slots: [
+    { date: '2026-12-05', state: 'terpenuhi', project: 'pantai-juli' },
+    { date: '2026-12-19', state: 'kosong' },
+  ],
+  bank: { count: 1, min: 2, videos: [{ project: 'curug', name: 'Curug Desember', status: 'siap_upload' }] },
+  rhythm: {
+    cycle_days: 14,
+    upload_weekday: 6,
+    long_videos_per_cycle: 1,
+    shorts_per_cycle: 3,
+    yearly_target: 26,
+    published_this_year: 1,
+    expected_by_now: 24,
+    next_slot: { date: '2026-12-19', state: 'kosong' },
+  },
+  notes: [
+    { id: 'bank', kind: 'bank', message: 'Bank video tinggal 1 (patokan santai: 2).' },
+    {
+      id: 'slot:2026-12-19',
+      kind: 'slot',
+      message: 'Slot tayang Sabtu, 19 Desember 2026 masih kosong. Curug Desember sudah siap.',
+      project: 'curug',
+    },
+    { id: 'evaluasi', kind: 'evaluasi', message: 'Sudah sekitar 3 bulan sejak evaluasi terakhir.' },
+  ],
+  work: {
+    videos: [
+      {
+        project: 'pantai-juli',
+        name: 'Pantai Juli',
+        status: 'tayang',
+        upload_date: '2026-12-05',
+        manual_min: 210,
+        auto_min: 90,
+        machine_min: 45,
+        steps: { rencana_edit: 120, klip_scene: 90 },
+      },
+      { project: 'curug', name: 'Curug Desember', status: 'siap_upload', manual_min: 0, auto_min: 0, machine_min: 20, steps: {} },
+    ],
+    counted: 1,
+    avg_hours: 3.5,
+    avg_step_min: { rencana_edit: 120, klip_scene: 90 },
+    target_hours: 4,
+  },
+  steps: workSteps,
   ...over,
 });
