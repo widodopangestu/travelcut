@@ -24,6 +24,9 @@ struct LlmRequest {
     // Paste mode: what the request is about when a task runs more than once per project (e.g. the
     // output id for story_plan). Part of the manual/ file names; "" = the task alone.
     std::string scope;
+    // Repair rounds: what was wrong with the previous answer, as "- ..." lines for the user. The
+    // model reads the same list in `user`; "" = first round.
+    std::string problems{};
 };
 
 struct LlmResponse {

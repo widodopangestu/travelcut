@@ -28,7 +28,8 @@ struct ManualTask {
     std::string task;
     ManualTaskState state{ManualTaskState::Waiting};
     std::string updated_at;
-    std::string prompt;  // prompts/<prompt>.md the package was made from ("" for old packages)
+    std::string prompt;    // prompts/<prompt>.md the package was made from ("" for old packages)
+    std::string problems;  // waiting for a repair: what was wrong with the previous answer, "- ..." lines
 };
 
 // What <task>.request.json holds.
@@ -40,8 +41,9 @@ struct ManualRequest {
     int prompt_version{0};
     std::string hash;
     std::string created_at;
+    std::string problems{};  // LlmRequest::problems, names hidden
 };
-TC_DEFINE_JSON(ManualRequest, schema_version, task, key, prompt, prompt_version, hash, created_at)
+TC_DEFINE_JSON(ManualRequest, schema_version, task, key, prompt, prompt_version, hash, created_at, problems)
 
 nlohmann::json to_json(const ManualTask& task);
 
@@ -50,6 +52,11 @@ Result<void> validate_task_name(std::string_view task);
 
 // work/<project>/manual/
 std::filesystem::path manual_dir(const Paths& paths, const std::string& project);
+
+// What the terminal shows when the pipeline stops at `task`: why (first question, or the problems
+// of the previous answer) and the steps to continue.
+std::string waiting_instructions(const std::string& project, const ManualTask& task,
+                                 const std::filesystem::path& package);
 
 std::vector<ManualTask> list_manual_tasks(const Paths& paths, const std::string& project);
 Result<std::string> manual_prompt(const Paths& paths, const std::string& project, const std::string& task);

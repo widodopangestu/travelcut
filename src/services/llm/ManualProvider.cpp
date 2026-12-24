@@ -155,6 +155,7 @@ Result<LlmResponse> ManualProvider::complete_json(const LlmRequest& request, std
     LlmRequest hidden = request;
     hidden.system = anonymizer_.hide(request.system);
     hidden.user = anonymizer_.hide(request.user);
+    hidden.problems = anonymizer_.hide(request.problems);
     const auto hash = manual_request_hash(hidden);
     const models::GeneratedBy by{"manual", "claude (tempel manual)", request.prompt, request.prompt_version};
 
@@ -166,7 +167,8 @@ Result<LlmResponse> ManualProvider::complete_json(const LlmRequest& request, std
     if (ec) {
         return make_error(ErrorCode::Io, "Folder " + dir.string() + " tidak bisa dibuat.", ec.message());
     }
-    const ManualRequest meta{1, request.task, key, request.prompt, request.prompt_version, hash, now_iso8601_utc()};
+    const ManualRequest meta{
+        1, request.task, key, request.prompt, request.prompt_version, hash, now_iso8601_utc(), hidden.problems};
     if (auto saved = write_json_file_atomic(dir / (key + ".request.json"), nlohmann::json(meta)); !saved) {
         return tl::unexpected(saved.error());
     }
@@ -181,12 +183,14 @@ Result<LlmResponse> ManualProvider::complete_json(const LlmRequest& request, std
         return tl::unexpected(saved.error());
     }
     fs::remove(dir / (key + ".answer.json"), ec);  // belongs to an earlier request
-    return make_error(ErrorCode::AwaitingAnswer,
-                      std::format("Menunggu jawaban Claude untuk tugas {}. Buka halaman Pipeline proyek ini, salin "
-                                  "paket prompt ke chat Claude, lalu tempel jawabannya. Atau lewat terminal: "
-                                  "travelcut answer {} {} jawaban.txt",
-                                  key, project_, key),
-                      (dir / (key + ".prompt.md")).string());
+    return make_error(
+        ErrorCode::AwaitingAnswer,
+        std::format("{} untuk tugas {}. Buka halaman Pipeline proyek ini, salin "
+                    "paket prompt ke chat Claude, lalu tempel jawabannya. Atau lewat terminal: "
+                    "travelcut answer {} {} jawaban.txt",
+                    request.problems.empty() ? "Menunggu jawaban Claude" : "Menunggu perbaikan jawaban Claude", key,
+                    project_, key),
+        (dir / (key + ".prompt.md")).string());
 }
 
 }  // namespace tc

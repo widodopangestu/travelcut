@@ -5,6 +5,12 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Mode tempel manual
+- Jika jawaban Claude terbaca tetapi isinya perlu diperbaiki, `travelcut run`, `travelcut answer
+  <proyek>`, dan kartu di halaman Pipeline menampilkan daftar masalahnya. Sebelumnya pesannya sama
+  dengan pertanyaan pertama, sehingga jawaban terlihat seperti tidak terbaca.
+- Perbaikan: di browser, tombol **Salin prompt** bisa menyalin paket lama setelah jawaban dikirim.
+
 ### Dukungan macOS
 - TravelCut bisa di-build dan dijalankan di macOS (Apple Silicon) dengan preset baru
   `macos-release`; petunjuk `doctor` dan panduan instalasi memuat perintah Homebrew.

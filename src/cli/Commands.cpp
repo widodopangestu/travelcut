@@ -94,20 +94,20 @@ void print_error(const Error& error) {
 }
 
 // Paste mode: what to do now that a Claude task waits (the error's detail is the package file).
-void print_waiting(const std::string& project, const Error& error) {
+void print_waiting(const Paths& paths, const std::string& project, const Error& error) {
     const fs::path package(error.detail);
     std::string key = package.filename().string();
     if (const auto dot = key.find(".prompt.md"); dot != std::string::npos) {
         key.resize(dot);
     }
-    std::cout << "\n⏸ Menunggu jawaban Claude untuk tugas " << key << ".\n"
-              << "  1. Salin paket prompt ke chat Claude: travelcut answer " << project << " " << key << " --prompt\n"
-              << "     (atau buka " << package.string() << ")\n"
-              << "  2. Simpan seluruh jawaban Claude ke file, lalu: travelcut answer " << project << " " << key
-              << " jawaban.txt\n"
-              << "     Atau pakai model lokal saja: travelcut answer " << project << " " << key << " --lewati\n"
-              << "  3. Lanjutkan: travelcut run " << project << "\n"
-              << "Di browser: halaman Pipeline proyek ini, kartu \"Menunggu jawaban Claude\".\n";
+    ManualTask waiting;
+    waiting.task = key;
+    for (const auto& t : list_manual_tasks(paths, project)) {
+        if (t.task == key) {
+            waiting = t;
+        }
+    }
+    std::cout << "\n" << waiting_instructions(project, waiting, package);
 }
 
 std::optional<models::Theme> parse_theme(const std::string& text) {
@@ -319,7 +319,7 @@ int run_pipeline(const Paths& paths, const Config& config, const std::string& pr
 
     if (!summary) {
         if (summary.error().code == ErrorCode::AwaitingAnswer) {
-            print_waiting(args.project, summary.error());
+            print_waiting(paths, args.project, summary.error());
             return kExitWaiting;
         }
         if (summary.error().code == ErrorCode::Cancelled) {
@@ -1604,6 +1604,11 @@ int cmd_answer(const Paths& paths, const AnswerArgs& args) {
         for (const auto& t : tasks) {
             const auto state = to_json(t).at("status").get<std::string>();
             std::cout << std::format("  {:<34} {}\n", t.task, state);
+            if (!t.problems.empty()) {
+                std::cout << "Jawaban sebelumnya perlu diperbaiki:\n"
+                          << t.problems << "Salin paket prompt yang baru: travelcut answer " << args.project << " "
+                          << t.task << " --prompt\n";
+            }
         }
         return kExitOk;
     }

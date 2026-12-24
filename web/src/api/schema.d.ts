@@ -4042,6 +4042,8 @@ export interface components {
             updated_at: string;
             /** @description prompts/<prompt>.md asal paket ("" untuk paket lama) */
             prompt: string;
+            /** @description Masalah di jawaban sebelumnya, satu baris "- ..." per masalah ("" jika ini pertanyaan pertama) */
+            problems: string;
         };
         ManualTaskList: {
             tasks: components["schemas"]["ManualTask"][];

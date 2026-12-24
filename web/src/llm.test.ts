@@ -21,8 +21,8 @@ describe('LLM helpers', () => {
 
   it('picks the waiting tasks and puts them first in the next step', () => {
     const tasks = [
-      { task: 'a', status: 'menunggu' as const, updated_at: '', prompt: '' },
-      { task: 'b', status: 'terjawab' as const, updated_at: '', prompt: '' },
+      { task: 'a', status: 'menunggu' as const, updated_at: '', prompt: '', problems: '' },
+      { task: 'b', status: 'terjawab' as const, updated_at: '', prompt: '', problems: '' },
     ];
     expect(waitingTasks(tasks).map((t) => t.task)).toEqual(['a']);
     const step = nextStep({ status: 'diedit' }, [{ name: 'ingest', done: true }], undefined, undefined, 1);

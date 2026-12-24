@@ -469,6 +469,7 @@ Result<void> ShotPlanStage::run(StageContext& ctx) {
             std::size_t best_errors = std::numeric_limits<std::size_t>::max();
             std::optional<models::ShotList> best;
             std::vector<ShotIssue> best_issues;
+            std::string problems;  // of the previous answer
             for (int attempt = 0; attempt <= kMaxShotRepairs; ++attempt) {
                 if (ctx.stop.stop_requested()) {
                     return make_error(ErrorCode::Cancelled, "Pembuatan shot list dibatalkan.");
@@ -480,6 +481,7 @@ Result<void> ShotPlanStage::run(StageContext& ctx) {
                 if (!request) {
                     return tl::unexpected(request.error());
                 }
+                request->problems = problems;
                 auto answer = request_json(**provider, *request, ctx.stop);
                 if (!answer) {
                     if (answer.error().code == ErrorCode::Cancelled) {
@@ -505,8 +507,9 @@ Result<void> ShotPlanStage::run(StageContext& ctx) {
                 if (errors == 0) {
                     break;
                 }
+                problems = describe_issues(issues);
                 values["feedback"] = "\nJawaban sebelumnya (JSON):\n" + answer->value.dump() +
-                                     "\n\nMasalah yang harus diperbaiki:\n" + describe_issues(issues) +
+                                     "\n\nMasalah yang harus diperbaiki:\n" + problems +
                                      "\nKirim ulang SEMUA perubahan (changes dan added) tanpa masalah di atas.";
             }
             if (best && best_errors == 0) {
