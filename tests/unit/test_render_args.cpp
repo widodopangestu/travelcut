@@ -49,9 +49,9 @@ TEST_CASE("render settings follow the aspect, preview and theme", "[render][args
 
 TEST_CASE("render argument lists match the golden files", "[render][args][golden]") {
     ToolsConfig tools;
-    const SegmentSource landscape{"/footage/IMG_0001.MOV", 12.25, 4.5, 3840, 2160, true};
-    const SegmentSource vertical{"/footage/VID_0002.mp4", 0.0, 3.0, 1080, 1920, true};
-    const SegmentSource silent{"/footage/GOPR0003.MP4", 5.0, 2.0, 1440, 1080, false};
+    const SegmentSource landscape{"/footage/IMG_0001.MOV", 12.25, 4.5, 3840, 2160, true, std::nullopt};
+    const SegmentSource vertical{"/footage/VID_0002.mp4", 0.0, 3.0, 1080, 1920, true, std::nullopt};
+    const SegmentSource silent{"/footage/GOPR0003.MP4", 5.0, 2.0, 1440, 1080, false, std::nullopt};
     golden("render_segment", segment_args(tools, full_hd(), landscape, std::nullopt, "/work/p/render/seg-001.mkv"));
     golden("render_segment_vertical_text",
            segment_args(tools, full_hd(), vertical, TextOverlay{"/work/p/render/text-1.png", 0.5, 2.7},
@@ -89,7 +89,7 @@ TEST_CASE("render argument lists match the golden files", "[render][args][golden
 TEST_CASE("Shorts crop wide clips and cards sit in the middle", "[render][args][golden][crop]") {
     ToolsConfig tools;
     const auto vertical = render_settings("9:16", false, VideoEncoder::X264, models::Theme::Beach);
-    SegmentSource wide{"/footage/IMG_0001.MOV", 12.25, 4.5, 3840, 2160, true};
+    SegmentSource wide{"/footage/IMG_0001.MOV", 12.25, 4.5, 3840, 2160, true, std::nullopt};
     CHECK(scaled_width(vertical, wide) == 3414);
     wide.crop = std::vector<CropKey>{{0.0, 0.3}, {2.0, 0.45}};
     golden("render_segment_crop",
