@@ -283,6 +283,7 @@ Result<void> PlanStage::run(StageContext& ctx) {
     if (!storyteller) {
         return tl::unexpected(storyteller.error());
     }
+    std::string problems;  // of the previous answer
     PlanCheck best;
     std::size_t best_errors = std::numeric_limits<std::size_t>::max();
     for (int attempt = 0; attempt <= kMaxPlanRepairs; ++attempt) {
@@ -297,6 +298,7 @@ Result<void> PlanStage::run(StageContext& ctx) {
             return tl::unexpected(request.error());
         }
         request->scope = in.output;  // paste mode: one package per output
+        request->problems = problems;
         auto answer = request_json(**storyteller, *request, ctx.stop);
         if (!answer) {
             return tl::unexpected(answer.error());
@@ -316,9 +318,10 @@ Result<void> PlanStage::run(StageContext& ctx) {
         if (errors == 0) {
             break;
         }
-        ctx.log.debug("Masalah rencana:\n{}", describe_issues(issues));
+        problems = describe_issues(issues);
+        ctx.log.debug("Masalah rencana:\n{}", problems);
         values["feedback"] = "\nRencana sebelumnya (JSON):\n" + answer->value.dump() +
-                             "\n\nMasalah yang harus diperbaiki:\n" + describe_issues(issues) +
+                             "\n\nMasalah yang harus diperbaiki:\n" + problems +
                              "\nKirim ulang rencana LENGKAP yang sudah memperbaiki semua masalah di atas.";
     }
 

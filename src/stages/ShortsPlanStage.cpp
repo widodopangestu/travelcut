@@ -113,6 +113,7 @@ Result<void> ShortsPlanStage::run(StageContext& ctx) {
             {"moments", short_moments_text(moments)},
             {"feedback", ""}};
         std::string failure;
+        std::string feedback;  // problems of the previous answer
         auto provider = llm_(kShortsTask);
         if (!provider) {
             failure = provider.error().message;
@@ -126,6 +127,7 @@ Result<void> ShortsPlanStage::run(StageContext& ctx) {
                 return tl::unexpected(request.error());
             }
             request->scope = format_;
+            request->problems = feedback;
             auto answer = request_json(**provider, *request, ctx.stop);
             if (!answer) {
                 if (answer.error().code == ErrorCode::Cancelled) {
@@ -144,9 +146,10 @@ Result<void> ShortsPlanStage::run(StageContext& ctx) {
                 break;
             }
             failure = std::format("jawabannya masih punya {} masalah", problems.size());
+            feedback = "- " + join(problems, "\n- ") + "\n";
             values["feedback"] = "\nJawaban sebelumnya (JSON):\n" + answer->value.dump() +
-                                 "\n\nMasalah yang harus diperbaiki:\n- " + join(problems, "\n- ") +
-                                 "\nKirim ulang SEMUA Shorts tanpa masalah di atas.";
+                                 "\n\nMasalah yang harus diperbaiki:\n" + feedback +
+                                 "Kirim ulang SEMUA Shorts tanpa masalah di atas.";
         }
         if (!failure.empty()) {
             ctx.log.warn("AI tidak dipakai untuk Shorts ({}); momen dipilih otomatis tanpa AI.", failure);

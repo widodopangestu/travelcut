@@ -60,6 +60,8 @@ function WaitingTask({ project, task, onDone }: { project: string; task: ManualT
       {
         onSuccess: (r) => {
           setText('');
+          setPrompt(null); // a repair round has a new package
+          setCopied(false);
           onDone(`Jawaban diterima. ${resumed(r.job)}`);
         },
       },
@@ -68,6 +70,13 @@ function WaitingTask({ project, task, onDone }: { project: string; task: ManualT
   return (
     <li className="space-y-3 rounded-lg bg-surface-2 p-3" aria-label={label}>
       <p className="font-semibold">{label}</p>
+      {task.problems && (
+        <div role="note" aria-label="Yang perlu diperbaiki" className="rounded-lg border border-warn bg-warn-soft p-3 text-sm">
+          <p className="font-semibold">Jawaban sebelumnya sudah terbaca, tetapi perlu diperbaiki:</p>
+          <pre className="mt-1 font-sans text-xs whitespace-pre-wrap">{task.problems}</pre>
+          <p className="mt-1">Paket prompt baru di bawah sudah berisi daftar ini. Salin lagi, jangan kirim jawaban yang lama.</p>
+        </div>
+      )}
       <ol className="list-decimal space-y-3 pl-5 text-sm">
         <li>
           <p>

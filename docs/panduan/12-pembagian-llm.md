@@ -63,6 +63,19 @@ tidak ada di footage. Jika ada yang perlu diperbaiki, kartu **Menunggu jawaban C
 lagi dengan paket prompt baru yang sudah berisi daftar perbaikan. Salin, tempel ke Claude, dan
 kirim jawabannya seperti biasa (maksimal 3 putaran perbaikan).
 
+Daftar perbaikannya juga tampil di kartu itu, dan di terminal saat `travelcut run` berhenti:
+
+```text
+⏸ Jawaban Claude untuk tugas story_plan-panduan_keluarga sudah terbaca, tetapi perlu diperbaiki:
+
+- Total durasi 137.8 dtk; harus 100.4–135.8 dtk (target 118.1 dtk ±15%).
+
+Paket prompt BARU sudah berisi daftar ini. Jawaban lama tidak perlu dikirim lagi.
+```
+
+Menjalankan `travelcut run` lagi tanpa jawaban baru tidak mengubah apa pun. `travelcut answer <proyek>`
+menampilkan daftar yang sama.
+
 ### Lewati, pakai model lokal
 
 Tombol **Lewati, pakai model lokal** membuat tugas itu dikerjakan model cadangan, dan pipeline
@@ -130,6 +143,7 @@ lagi.
 | --- | --- |
 | `Jawaban belum sesuai format` | Salin daftar masalahnya ke chat Claude, minta diperbaiki, lalu tempel jawaban baru |
 | `Jawaban tidak berisi JSON` | Yang tersalin bukan jawaban Claude, atau terpotong. Salin ulang seluruh jawabannya |
+| `... sudah terbaca, tetapi perlu diperbaiki` | Isi jawaban melanggar aturan. Salin paket prompt yang baru, lalu kirim jawaban baru |
 | `Tidak ada paket prompt untuk tugas ...` | Nama tugas salah. Lihat daftar dengan `travelcut answer <proyek>` |
 | `... mengirim gambar dan tidak bisa dikerjakan lewat Claude` | Arahkan tugas itu ke model lokal di **Model per tugas** |
 | `llm.premium_provider = ... belum tersedia` | `claude_code` dan `anthropic_api` belum dibuat. Pilih `manual` atau `none` |

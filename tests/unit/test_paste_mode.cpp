@@ -179,9 +179,14 @@ TEST_CASE("paste mode writes a package, waits, then uses the pasted answer", "[l
     CHECK(f.fallback_calls == 0);
 
     // A different request (e.g. a repair round) waits again; the first answer is kept for its request.
-    auto repair =
-        provider.complete_json(request("Video Rara dan Bimo di pantai.\nPerbaiki judulnya.", "panduan_keluarga"), {});
+    CHECK(tasks[0].problems.empty());
+    auto fix = request("Video Rara dan Bimo di pantai.\nPerbaiki judulnya.", "panduan_keluarga");
+    fix.problems = "- Judul tentang Rara terlalu panjang.\n";
+    auto repair = provider.complete_json(fix, {});
     CHECK(repair.error().code == ErrorCode::AwaitingAnswer);
+    CHECK_THAT(repair.error().message, ContainsSubstring("Menunggu perbaikan jawaban Claude"));
+    CHECK(list_manual_tasks(f.paths, f.project)[0].problems == "- Judul tentang Kakak terlalu panjang.\n");
+    CHECK(to_json(list_manual_tasks(f.paths, f.project)[0])["problems"] == "- Judul tentang Kakak terlalu panjang.\n");
     CHECK_FALSE(fs::exists(f.dir() / (key + ".answer.json")));
     CHECK(list_manual_tasks(f.paths, f.project)[0].state == ManualTaskState::Waiting);
     CHECK(provider.complete_json(req, {}).value().value["title"] == "Rara dan Bimo Main Ombak");
@@ -249,6 +254,23 @@ TEST_CASE("paste mode helpers: task keys, hashes and example answers", "[llm][ma
     CHECK(validate_task_name("story_plan-shorts-1"));
     CHECK_FALSE(validate_task_name("-x"));
     CHECK_FALSE(validate_task_name("a/b"));
+}
+
+TEST_CASE("the terminal says whether Claude is asked first or has to repair", "[llm][manual]") {
+    ManualTask task;
+    task.task = "story_plan-uji";
+    const auto first = waiting_instructions("trip", task, "/m/story_plan-uji.prompt.md");
+    CHECK_THAT(first, ContainsSubstring("Menunggu jawaban Claude untuk tugas story_plan-uji."));
+    CHECK_THAT(first, ContainsSubstring("travelcut answer trip story_plan-uji --prompt"));
+    CHECK_THAT(first, ContainsSubstring("/m/story_plan-uji.prompt.md"));
+    CHECK(first.find("diperbaiki") == std::string::npos);
+
+    task.problems = "- Total durasi 137.8 dtk.\n- Bagian \"kuliner\" terlalu panjang.";
+    const auto repair = waiting_instructions("trip", task, "/m/story_plan-uji.prompt.md");
+    CHECK_THAT(repair, ContainsSubstring("sudah terbaca, tetapi perlu diperbaiki"));
+    CHECK_THAT(repair, ContainsSubstring("- Total durasi 137.8 dtk.\n- Bagian \"kuliner\" terlalu panjang.\n"));
+    CHECK_THAT(repair, ContainsSubstring("Paket prompt BARU"));
+    CHECK_THAT(repair, ContainsSubstring("travelcut run trip"));
 }
 
 TEST_CASE("request_json passes a waiting task through without retrying", "[llm][manual]") {
@@ -455,6 +477,10 @@ TEST_CASE("the edit plan is made through a pasted answer, repairs included", "[l
     REQUIRE_FALSE(repair);
     CHECK(repair.error().code == ErrorCode::AwaitingAnswer);
     CHECK_THAT(read_text_file(package).value(), ContainsSubstring("Masalah yang harus diperbaiki"));
+    // Regression: the user saw the same "waiting" message again and thought the answer was not read.
+    const auto task = list_manual_tasks(f.paths, f.project).at(0);
+    CHECK_THAT(task.problems, ContainsSubstring("- Total durasi"));
+    CHECK_THAT(read_text_file(package).value(), ContainsSubstring(task.problems));
 
     REQUIRE(f.paste(plan_answer("Kakak di ombak", true)));
     auto done = f.run();

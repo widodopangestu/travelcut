@@ -75,18 +75,14 @@ std::optional<nlohmann::json> parse_quiet(std::string_view text) {
     return json;
 }
 
-// The hash of the request the current package belongs to, "" when there is none.
-std::string current_hash(const fs::path& dir, const std::string& task) {
+std::string request_field(const fs::path& dir, const std::string& task, const char* field) {
     auto loaded = read_json_file(dir / (task + ".request.json"));
-    if (!loaded) {
-        return {};
-    }
-    return loaded->value("hash", "");
+    return loaded ? loaded->value(field, "") : std::string();
 }
 
-std::string current_prompt(const fs::path& dir, const std::string& task) {
-    auto loaded = read_json_file(dir / (task + ".request.json"));
-    return loaded ? loaded->value("prompt", "") : std::string();
+// The hash of the request the current package belongs to, "" when there is none.
+std::string current_hash(const fs::path& dir, const std::string& task) {
+    return request_field(dir, task, "hash");
 }
 
 }  // namespace
@@ -100,7 +96,8 @@ nlohmann::json to_json(const ManualTask& task) {
     return {{"task", task.task},
             {"status", kStates.at(static_cast<std::size_t>(task.state))},
             {"updated_at", task.updated_at},
-            {"prompt", task.prompt}};
+            {"prompt", task.prompt},
+            {"problems", task.problems}};
 }
 
 Result<void> validate_task_name(std::string_view task) {
@@ -132,7 +129,7 @@ std::vector<ManualTask> list_manual_tasks(const Paths& paths, const std::string&
         const auto hash = current_hash(dir, task.task);
         const auto answer = hash.empty() ? dir / (task.task + ".answer.json") : dir / "answers" / (hash + ".json");
         const auto skipped = dir / (task.task + ".skipped");
-        task.prompt = current_prompt(dir, task.task);
+        task.prompt = request_field(dir, task.task, "prompt");
         if (fs::exists(answer, ec)) {
             task.state = ManualTaskState::Answered;
             task.updated_at = file_time(answer);
@@ -141,11 +138,30 @@ std::vector<ManualTask> list_manual_tasks(const Paths& paths, const std::string&
             task.updated_at = file_time(skipped);
         } else {
             task.updated_at = file_time(entry.path());
+            task.problems = request_field(dir, task.task, "problems");
         }
         tasks.push_back(std::move(task));
     }
     std::ranges::sort(tasks, {}, &ManualTask::task);
     return tasks;
+}
+
+std::string waiting_instructions(const std::string& project, const ManualTask& task, const fs::path& package) {
+    const std::string answer = "travelcut answer " + project + " " + task.task;
+    std::string out;
+    if (task.problems.empty()) {
+        out = "⏸ Menunggu jawaban Claude untuk tugas " + task.task + ".\n";
+    } else {
+        out = "⏸ Jawaban Claude untuk tugas " + task.task + " sudah terbaca, tetapi perlu diperbaiki:\n\n" +
+              task.problems + (task.problems.ends_with('\n') ? "" : "\n") +
+              "\nPaket prompt BARU sudah berisi daftar ini. Jawaban lama tidak perlu dikirim lagi.\n";
+    }
+    out += "  1. Salin paket prompt ke chat Claude: " + answer + " --prompt\n     (atau buka " + package.string() +
+           ")\n  2. Simpan seluruh jawaban " + (task.problems.empty() ? "" : "baru dari ") +
+           "Claude ke file, lalu: " + answer + " jawaban.txt\n     Atau pakai model lokal saja: " + answer +
+           " --lewati\n  3. Lanjutkan: travelcut run " + project +
+           "\nDi browser: halaman Pipeline proyek ini, kartu \"Menunggu jawaban Claude\".\n";
+    return out;
 }
 
 Result<std::string> manual_prompt(const Paths& paths, const std::string& project, const std::string& task) {

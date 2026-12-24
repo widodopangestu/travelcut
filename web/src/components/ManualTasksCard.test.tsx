@@ -6,7 +6,7 @@ import { fakeServer, FakeSocket, reply, text } from '../test/fakeServer';
 import { renderApp } from '../test/render';
 
 const detail = { project: project({ status: 'diedit' }), stages: allStages(['ingest', 'transcribe', 'analyze']), renders: [] };
-const waiting = { task: 'story_plan-panduan_keluarga', status: 'menunggu', updated_at: '2026-07-01T10:00:00Z', prompt: 'plan_story' };
+const waiting = { task: 'story_plan-panduan_keluarga', status: 'menunggu', updated_at: '2026-07-01T10:00:00Z', prompt: 'plan_story', problems: '' };
 const routes = (over: Record<string, unknown> = {}) => ({
   'GET /api/projects/pantai-juli': detail,
   'GET /api/projects/pantai-juli/log': { lines: [] },
@@ -27,7 +27,7 @@ describe('Menunggu jawaban Claude', () => {
     const server = fakeServer(
       routes({
         'GET /api/projects/pantai-juli/manual': {
-          tasks: [waiting, { task: 'thumbnail_text-panduan_keluarga', status: 'dilewati', updated_at: '', prompt: 'thumbnail_text' }],
+          tasks: [waiting, { task: 'thumbnail_text-panduan_keluarga', status: 'dilewati', updated_at: '', prompt: 'thumbnail_text', problems: '' }],
         },
         'GET /api/projects/pantai-juli/manual/story_plan-panduan_keluarga/prompt': text('Buat rencana untuk Kakak.'),
         'POST /api/projects/pantai-juli/manual/story_plan-panduan_keluarga/answer': () =>
@@ -138,6 +138,37 @@ describe('Menunggu jawaban Claude', () => {
     const card = await screen.findByRole('region', { name: 'Tugas Claude' });
     expect(within(card).getByRole('status')).toHaveTextContent('Jawaban diterima. Jalankan lagi tahapnya');
     expect(within(card).getByText('Dijawab Claude')).toBeInTheDocument();
+  });
+
+  it('lists what to repair and copies the new package, not the old one', async () => {
+    const written: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: (t: string) => (written.push(t), Promise.resolve()) },
+      configurable: true,
+    });
+    let repair = false;
+    fakeServer(
+      routes({
+        'GET /api/projects/pantai-juli/manual': () => ({
+          tasks: [{ ...waiting, problems: repair ? '- Bagian "kuliner" berdurasi 33.1 dtk; harus 13.1–19.6 dtk.\n' : '' }],
+        }),
+        'GET /api/projects/pantai-juli/manual/story_plan-panduan_keluarga/prompt': () => text(repair ? 'Paket baru.' : 'Paket lama.'),
+        'POST /api/projects/pantai-juli/manual/story_plan-panduan_keluarga/answer': () => {
+          repair = true;
+          return { task: waiting.task, status: 'terjawab', answer: {}, job: null };
+        },
+      }),
+    );
+    renderApp('/proyek/pantai-juli');
+    const task = await screen.findByRole('listitem', { name: 'Rencana edit (panduan_keluarga)' });
+    expect(within(task).queryByRole('note')).not.toBeInTheDocument();
+    await userEvent.click(within(task).getByRole('button', { name: 'Salin prompt' }));
+    await waitFor(() => expect(written).toEqual(['Paket lama.']));
+    await userEvent.type(within(task).getByLabelText(/Tempel seluruh jawaban/), 'jawaban');
+    await userEvent.click(within(task).getByRole('button', { name: 'Kirim jawaban' }));
+    expect(await within(task).findByRole('note', { name: 'Yang perlu diperbaiki' })).toHaveTextContent('harus 13.1–19.6 dtk');
+    await userEvent.click(within(task).getByRole('button', { name: 'Salin prompt' }));
+    await waitFor(() => expect(written).toEqual(['Paket lama.', 'Paket baru.']));
   });
 
   it('shows nothing without Claude tasks', async () => {

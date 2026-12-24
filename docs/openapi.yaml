@@ -3326,6 +3326,7 @@ components:
       - status
       - updated_at
       - prompt
+      - problems
       properties:
         task:
           type: string
@@ -3341,6 +3342,9 @@ components:
         prompt:
           type: string
           description: prompts/<prompt>.md asal paket ("" untuk paket lama)
+        problems:
+          type: string
+          description: Masalah di jawaban sebelumnya, satu baris "- ..." per masalah ("" jika ini pertanyaan pertama)
     ManualTaskList:
       type: object
       required:
