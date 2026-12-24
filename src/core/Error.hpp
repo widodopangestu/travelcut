@@ -18,6 +18,7 @@ enum class ErrorCode {
     Network,
     Timeout,
     Cancelled,
+    Conflict,  // busy: another job or program is working on the same thing
     Internal,
 };
 

@@ -1,0 +1,55 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/fewshot.schema.json",
+  "title": "data/fewshot/<prompt>.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "prompt": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$"
+    },
+    "examples": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "common.schema.json#/definitions/id"
+          },
+          "added_at": {
+            "$ref": "common.schema.json#/definitions/timestamp"
+          },
+          "project": {
+            "$ref": "common.schema.json#/definitions/id"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "output": {
+            "type": [
+              "object",
+              "array"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "added_at",
+          "output"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "prompt",
+    "examples"
+  ]
+}

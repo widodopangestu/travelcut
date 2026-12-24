@@ -74,6 +74,11 @@ menghentikan klip lain.
 2. Mencari bagian yang berisi suara orang dan melewati bagian hening, supaya lebih cepat dan
    tidak muncul teks palsu saat hening.
 3. Mengubah suara menjadi teks bahasa Indonesia dengan whisper, lengkap dengan waktu per kata.
+   Pada suara yang bukan ucapan (angin, ombak, dengung), whisper kadang "mendengar" kalimat
+   penutup YouTube seperti "Terima kasih telah menonton!". Kalimat seperti itu dibuang otomatis
+   jika waktunya tidak wajar untuk ucapan sungguhan, misalnya satu kata berlangsung beberapa
+   detik. Jika seseorang benar-benar mengucapkannya ke kamera, kalimatnya tetap disimpan. Jumlah
+   yang dibuang tercatat di `work/<proyek>/logs/`.
 4. Membetulkan nama dengan **kamus istilah** (lihat di bawah).
 5. Membuat subtitle `.srt` per klip, paling banyak 2 baris × 42 huruf (bisa diubah di
    `style.yaml`, bagian `subtitles`).

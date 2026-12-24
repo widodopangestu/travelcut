@@ -5,6 +5,32 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Fase 7A – Server
+- Program baru `travelcut-server` (Drogon). Mode lokal: `127.0.0.1`, HTTP, tanpa token, hanya
+  menerima Host localhost. Mode LAN (`--lan`): HTTPS dengan CA lokal dan sertifikat yang dibuat
+  dan diperbarui otomatis (OpenSSL, EC P-256), token 256-bit (`--token-baru`), QR di terminal
+  untuk membuka dari HP, dan `/ca.crt` untuk memasang CA. Permintaan dari situs lain (Origin)
+  selalu ditolak, termasuk WebSocket.
+- JobManager: 1 worker, `work/<proyek>/jobs.json`, satu job aktif per proyek, batal (antri atau
+  berjalan), pulih setelah restart (job berjalan masuk antrean lagi), 50 riwayat per proyek.
+- WebSocket `/ws` untuk progres job; `/media/<proyek>/…` dengan HTTP Range, pencegahan path
+  traversal, file tersembunyi, dan symlink keluar.
+- Semua endpoint 7A: proyek (buat, detail, status, hapus ke tempat sampah, pulihkan), data
+  proyek, rencana edit dengan validasi dan riwayat versi, menjalankan tahap, job, metadata,
+  laporan kualitas, backup, paket diagnosis, musik, pengaturan, jelajah folder, doctor, mode
+  tempel manual (Fase 12), umpan balik, contoh few-shot, dan riwayat evaluasi (Fase 15).
+  `docs/openapi.yaml` diuji sinkron dengan kode.
+- Kunci lintas proses: `work/<proyek>/.lock` (CLI dan server tidak memproses proyek yang sama
+  bersamaan) dan `gpu.lock` (pekerjaan GPU bergiliran antara CLI dan server).
+- Pipeline dan status proyek dipindah ke `travelcut_core` agar CLI dan server memakai kode sama.
+- Opsi CMake `EMBED_WEB` (frontend `web/dist` ditanam di binary); `--web-dir` untuk folder lain.
+- Token server disamarkan di paket diagnosis.
+- Perbaikan: kalimat palsu dari whisper pada suara tanpa ucapan ("Terima kasih telah
+  menonton!", "Thanks for watching") dibuang jika waktunya tidak wajar untuk ucapan sungguhan.
+  Ditemukan saat mencoba model sungguhan.
+- Schema baru: `feedback`, `fewshot`, `eval_history`; `jobs.json` diperluas.
+- Panduan `docs/panduan/07a-server.md`.
+
 ### Fase 6B – Pemeriksa kualitas
 - `data/quality.yaml` (semua standar dari tabel DESIGN, bisa ditimpa per format) dan
   `data/safe_zones.yaml` (area aman teks 16:9 dan 9:16), dengan schema.

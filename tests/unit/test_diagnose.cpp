@@ -76,3 +76,12 @@ TEST_CASE("diagnostic bundle rejects unknown or unsafe projects", "[diagnose]") 
     REQUIRE_FALSE(r);
     CHECK(r.error().code == ErrorCode::InvalidArgument);
 }
+
+TEST_CASE("the server token is removed from the diagnostic bundle", "[diagnose]") {
+    tc::test::TempDir dir;
+    const tc::Paths paths(dir.path());
+    const std::string token(64, 'f');
+    tc::test::write_file(paths.server_dir() / "token", token + "\n");
+    const auto rules = tc::RedactionRules::for_paths(paths, {});
+    CHECK(tc::redact("GET /?token=" + token, rules) == "GET /?token=<TOKEN>");
+}

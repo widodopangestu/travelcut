@@ -1,5 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <chrono>
+#include <stop_token>
+#include <thread>
+
 #include <spdlog/sinks/null_sink.h>
 
 #include "services/GpuScheduler.hpp"
@@ -47,15 +51,61 @@ TEST_CASE("GPU jobs run one at a time and release models first", "[gpu]") {
     GpuScheduler gpu(&releaser);
     {
         auto slot = gpu.acquire("render", log);
-        CHECK(slot.owns_lock());
+        REQUIRE(slot);
+        CHECK(slot->owns_lock());
         CHECK(releaser.calls == 1);
     }
     releaser.fail = true;  // Ollama not running: not an error
     auto slot = gpu.acquire("transkripsi", log);
-    CHECK(slot.owns_lock());
+    REQUIRE(slot);
+    CHECK(slot->owns_lock());
     CHECK(releaser.calls == 2);
 
     GpuScheduler without;
-    slot.unlock();
-    CHECK(without.acquire("render", log).owns_lock());
+    slot->reset();
+    CHECK(without.acquire("render", log)->owns_lock());
+}
+
+TEST_CASE("the GPU lock file keeps other processes waiting", "[gpu]") {
+    tc::test::TempDir dir;
+    const auto lock_file = dir.path() / "gpu.lock";
+    spdlog::logger log("test", std::make_shared<spdlog::sinks::null_sink_mt>());
+    GpuScheduler first(nullptr, lock_file);
+    GpuScheduler other(nullptr, lock_file);  // stands in for another process: a separate open file
+    auto slot = first.acquire("render", log);
+    REQUIRE(slot);
+
+    std::stop_source stop;
+    std::jthread canceller([&stop] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        stop.request_stop();
+    });
+    auto waiting = other.acquire("transkripsi", log, stop.get_token());
+    REQUIRE_FALSE(waiting);
+    CHECK(waiting.error().code == ErrorCode::Cancelled);
+
+    slot->reset();
+    auto next = other.acquire("transkripsi", log);
+    REQUIRE(next);
+    CHECK(next->shared.held());
+}
+
+TEST_CASE("file locks are exclusive and released on destruction", "[gpu]") {
+    tc::test::TempDir dir;
+    const auto file = dir.path() / "sub" / "x.lock";
+    {
+        auto a = FileLock::try_lock(file);
+        REQUIRE(a);
+        CHECK(a->held());
+        auto b = FileLock::try_lock(file);
+        REQUIRE_FALSE(b);
+        CHECK(b.error().code == ErrorCode::Conflict);
+        FileLock moved = std::move(*a);
+        CHECK(moved.held());
+        CHECK_FALSE(a->held());  // NOLINT(bugprone-use-after-move)
+        FileLock assigned;
+        assigned = std::move(moved);
+        CHECK(assigned.held());
+    }
+    CHECK(FileLock::try_lock(file));
 }

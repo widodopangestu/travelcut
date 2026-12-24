@@ -13,7 +13,8 @@ namespace tc {
 struct RedactionRules {
     std::vector<std::pair<std::string, std::string>> replacements;  // literal -> placeholder
 
-    // Home folder -> "~", data folder -> "<DATA>", family names from data/glossary.yaml -> role.
+    // Home folder -> "~", data folder -> "<DATA>", family names from data/glossary.yaml -> role,
+    // the server token (<DATA>/server/token) -> "<TOKEN>".
     static RedactionRules for_paths(const Paths& paths, const std::filesystem::path& home);
 };
 

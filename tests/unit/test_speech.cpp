@@ -1,6 +1,7 @@
 #include <cmath>
 #include <numbers>
 #include <random>
+#include <tuple>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -104,4 +105,67 @@ TEST_CASE("whisper tokens become words", "[speech]") {
     CHECK(tokens_to_words({}).empty());
     // A first token without a leading space still starts a word.
     CHECK(tokens_to_words({{"Halo", 0, 1, 1}}).front().text == "Halo");
+}
+
+namespace {
+
+models::TranscriptSegment segment_of(double start, double end,
+                                     std::vector<std::tuple<std::string, double, double>> words) {
+    models::TranscriptSegment s;
+    s.start_s = start;
+    s.end_s = end;
+    for (auto& [text, a, b] : words) {
+        if (!s.text.empty()) {
+            s.text += ' ';
+        }
+        s.text += text;
+        s.words.push_back(models::Word{a, b, text, 0.9});
+    }
+    return s;
+}
+
+}  // namespace
+
+// Regression: a clip with only a steady tone (no speech) was transcribed as
+// "Terima kasih telah menonton!" with impossible word timings (Fase 7A trial with real models).
+TEST_CASE("known whisper hallucinations with impossible timing are dropped", "[speech]") {
+    const auto hallucinated = segment_of(
+        0.0, 7.98, {{"Terima", 0.0, 4.34}, {"kasih", 4.34, 7.98}, {"telah", 7.98, 7.98}, {"menonton!", 7.98, 7.98}});
+    CHECK(looks_hallucinated(hallucinated));
+
+    // The same words spoken normally (an outro to the camera) are kept.
+    const auto spoken =
+        segment_of(2.0, 4.0, {{"Terima", 2.0, 2.4}, {"kasih", 2.4, 2.8}, {"sudah", 2.8, 3.2}, {"menonton!", 3.2, 3.9}});
+    CHECK_FALSE(looks_hallucinated(spoken));
+
+    // Impossible timing alone is not enough: real words are never dropped for timing only.
+    const auto odd_timing = segment_of(0.0, 8.0, {{"Ombaknya", 0.0, 6.0}, {"besar", 6.0, 8.0}});
+    CHECK_FALSE(looks_hallucinated(odd_timing));
+
+    // Case, punctuation, English and repeated phrases.
+    CHECK(looks_hallucinated(segment_of(0.0, 6.0, {{"Thanks", 0.0, 5.9}, {"for", 5.9, 5.9}, {"watching.", 5.9, 6.0}})));
+    CHECK(looks_hallucinated(segment_of(
+        0.0, 9.0, {{"Terima", 0.0, 4.0}, {"kasih.", 4.0, 4.0}, {"Terima", 4.0, 8.9}, {"kasih.", 8.9, 9.0}})));
+    CHECK(looks_hallucinated(segment_of(
+        0.0, 10.0,
+        {{"Jangan", 0.0, 0.0}, {"lupa", 0.0, 0.0}, {"like", 0.0, 9.0}, {"dan", 9.0, 9.0}, {"subscribe", 9.0, 10.0}})));
+    // A slow segment (under one word per second over several seconds) counts as impossible timing.
+    CHECK(looks_hallucinated(segment_of(0.0, 6.0, {{"Terima", 0.5, 2.0}, {"kasih", 3.0, 5.5}})));
+
+    models::TranscriptSegment empty;
+    CHECK_FALSE(looks_hallucinated(empty));
+}
+
+TEST_CASE("drop_hallucinations keeps the real speech around them", "[speech]") {
+    std::vector<models::TranscriptSegment> segments = {
+        segment_of(0.0, 1.5, {{"Ayo", 0.0, 0.5}, {"ke", 0.5, 0.7}, {"pantai", 0.7, 1.4}}),
+        segment_of(
+            10.0, 17.98,
+            {{"Terima", 10.0, 14.3}, {"kasih", 14.3, 17.98}, {"telah", 17.98, 17.98}, {"menonton!", 17.98, 17.98}}),
+        segment_of(20.0, 21.0, {{"Wah", 20.0, 20.4}, {"indah", 20.4, 21.0}}),
+    };
+    CHECK(drop_hallucinations(segments) == 1);
+    REQUIRE(segments.size() == 2);
+    CHECK(segments[0].text == "Ayo ke pantai");
+    CHECK(segments[1].text == "Wah indah");
 }

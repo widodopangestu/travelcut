@@ -119,7 +119,7 @@ Result<void> TranscribeStage::run(StageContext& ctx) {
     std::error_code ec;
     fs::create_directories(project_dir / "subtitles", ec);
     fs::create_directories(project_dir / "tmp", ec);
-    std::unique_lock<std::mutex> gpu_slot;  // declared before the engine: released after it
+    GpuSlot gpu_slot;  // declared before the engine: released after it
     std::unique_ptr<ISpeechEngine> engine;
     FFmpegRunner ffmpeg(process_, ctx.config.tools);
     double finished = 0.0;
@@ -153,7 +153,11 @@ Result<void> TranscribeStage::run(StageContext& ctx) {
 
             if (!engine) {
                 if (gpu_ != nullptr) {
-                    gpu_slot = gpu_->acquire("transkripsi", ctx.log);
+                    auto slot = gpu_->acquire("transkripsi", ctx.log, ctx.stop);
+                    if (!slot) {
+                        return tl::unexpected(slot.error());
+                    }
+                    gpu_slot = std::move(*slot);
                 }
                 auto made = engine_factory_();
                 if (!made) {
@@ -196,6 +200,10 @@ Result<void> TranscribeStage::run(StageContext& ctx) {
                 auto segments = engine->transcribe(part, options, on_percent, ctx.stop);
                 if (!segments) {
                     return tl::unexpected(segments.error());
+                }
+                if (const auto dropped = drop_hallucinations(*segments); dropped > 0) {
+                    ctx.log.info("{}: {} kalimat palsu dari whisper dibuang (bukan ucapan sungguhan)", clip.id,
+                                 dropped);
                 }
                 for (auto& s : *segments) {
                     s.start_s += offset;

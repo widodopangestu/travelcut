@@ -1,6 +1,14 @@
 configure_file(core/Version.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/generated/core/Version.hpp" @ONLY)
 
 add_library(travelcut_core STATIC
+  app/AiFeedback.cpp
+  app/Api.cpp
+  app/JobExecutor.cpp
+  app/JobManager.cpp
+  app/ManualTasks.cpp
+  app/Pipeline.cpp
+  app/Projects.cpp
+  app/ServerSecurity.cpp
   core/Backup.cpp
   core/ClipOrder.cpp
   core/Config.cpp
@@ -8,6 +16,7 @@ add_library(travelcut_core STATIC
   core/Doctor.cpp
   core/Document.cpp
   core/Embedded.cpp
+  core/FileLock.cpp
   core/FootageQuality.cpp
   core/Format.cpp
   core/MusicPicker.cpp
@@ -25,6 +34,7 @@ add_library(travelcut_core STATIC
   core/Prompt.cpp
   core/Redact.cpp
   core/SceneDetector.cpp
+  core/QrCode.cpp
   core/QualityChecker.cpp
   core/QualityStandard.cpp
   core/Schema.cpp
@@ -42,7 +52,9 @@ add_library(travelcut_core STATIC
   services/CprHttpClient.cpp
   services/FFmpeg.cpp
   services/GpuScheduler.cpp
+  services/LocalCa.cpp
   services/Magick.cpp
+  services/Network.cpp
   services/QualityProbe.cpp
   services/RenderArgs.cpp
   services/ReprocProcessRunner.cpp
@@ -89,12 +101,32 @@ target_link_libraries(travelcut_core
     opencv_core
     opencv_imgcodecs
     opencv_imgproc
+    OpenSSL::Crypto
     reproc++
+    unofficial::nayuki-qr-code-generator::nayuki-qr-code-generator
     whisper
     yaml-cpp::yaml-cpp)
+
+if(WIN32)
+  target_link_libraries(travelcut_core PRIVATE iphlpapi ws2_32)
+endif()
 
 travelcut_configure_target(travelcut_core)
 
 add_executable(travelcut cli/main.cpp cli/CliText.cpp cli/Commands.cpp)
 target_link_libraries(travelcut PRIVATE travelcut_core CLI11::CLI11)
 travelcut_configure_target(travelcut)
+
+add_executable(travelcut-server server/main.cpp server/Server.cpp cli/CliText.cpp)
+target_link_libraries(travelcut-server PRIVATE travelcut_core CLI11::CLI11 Drogon::Drogon)
+if(EMBED_WEB)
+  if(NOT EXISTS "${PROJECT_SOURCE_DIR}/web/dist/index.html")
+    message(FATAL_ERROR "EMBED_WEB=ON butuh hasil build frontend di web/dist. Jalankan dulu: cd web && npm ci && npm run build")
+  endif()
+  travelcut_embed_dir(travelcut-server
+    FUNCTION web_files
+    DIR "${PROJECT_SOURCE_DIR}/web/dist"
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/embedded_web.cpp")
+  target_compile_definitions(travelcut-server PRIVATE TRAVELCUT_EMBED_WEB=1)
+endif()
+travelcut_configure_target(travelcut-server)

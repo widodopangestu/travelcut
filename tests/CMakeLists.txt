@@ -3,6 +3,7 @@ include(Catch)
 
 add_executable(travelcut_unit_tests
   unit/test_analyze_stage.cpp
+  unit/test_api.cpp
   unit/test_backup.cpp
   unit/test_clip_order.cpp
   unit/test_config.cpp
@@ -31,6 +32,7 @@ add_executable(travelcut_unit_tests
   unit/test_redact.cpp
   unit/test_render_args.cpp
   unit/test_schema.cpp
+  unit/test_server_core.cpp
   unit/test_sha256.cpp
   unit/test_speech.cpp
   unit/test_stage_runner.cpp
@@ -44,6 +46,7 @@ target_include_directories(travelcut_unit_tests PRIVATE "${CMAKE_CURRENT_SOURCE_
 target_link_libraries(travelcut_unit_tests PRIVATE travelcut_core Catch2::Catch2WithMain
   opencv_core opencv_imgcodecs opencv_imgproc)
 target_compile_definitions(travelcut_unit_tests PRIVATE
+  TC_DOCS_DIR="${PROJECT_SOURCE_DIR}/docs"
   TC_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
   TC_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden")
 travelcut_configure_target(travelcut_unit_tests)
@@ -63,6 +66,17 @@ target_compile_definitions(travelcut_integration_tests PRIVATE
   TC_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden")
 travelcut_configure_target(travelcut_integration_tests)
 catch_discover_tests(travelcut_integration_tests TEST_PREFIX "integration: " PROPERTIES LABELS integration)
+
+find_package(cpr CONFIG REQUIRED)
+add_executable(travelcut_server_tests integration/test_server_real.cpp)
+target_include_directories(travelcut_server_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(travelcut_server_tests PRIVATE travelcut_core Catch2::Catch2WithMain cpr::cpr Drogon::Drogon reproc++)
+target_compile_definitions(travelcut_server_tests PRIVATE
+  TC_SERVER_BINARY="$<TARGET_FILE:travelcut-server>"
+  TC_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden")
+add_dependencies(travelcut_server_tests travelcut-server)
+travelcut_configure_target(travelcut_server_tests)
+catch_discover_tests(travelcut_server_tests TEST_PREFIX "integration: " PROPERTIES LABELS integration)
 
 # CLI end-to-end checks and repository hygiene.
 add_test(NAME "integration: cli help is Indonesian"

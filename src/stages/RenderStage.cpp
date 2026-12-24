@@ -222,9 +222,13 @@ Result<void> RenderStage::run(StageContext& ctx) {
     fs::create_directories(job.output.parent_path(), ec);
 
     // ---- GPU: one heavy job at a time, Ollama's models out of memory first
-    std::unique_lock<std::mutex> gpu_slot;
+    GpuSlot gpu_slot;
     if (gpu_ != nullptr) {
-        gpu_slot = gpu_->acquire("render", ctx.log);
+        auto slot = gpu_->acquire("render", ctx.log, ctx.stop);
+        if (!slot) {
+            return tl::unexpected(slot.error());
+        }
+        gpu_slot = std::move(*slot);
     }
     FFmpegRunner ffmpeg(process_, ctx.config.tools);
     auto encoder = pick_encoder(ctx, ffmpeg);

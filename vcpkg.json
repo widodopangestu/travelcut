@@ -6,12 +6,15 @@
   "builtin-baseline": "2f5a750a236d056eac8007ccf8a4bf30b016e80c",
   "dependencies": [
     "cli11",
+    "drogon",
     {
       "name": "cpr",
       "default-features": false
     },
     "json-schema-validator",
+    "nayuki-qr-code-generator",
     "nlohmann-json",
+    "openssl",
     {
       "name": "opencv4",
       "default-features": false,
