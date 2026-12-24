@@ -133,6 +133,15 @@ MusicLibrary sample(MusicLibrary* /*tag*/) {
 MusicHistory sample(MusicHistory* /*tag*/) {
     return MusicHistory{1, {{"pantai-juli", "panduan_keluarga", "track-01", "2026-07-20T10:00:00Z"}}};
 }
+ThumbnailSet sample(ThumbnailSet* /*tag*/) {
+    ThumbnailSet t;
+    t.format = "panduan_keluarga";
+    t.plan_hash = "abc";
+    t.items = {{"output/p.panduan_keluarga.thumb-1.jpg", "a", 12.5, "Pantai Rahasia!", "kiri_bawah"}};
+    t.warnings = {"x"};
+    t.generated_by = gen();
+    return t;
+}
 RenderInfo sample(RenderInfo* /*tag*/) {
     RenderInfo r;
     r.format = "panduan_keluarga";
@@ -143,6 +152,7 @@ RenderInfo sample(RenderInfo* /*tag*/) {
     r.height = 1080;
     r.fps = 30.0;
     r.encoder = "libx264";
+    r.plan_hash = "def";
     r.input_hash = "abc";
     r.rendered_at = "2026-07-21T10:00:00Z";
     r.sections = {{"hook", "Pembuka", 0.0, 5.0}};
@@ -158,6 +168,9 @@ YoutubeMetadata sample(YoutubeMetadata* /*tag*/) {
     y.tags = {"pantai", "liburan keluarga"};
     y.chapters = {{0, "Pembuka"}, {30, "Perjalanan"}, {90, "Pantai"}};
     y.music_credits = "Musik: Contoh (CC-BY)";
+    y.format = "panduan_keluarga";
+    y.plan_hash = "abc";
+    y.warnings = {"peringatan"};
     y.generated_by = gen();
     return y;
 }
@@ -213,7 +226,8 @@ const tc::SchemaRegistry& schemas() {
 
 TEMPLATE_TEST_CASE("model round-trips through JSON and matches its schema", "[models]", Project, Brief, ShotList,
                    ClipList, Transcript, SceneList, GapReport, EditPlan, MusicPlan, MusicLibrary, MusicHistory,
-                   RenderInfo, YoutubeMetadata, QualityReport, BackupStatus, WorkLog, Costs, KidsRating, JobList) {
+                   RenderInfo, ThumbnailSet, YoutubeMetadata, QualityReport, BackupStatus, WorkLog, Costs, KidsRating,
+                   JobList) {
     const TestType original = sample_of<TestType>();
     const json first = original;
     const auto kind = DocumentTraits<TestType>::kind;
@@ -234,8 +248,8 @@ TEMPLATE_TEST_CASE("model round-trips through JSON and matches its schema", "[mo
 
 TEMPLATE_TEST_CASE("schema rejects documents without schema_version or with unknown keys", "[models]", Project, Brief,
                    ShotList, ClipList, Transcript, SceneList, GapReport, EditPlan, MusicPlan, MusicLibrary,
-                   MusicHistory, RenderInfo, YoutubeMetadata, QualityReport, BackupStatus, WorkLog, Costs, KidsRating,
-                   JobList) {
+                   MusicHistory, RenderInfo, ThumbnailSet, YoutubeMetadata, QualityReport, BackupStatus, WorkLog, Costs,
+                   KidsRating, JobList) {
     const auto kind = DocumentTraits<TestType>::kind;
     json doc = sample_of<TestType>();
 

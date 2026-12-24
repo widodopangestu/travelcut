@@ -1,0 +1,23 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/llm/youtube_metadata.schema.json",
+  "title": "Jawaban LLM untuk prompts/youtube_metadata.md",
+  "type": "object",
+  "properties": {
+    "titles": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {"type": "string", "minLength": 10, "maxLength": 100}
+    },
+    "description": {"type": "string", "minLength": 50, "maxLength": 1500},
+    "tags": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 20,
+      "items": {"type": "string", "minLength": 2, "maxLength": 40}
+    }
+  },
+  "additionalProperties": false,
+  "required": ["titles", "description", "tags"]
+}

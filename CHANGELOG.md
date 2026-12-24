@@ -5,6 +5,26 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Fase 6 – Thumbnail, metadata, backup
+- Tahap **thumbnail**: 3 thumbnail 1280×720 JPEG dari frame terbaik yang dipakai di rencana edit
+  (skor scene, bintang, tanpa frame buram, bagian berbeda), teks pendek dari LLM
+  (`prompts/thumbnail_text.md`), 3 tata letak dengan warna dan font dari `style.yaml`, dibuat
+  dengan `magick`; `thumbnails.json`.
+- Tahap **metadata**: 3 judul, deskripsi, dan tag dari LLM (`prompts/youtube_metadata.md`);
+  program menambahkan chapter dari timeline render (0:00, bab < 10 detik digabung, minimal 3),
+  kredit musik dari bank lagu, dan kalimat penutup; `youtube.json` dan `youtube.txt` siap salin.
+- `render.json` menyimpan `plan_hash` agar chapter selalu cocok dengan rencana edit.
+- `travelcut backup <proyek> [--to <folder>] [--verifikasi]`: salin footage dengan checksum
+  SHA-256 dan verifikasi, bisa dilanjutkan, status salinan per proyek di `backup.json`,
+  peringatan jika footage belum punya 2 salinan (juga di akhir `travelcut run`).
+- `travelcut worklog <proyek> [<langkah> <menit>]`: catat menit kerja manual ke `worklog.json`
+  dan tampilkan ringkasan beserta waktu proses mesin.
+- `travelcut status <proyek> [<status>]`, `travelcut clean <proyek>` (hapus `render/`, `proxy/`,
+  `keyframes/`, `tmp/` dengan konfirmasi) dan `travelcut archive <proyek> [--pulihkan]`.
+  Footage asli tidak pernah dihapus.
+- README: instalasi Linux/WSL2 dan Windows, build CUDA/Vulkan, unduh model, alur kerja lengkap.
+- Panduan `docs/panduan/06-thumbnail-metadata.md`.
+
 ### Fase 5 – Musik & render
 - Tahap **music**: lagu per bagian cerita dari `music/music_library.json` berdasarkan mood dan
   durasi, menghindari lagu 5 proyek terakhir (`data/music_history.json`), meneruskan lagu antar

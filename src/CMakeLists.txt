@@ -1,6 +1,7 @@
 configure_file(core/Version.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/generated/core/Version.hpp" @ONLY)
 
 add_library(travelcut_core STATIC
+  core/Backup.cpp
   core/ClipOrder.cpp
   core/Config.cpp
   core/Diagnose.cpp
@@ -24,12 +25,15 @@ add_library(travelcut_core STATIC
   core/Redact.cpp
   core/SceneDetector.cpp
   core/Schema.cpp
+  core/Sha256.cpp
   core/Speech.cpp
   core/StoryInput.cpp
   core/Subtitles.cpp
+  core/ThumbnailPicker.cpp
   core/Timeline.cpp
   core/TimeUtil.cpp
   core/Yaml.cpp
+  core/YoutubeText.cpp
   core/Zip.cpp
   services/CprHttpClient.cpp
   services/FFmpeg.cpp
@@ -46,6 +50,7 @@ add_library(travelcut_core STATIC
   stages/IngestStage.cpp
   stages/MusicStage.cpp
   stages/PlanStage.cpp
+  stages/PublishStages.cpp
   stages/RenderStage.cpp
   stages/StageRunner.cpp
   stages/TranscribeStage.cpp)

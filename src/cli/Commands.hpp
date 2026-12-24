@@ -37,6 +37,33 @@ struct RenderArgs {
     bool subtitles{false};  // burn subtitles into the video
 };
 
+struct BackupArgs {
+    std::string project;
+    std::string to;      // empty: show the status
+    bool verify{false};  // --verifikasi: hash every recorded copy again
+};
+
+struct WorklogArgs {
+    std::string project;
+    std::string step;  // empty: show the summary
+    double minutes{0.0};
+    std::string note;
+    std::string date;  // YYYY-MM-DD, default today
+};
+
+struct CleanArgs {
+    std::string project;
+    bool yes{false};    // --ya: no question
+    bool force{false};  // --paksa: also for projects that are not published yet
+};
+
+struct ArchiveArgs {
+    std::string project;
+    bool yes{false};
+    bool force{false};
+    bool restore{false};  // --pulihkan
+};
+
 struct PlanEditArgs {
     std::string project;
     bool check_only{false};  // --cek: validate without opening the editor
@@ -47,6 +74,19 @@ int cmd_new(const Paths& paths, const NewArgs& args);
 int cmd_run(const Paths& paths, const Config& config, const RunArgs& args, bool verbose);
 int cmd_clock(const Paths& paths, const ClockArgs& args);
 int cmd_render(const Paths& paths, const Config& config, const RenderArgs& args, bool verbose);
+// Shows or changes the project status (rencana ... tayang); until the calendar of Fase 10.
+int cmd_status(const Paths& paths, const std::string& project, const std::string& status);
+int cmd_backup(const Paths& paths, const BackupArgs& args);
+int cmd_worklog(const Paths& paths, const WorklogArgs& args);
+int cmd_clean(const Paths& paths, const CleanArgs& args);
+int cmd_archive(const Paths& paths, const ArchiveArgs& args);
+
+// Manual work steps of the user workflow (DESIGN: Alur kerja pengguna), as accepted by worklog.
+const std::vector<std::pair<std::string, std::string>>& worklog_steps();
+
+// Regenerable folders inside work/<project>/ removed by clean and archive.
+const std::vector<std::string>& temporary_folders();
+
 int cmd_plan_edit(const Paths& paths, const PlanEditArgs& args);
 
 // The editor for plan-edit: $VISUAL, then $EDITOR (split on spaces, e.g. "code --wait"), else

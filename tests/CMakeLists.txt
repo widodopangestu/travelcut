@@ -3,6 +3,7 @@ include(Catch)
 
 add_executable(travelcut_unit_tests
   unit/test_analyze_stage.cpp
+  unit/test_backup.cpp
   unit/test_clip_order.cpp
   unit/test_config.cpp
   unit/test_diagnose.cpp
@@ -25,9 +26,11 @@ add_executable(travelcut_unit_tests
   unit/test_plan_validator.cpp
   unit/test_project_store.cpp
   unit/test_prompt.cpp
+  unit/test_publish.cpp
   unit/test_redact.cpp
   unit/test_render_args.cpp
   unit/test_schema.cpp
+  unit/test_sha256.cpp
   unit/test_speech.cpp
   unit/test_stage_runner.cpp
   unit/test_story_input.cpp

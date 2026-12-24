@@ -9,6 +9,7 @@
 #include "services/SystemProbe.hpp"
 #include "stages/IngestStage.hpp"
 #include "stages/MusicStage.hpp"
+#include "stages/PublishStages.hpp"
 #include "stages/RenderStage.hpp"
 #include "support/StageFixture.hpp"
 
@@ -187,7 +188,99 @@ struct RenderFixture : test::StageFixture {
     }
 };
 
+// Answers thumbnail_text and youtube_metadata like a well-behaved model would.
+class PublishLlm final : public ILlmProvider {
+public:
+    PublishLlm(std::string task, std::vector<LlmRequest>& seen) : task_(std::move(task)), seen_(seen) {}
+    [[nodiscard]] std::string id() const override { return "ollama:palsu"; }
+    [[nodiscard]] bool supports_images() const override { return false; }
+    Result<LlmResponse> complete_json(const LlmRequest& request, std::stop_token /*stop*/) override {
+        seen_.push_back(request);
+        const models::GeneratedBy by{"ollama", "palsu", request.prompt, request.prompt_version};
+        if (task_ == "thumbnail_text") {
+            return LlmResponse{{{"texts", {"Pantai Contohsari", "Ombaknya Aman?", "Seru Buat Anak Kecil"}}}, by};
+        }
+        return LlmResponse{{{"titles",
+                             {"Pantai Contohsari: Liburan Keluarga <Seru>", "Pantai Contohsari Ramah Anak?",
+                              "Main Ombak di Pantai Contohsari"}},
+                            {"description", "Kami main ombak dan pasir seharian di Pantai Contohsari."},
+                            {"tags", {"Pantai Contohsari", "#pantai", "liburan keluarga", "pantai"}}},
+                           by};
+    }
+
+private:
+    std::string task_;
+    std::vector<LlmRequest>& seen_;
+};
+
 }  // namespace
+
+TEST_CASE("thumbnails and YouTube metadata from a rendered preview", "[publish][integration]") {
+    RenderFixture f;
+    f.write_plan();
+    auto ctx = f.ctx();
+    std::vector<LlmRequest> seen;
+    const LlmProviderFactory llm = [&seen](std::string_view task) -> Result<std::unique_ptr<ILlmProvider>> {
+        return std::unique_ptr<ILlmProvider>(std::make_unique<PublishLlm>(std::string(task), seen));
+    };
+
+    MetadataStage metadata(llm);
+    auto too_early = metadata.run(ctx);
+    REQUIRE_FALSE(too_early.has_value());
+    CHECK_THAT(too_early.error().message, ContainsSubstring("travelcut render trip --preview"));
+
+    REQUIRE(MusicStage(f.process).run(ctx).has_value());
+    REQUIRE(RenderStage(f.process, f.system, nullptr, RenderOptions{true, "", false}).run(ctx).has_value());
+
+    REQUIRE_FALSE(metadata.is_complete(ctx));
+    auto made = metadata.run(ctx);
+    INFO((made ? std::string() : made.error().message + "\n" + made.error().detail));
+    REQUIRE(made.has_value());
+    CHECK(metadata.is_complete(ctx));
+    auto meta = load_document<models::YoutubeMetadata>(f.project_dir() / "youtube.json");
+    REQUIRE(meta.has_value());
+    CHECK(meta->titles[0] == "Pantai Contohsari: Liburan Keluarga (Seru)");
+    CHECK(meta->tags == std::vector<std::string>{"pantai contohsari", "pantai", "liburan keluarga"});
+    // An 11.5 s video has no chapter of 10 s or more besides the merged one: no chapter list.
+    CHECK(meta->chapters.empty());
+    CHECK_THAT(meta->warnings.back(), ContainsSubstring("render preview"));
+    CHECK_THAT(meta->description, ContainsSubstring("Musik:\n- Lagu Ceria oleh Artis Contoh\n"));
+    CHECK(meta->description.find('<') == std::string::npos);
+    CHECK(meta->generated_by->prompt == "youtube_metadata");
+    const auto& prompt = seen.back().user;
+    CHECK_THAT(prompt, ContainsSubstring("Pantai Contohsari"));
+    CHECK_THAT(prompt, ContainsSubstring("0:02 Main (Isi)"));  // chapter times from the render
+    const auto txt = test::read_file(f.project_dir() / "youtube.txt");
+    CHECK_THAT(txt, ContainsSubstring("PILIHAN JUDUL\n1. Pantai Contohsari"));
+
+    if (!f.with_text) {
+        SKIP("ImageMagick 7 (magick) tidak terpasang");
+    }
+    ThumbnailStage thumbnail(f.process, llm);
+    REQUIRE_FALSE(thumbnail.is_complete(ctx));
+    auto thumbs = thumbnail.run(ctx);
+    INFO((thumbs ? std::string() : thumbs.error().message + "\n" + thumbs.error().detail));
+    REQUIRE(thumbs.has_value());
+    CHECK(thumbnail.is_complete(ctx));
+    auto set = load_document<models::ThumbnailSet>(f.project_dir() / "thumbnails.json");
+    REQUIRE(set->items.size() == 3);
+    CHECK(set->items[0].text == "PANTAI CONTOHSARI");
+    CHECK(set->items[2].text == "SERU BUAT ANAK KECIL");
+    CHECK(set->items[1].layout == "kiri_atas");
+    CHECK(set->warnings.empty());
+    for (const auto& t : set->items) {
+        const auto r = run({"magick", "identify", "-format", "%w %h %m", (f.project_dir() / t.file).string()});
+        CHECK(r.out == "1280 720 JPEG");
+    }
+    CHECK_FALSE(fs::exists(f.project_dir() / "tmp" / "thumb-frame-1.png"));
+
+    // A changed plan makes both stages run again.
+    auto plan = load_document<models::EditPlan>(f.project_dir() / "edit_plan.uji.json");
+    plan->sections[0].chapter_title = "Halo";
+    REQUIRE(save_document(f.project_dir() / "edit_plan.uji.json", *plan).has_value());
+    CHECK_FALSE(thumbnail.is_complete(ctx));
+    CHECK_FALSE(metadata.is_complete(ctx));
+}
 
 TEST_CASE("preview render: music, cross-fades, -14 LUFS, no metadata", "[render][integration]") {
     RenderFixture f;

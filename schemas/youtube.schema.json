@@ -7,6 +7,12 @@
     "schema_version": {
       "$ref": "common.schema.json#/definitions/schema_version"
     },
+    "format": {
+      "type": "string"
+    },
+    "plan_hash": {
+      "type": "string"
+    },
     "titles": {
       "type": "array",
       "items": {
@@ -53,6 +59,12 @@
     },
     "generated_by": {
       "$ref": "common.schema.json#/definitions/generated_by"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     }
   },
   "additionalProperties": false,
