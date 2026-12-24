@@ -78,7 +78,7 @@ ClipList sample(ClipList* /*tag*/) {
     c.gps = GpsPoint{-6.9, 106.3};
     c.proxy_path = "proxy/c1.mp4";
     c.size_bytes = 123456789;
-    return ClipList{1, {c}};
+    return ClipList{1, {c}, {{"/footage/rusak.mov", "File rusak"}}};
 }
 Transcript sample(Transcript* /*tag*/) {
     Transcript t;

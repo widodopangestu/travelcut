@@ -1,0 +1,24 @@
+# Kamus istilah untuk transkripsi.
+# Isi dengan nama yang sering muncul di video Anda supaya whisper menulisnya dengan benar.
+# File ini ada di folder data Anda (bukan di repo) dan tidak ikut paket diagnosis.
+schema_version: 1
+
+# Anggota keluarga. "role" dipakai sebagai pengganti nama saat menyensor dan saat
+# mengirim teks ke AI premium (contoh: Ayah, Ibu, Kakak, Adik).
+family: []
+#  - name: Budi
+#    role: Ayah
+#    aliases: [Pak Budi]
+
+# Nama tempat yang sering dikunjungi, ditulis persis seperti yang benar.
+places: []
+#  - Pantai Contoh Indah
+#  - Bukit Contoh
+
+# Istilah lain: nama makanan, aktivitas, merek perlengkapan.
+terms: []
+#  - snorkeling
+
+# Koreksi tetap untuk salah dengar yang berulang: salah: benar
+corrections: {}
+#  "pantai contoh indah sekali": "Pantai Contoh Indah"

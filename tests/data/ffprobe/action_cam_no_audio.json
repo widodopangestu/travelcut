@@ -1,0 +1,10 @@
+{
+  "streams": [
+    {"index": 0, "codec_name": "h264", "codec_type": "video", "width": 3840, "height": 2160,
+     "r_frame_rate": "60000/1001", "avg_frame_rate": "60000/1001", "duration": "4.004000"},
+    {"index": 1, "codec_name": "mjpeg", "codec_type": "video", "width": 160, "height": 120,
+     "disposition": {"attached_pic": 1}}
+  ],
+  "format": {"duration": "4.004000",
+             "tags": {"creation_time": "1970-01-01T00:00:00.000000Z", "make": "ContohCam", "model": "ContohCam X9"}}
+}

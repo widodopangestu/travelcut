@@ -85,7 +85,7 @@ DoctorCheck check_data_dir(const Paths& paths) {
 DoctorCheck check_simple_tool(IProcessRunner& process, const std::string& id, const std::string& title,
                               const std::string& program, const std::string& fix) {
     DoctorCheck check{id, title, CheckLevel::Ok, "", ""};
-    auto result = process.run({program, "-hide_banner", "-version"}, ProcessOptions{kToolTimeout, std::nullopt});
+    auto result = process.run({program, "-hide_banner", "-version"}, ProcessOptions::with_timeout(kToolTimeout));
     if (!result || result->exit_code != 0) {
         check.level = CheckLevel::Fail;
         check.detail = result ? "\"" + program + "\" gagal dijalankan" : "\"" + program + "\" tidak ditemukan";
@@ -103,7 +103,7 @@ DoctorCheck check_magick(IProcessRunner& process, const Config& config) {
         "Pasang ImageMagick 7 dan pastikan perintah \"magick\" bisa dijalankan. Di Ubuntu, "
         "paket apt masih versi 6: unduh AppImage dari imagemagick.org. " +
         std::string(kGuide);
-    auto result = process.run({config.tools.magick, "-version"}, ProcessOptions{kToolTimeout, std::nullopt});
+    auto result = process.run({config.tools.magick, "-version"}, ProcessOptions::with_timeout(kToolTimeout));
     if (!result || result->exit_code != 0) {
         check.level = CheckLevel::Fail;
         check.detail = "\"" + config.tools.magick + "\" tidak ditemukan";
@@ -207,7 +207,7 @@ DoctorCheck check_whisper_model(const Config& config, const Paths& paths) {
 
 std::optional<Gpu> detect_gpu(IProcessRunner& process) {
     auto nvidia = process.run({"nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"},
-                              ProcessOptions{kToolTimeout, std::nullopt});
+                              ProcessOptions::with_timeout(kToolTimeout));
     if (nvidia && nvidia->exit_code == 0 && !trim(nvidia->out).empty()) {
         const std::string line = first_line(trim(nvidia->out));
         Gpu gpu;
@@ -223,7 +223,7 @@ std::optional<Gpu> detect_gpu(IProcessRunner& process) {
         }
         return gpu;
     }
-    auto vulkan = process.run({"vulkaninfo", "--summary"}, ProcessOptions{kToolTimeout, std::nullopt});
+    auto vulkan = process.run({"vulkaninfo", "--summary"}, ProcessOptions::with_timeout(kToolTimeout));
     if (vulkan && vulkan->exit_code == 0) {
         std::istringstream lines(vulkan->out);
         for (std::string line; std::getline(lines, line);) {
@@ -271,7 +271,7 @@ DoctorCheck check_nvenc(IProcessRunner& process, const Config& config, const std
     DoctorCheck check{"nvenc", "Encoder video", CheckLevel::Ok, "", ""};
     bool listed = false;
     if (auto encoders =
-            process.run({config.tools.ffmpeg, "-hide_banner", "-encoders"}, ProcessOptions{kToolTimeout, std::nullopt});
+            process.run({config.tools.ffmpeg, "-hide_banner", "-encoders"}, ProcessOptions::with_timeout(kToolTimeout));
         encoders && encoders->exit_code == 0) {
         listed = encoders->out.find("h264_nvenc") != std::string::npos;
     }

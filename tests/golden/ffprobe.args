@@ -1,0 +1,8 @@
+ffprobe
+-v
+error
+-print_format
+json
+-show_format
+-show_streams
+/footage/IMG_0001.MOV

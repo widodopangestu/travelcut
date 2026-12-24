@@ -1,3 +1,5 @@
+#include <thread>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include "services/HttpClient.hpp"
@@ -29,8 +31,9 @@ TEST_CASE("arguments are passed verbatim, never through a shell", "[process]") {
 TEST_CASE("working directory option", "[process]") {
     test::TempDir dir;
     ReprocProcessRunner runner;
-    auto r = runner.run({TC_CMAKE_COMMAND, "-E", "touch", "made-here"},
-                        ProcessOptions{std::chrono::seconds(10), dir.path()});
+    auto options = ProcessOptions::with_timeout(std::chrono::seconds(10));
+    options.working_dir = dir.path();
+    auto r = runner.run({TC_CMAKE_COMMAND, "-E", "touch", "made-here"}, options);
     REQUIRE(r.has_value());
     CHECK(std::filesystem::exists(dir.path() / "made-here"));
 }
@@ -48,7 +51,7 @@ TEST_CASE("missing program and empty argv are errors", "[process]") {
 TEST_CASE("slow programs time out", "[process]") {
     ReprocProcessRunner runner;
     auto r = runner.run({TC_CMAKE_COMMAND, "-E", "sleep", "5"},
-                        ProcessOptions{std::chrono::milliseconds(300), std::nullopt});
+                        ProcessOptions::with_timeout(std::chrono::milliseconds(300)));
     REQUIRE_FALSE(r);
     CHECK(r.error().code == ErrorCode::Timeout);
 }
@@ -66,4 +69,33 @@ TEST_CASE("system probe reads RAM and disk", "[system]") {
     CHECK(*probe.total_ram_bytes() > 0);
     REQUIRE(probe.free_disk_bytes(std::filesystem::temp_directory_path()).has_value());
     CHECK_FALSE(probe.free_disk_bytes("/surely/not/a/real/path/xyz").has_value());
+}
+
+TEST_CASE("stdout lines are delivered while the program runs", "[process]") {
+    test::TempDir dir;
+    test::write_file(dir.path() / "lines.txt", "satu\r\ndua\ntiga");
+    ReprocProcessRunner runner;
+    std::vector<std::string> lines;
+    auto options = ProcessOptions::with_timeout(std::chrono::seconds(10));
+    options.on_stdout_line = [&](std::string_view line) { lines.emplace_back(line); };
+    auto r = runner.run({TC_CMAKE_COMMAND, "-E", "cat", (dir.path() / "lines.txt").string()}, options);
+    REQUIRE(r.has_value());
+    CHECK(lines == std::vector<std::string>{"satu", "dua", "tiga"});
+    CHECK(r->out == "satu\r\ndua\ntiga");
+}
+
+TEST_CASE("a running program is stopped when cancellation is requested", "[process]") {
+    ReprocProcessRunner runner;
+    std::stop_source stop;
+    auto options = ProcessOptions::with_timeout(std::chrono::seconds(30));
+    options.stop = stop.get_token();
+    std::jthread canceller([&stop] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        stop.request_stop();
+    });
+    const auto started = std::chrono::steady_clock::now();
+    auto r = runner.run({TC_CMAKE_COMMAND, "-E", "sleep", "20"}, options);
+    REQUIRE_FALSE(r);
+    CHECK(r.error().code == ErrorCode::Cancelled);
+    CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(10));
 }

@@ -15,6 +15,7 @@
     "reproc",
     "spdlog",
     "tl-expected",
+    "whisper-cpp",
     "yaml-cpp"
   ],
   "features": {
@@ -22,6 +23,28 @@
       "description": "Build unit and integration tests",
       "dependencies": [
         "catch2"
+      ]
+    },
+    "vulkan": {
+      "description": "whisper.cpp dengan backend Vulkan (rilis utama)",
+      "dependencies": [
+        {
+          "name": "whisper-cpp",
+          "features": [
+            "vulkan"
+          ]
+        }
+      ]
+    },
+    "cuda": {
+      "description": "whisper.cpp dengan backend CUDA (varian -cuda)",
+      "dependencies": [
+        {
+          "name": "whisper-cpp",
+          "features": [
+            "cuda"
+          ]
+        }
       ]
     }
   },
