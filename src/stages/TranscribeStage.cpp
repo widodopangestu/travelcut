@@ -94,7 +94,7 @@ Result<void> TranscribeStage::run(StageContext& ctx) {
     models::Transcript transcript;
     transcript.language = options.language;
     if (auto existing = load_document<models::Transcript>(transcript_file(ctx));
-        existing && existing->language == options.language) {
+        !ctx.fresh && existing && existing->language == options.language) {
         transcript = std::move(*existing);  // resume
     }
     std::set<std::string> done;

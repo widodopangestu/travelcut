@@ -12,6 +12,15 @@
     },
     "json-schema-validator",
     "nlohmann-json",
+    {
+      "name": "opencv4",
+      "default-features": false,
+      "features": [
+        "intrinsics",
+        "jpeg",
+        "thread"
+      ]
+    },
     "reproc",
     "spdlog",
     "tl-expected",

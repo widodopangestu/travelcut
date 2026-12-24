@@ -38,6 +38,13 @@
                 "path": {
                   "type": "string",
                   "minLength": 1
+                },
+                "sharpness": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "blurry": {
+                  "type": "boolean"
                 }
               },
               "additionalProperties": false,
@@ -92,6 +99,7 @@
                     "terlalu_gelap",
                     "terlalu_terang",
                     "angin",
+                    "bising",
                     "audio_pecah",
                     "terlalu_pendek",
                     "vertikal"

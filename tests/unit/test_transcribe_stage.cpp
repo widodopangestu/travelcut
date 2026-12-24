@@ -164,6 +164,21 @@ TEST_CASE("transcribe resumes after the clips that are already done", "[transcri
     CHECK(transcript->clips[1].clip_id == "b-00000002");
 }
 
+// Regression: `travelcut run <p> --from transcribe` after editing the glossary must transcribe
+// every clip again instead of keeping the old transcript.
+TEST_CASE("a fresh transcribe run ignores the old transcript", "[transcribe]") {
+    Setup s;
+    auto stage = s.stage();
+    auto ctx = s.f.ctx();
+    REQUIRE(stage.run(ctx).has_value());
+    REQUIRE(s.calls.sample_counts.size() == 1);
+    REQUIRE(stage.run(ctx).has_value());
+    CHECK(s.calls.sample_counts.size() == 1);  // resumed: nothing to do
+    ctx.fresh = true;
+    REQUIRE(stage.run(ctx).has_value());
+    CHECK(s.calls.sample_counts.size() == 2);
+}
+
 TEST_CASE("transcribe errors are actionable", "[transcribe]") {
     SECTION("missing clips.json") {
         test::StageFixture f;

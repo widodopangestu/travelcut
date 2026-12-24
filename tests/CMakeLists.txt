@@ -2,18 +2,24 @@ find_package(Catch2 3 CONFIG REQUIRED)
 include(Catch)
 
 add_executable(travelcut_unit_tests
+  unit/test_analyze_stage.cpp
   unit/test_clip_order.cpp
   unit/test_config.cpp
   unit/test_diagnose.cpp
   unit/test_doctor.cpp
   unit/test_document.cpp
   unit/test_ffmpeg.cpp
+  unit/test_footage_quality.cpp
+  unit/test_frame_analysis.cpp
   unit/test_glossary.cpp
   unit/test_ingest_stage.cpp
+  unit/test_keyframes.cpp
   unit/test_logging.cpp
   unit/test_models.cpp
+  unit/test_ollama.cpp
   unit/test_paths.cpp
   unit/test_project_store.cpp
+  unit/test_prompt.cpp
   unit/test_redact.cpp
   unit/test_schema.cpp
   unit/test_speech.cpp
@@ -23,7 +29,8 @@ add_executable(travelcut_unit_tests
   unit/test_yaml.cpp
   unit/test_zip.cpp)
 target_include_directories(travelcut_unit_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(travelcut_unit_tests PRIVATE travelcut_core Catch2::Catch2WithMain)
+target_link_libraries(travelcut_unit_tests PRIVATE travelcut_core Catch2::Catch2WithMain
+  opencv_core opencv_imgcodecs opencv_imgproc)
 target_compile_definitions(travelcut_unit_tests PRIVATE
   TC_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
   TC_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden")
@@ -32,6 +39,7 @@ catch_discover_tests(travelcut_unit_tests TEST_PREFIX "unit: " PROPERTIES LABELS
 
 add_executable(travelcut_integration_tests
   integration/test_doctor_real.cpp
+  integration/test_analyze_real.cpp
   integration/test_ingest_real.cpp
   integration/test_process_runner.cpp)
 target_include_directories(travelcut_integration_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

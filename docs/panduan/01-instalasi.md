@@ -27,11 +27,13 @@ sudo apt install -y ffmpeg cmake build-essential g++-13 ninja-build pkg-config c
 ## Langkah 2 · Pasang ImageMagick 7
 
 Ubuntu baru menyediakan ImageMagick versi 6, padahal TravelCut butuh versi 7 (perintah `magick`).
-Pasang versi resmi dari imagemagick.org tanpa perlu hak admin:
+Pasang versi resmi (AppImage dari halaman rilis ImageMagick di GitHub) tanpa perlu hak admin.
+Buka https://github.com/ImageMagick/ImageMagick/releases/latest, salin alamat file
+`ImageMagick-<versi>-x86_64.AppImage`, lalu:
 
 ```bash
 mkdir -p ~/.local/bin ~/.local/opt
-curl -fL -o /tmp/magick.AppImage https://imagemagick.org/archive/binaries/magick
+curl -fL -o /tmp/magick.AppImage <alamat-file-AppImage>
 chmod +x /tmp/magick.AppImage
 cd ~/.local/opt && /tmp/magick.AppImage --appimage-extract && mv squashfs-root imagemagick
 ln -sf ~/.local/opt/imagemagick/AppRun ~/.local/bin/magick
@@ -42,14 +44,35 @@ Baris pertama hasilnya harus berbunyi `Version: ImageMagick 7...`.
 
 ## Langkah 3 · Pasang Ollama dan model AI
 
-Ollama menjalankan model bahasa di komputer Anda. Ikuti petunjuk di ollama.com, lalu nyalakan
-dan unduh modelnya:
+Ollama menjalankan model AI di komputer Anda. TravelCut hanya menghubunginya lewat alamat
+`ollama.url` di `config.yaml`, jadi Ollama boleh berjalan di Linux yang sama atau, jika
+TravelCut berjalan di WSL, langsung di Windows.
+
+**Linux biasa:** ikuti petunjuk di ollama.com, lalu:
 
 ```bash
 ollama serve &          # biarkan berjalan
 ollama pull qwen2.5:7b
 ollama pull qwen2.5vl:7b
 ```
+
+**WSL dengan Ollama di Windows (disarankan untuk WSL):**
+
+1. Pasang aplikasi Ollama untuk Windows dari ollama.com. Ollama menyala otomatis di tray.
+2. Di PowerShell: `ollama pull qwen2.5:7b` dan `ollama pull qwen2.5vl:3b`.
+3. Supaya WSL bisa menjangkau Ollama di Windows lewat `127.0.0.1`, aktifkan jaringan *mirrored*
+   (Windows 11 22H2 atau lebih baru). Tambahkan ke `C:\Users\<nama>\.wslconfig`:
+
+   ```
+   [wsl2]
+   networkingMode=mirrored
+   ```
+
+   lalu jalankan `wsl --shutdown` di PowerShell dan buka WSL lagi. `ollama.url` bawaan
+   (`http://127.0.0.1:11434`) langsung bisa dipakai.
+4. Tanpa mode mirrored: di Windows, atur variabel lingkungan `OLLAMA_HOST=0.0.0.0`, mulai ulang
+   Ollama, dan izinkan di firewall. Lalu isi `ollama.url` dengan alamat Windows yang terlihat
+   dari WSL (`ip route show default | cut -d' ' -f3`), misalnya `http://172.29.16.1:11434`.
 
 **Komputer tanpa GPU besar** (VRAM di bawah 12 GB, atau tanpa GPU NVIDIA): pakai model yang
 lebih ringan. Buka `config.yaml` di folder data (lihat bagian *Folder data* di bawah) dan ubah:
@@ -183,7 +206,7 @@ diganti perannya, dan alamat e-mail disensor. Tetap periksa isinya sebelum mengi
 
 | Gejala | Penyebab dan solusi |
 | --- | --- |
-| `Ollama: tidak berjalan` | Jalankan `ollama serve`, atau buka aplikasi Ollama |
+| `Ollama: tidak berjalan` | Jalankan `ollama serve`, atau buka aplikasi Ollama (di Windows: cek ikon di tray). Dari WSL, pastikan mode mirrored aktif atau `ollama.url` berisi alamat Windows |
 | `RAM` kuning di WSL | WSL hanya memakai sebagian RAM Windows. Buat file `C:\Users\<nama>\.wslconfig` berisi `[wsl2]` dan `memory=10GB`, lalu jalankan `wsl --shutdown` di Windows |
 | `GPU ... Direct3D12 (eksperimental)` | GPU AMD/Intel di WSL belum didukung penuh; anggap semuanya berjalan di CPU |
 | `config.yaml tidak sesuai format` | Ada salah ketik di `config.yaml`. Pesan error menyebut bagian yang salah, misalnya `/server/port` |

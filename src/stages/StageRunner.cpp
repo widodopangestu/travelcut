@@ -85,7 +85,12 @@ Result<RunSummary> StageRunner::run(StageContext& ctx, const RunOptions& options
         IStage& stage = *stages_[i];
         const std::string name(stage.name());
         const bool forced = options.from.has_value() && i >= first;
-        if (i < first || (!forced && stage.is_complete(ctx))) {
+        if (i < first) {
+            ctx.log.info("Tahap {} dilewati (mulai dari tahap {}).", name, options.from.value_or(""));
+            summary.skipped.push_back(name);
+            continue;
+        }
+        if (!forced && stage.is_complete(ctx)) {
             ctx.log.info("Tahap {} dilewati karena sudah selesai.", name);
             summary.skipped.push_back(name);
             continue;
@@ -97,7 +102,9 @@ Result<RunSummary> StageRunner::run(StageContext& ctx, const RunOptions& options
         ctx.report(name, 0.0, "Mulai");
         const std::string started_at = now_iso8601_utc();
         const auto begin = std::chrono::steady_clock::now();
+        ctx.fresh = options.from.has_value() && i == first;
         auto result = stage.run(ctx);
+        ctx.fresh = false;
         const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
         record(ctx, name, started_at, seconds, result ? nullptr : &result.error());
         if (!result) {

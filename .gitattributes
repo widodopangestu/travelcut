@@ -1,0 +1,4 @@
+# Golden files and test fixtures are compared byte for byte: never convert line endings.
+tests/golden/** text eol=lf
+tests/data/** text eol=lf
+*.sh text eol=lf

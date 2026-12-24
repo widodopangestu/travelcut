@@ -16,6 +16,7 @@ struct FakeStage final : IStage {
     bool complete = false;
     std::optional<Error> fail;
     int runs = 0;
+    std::vector<bool> fresh_seen;
     std::stop_source* cancel_after = nullptr;
 
     explicit FakeStage(std::string n) : stage_name(std::move(n)) {}
@@ -23,6 +24,7 @@ struct FakeStage final : IStage {
     [[nodiscard]] bool is_complete(const StageContext& /*ctx*/) const override { return complete; }
     Result<void> run(StageContext& ctx) override {
         ++runs;
+        fresh_seen.push_back(ctx.fresh);
         ctx.report(stage_name, 50.0, "setengah");
         if (cancel_after != nullptr) {
             cancel_after->request_stop();
@@ -101,6 +103,19 @@ TEST_CASE("completed stages are skipped unless from is given", "[stages]") {
     REQUIRE(summary.has_value());
     CHECK(summary->ran == std::vector<std::string>{"transcribe", "analyze"});
     CHECK(f.stages[0]->runs == 0);
+}
+
+// Regression: --from must redo the named stage from scratch (e.g. after editing the glossary),
+// not resume its old results. Later stages run again but keep their own results.
+TEST_CASE("only the from stage starts fresh", "[stages]") {
+    Fixture f;
+    auto ctx = f.ctx();
+    REQUIRE(f.runner->run(ctx, {}).has_value());
+    CHECK(f.stages[1]->fresh_seen == std::vector<bool>{false});
+    REQUIRE(f.runner->run(ctx, RunOptions{"transcribe", std::nullopt}).has_value());
+    CHECK(f.stages[1]->fresh_seen == std::vector<bool>{false, true});
+    CHECK(f.stages[2]->fresh_seen == std::vector<bool>{false, false});
+    CHECK_FALSE(ctx.fresh);
 }
 
 TEST_CASE("the to option stops after the given stage", "[stages]") {

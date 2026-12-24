@@ -143,7 +143,9 @@ Result<ProcessResult> ReprocProcessRunner::run(const std::vector<std::string>& a
             }
             const std::string_view chunk(reinterpret_cast<const char*>(buffer.data()),  // NOLINT
                                          size);
-            if (is_out) {
+            if (is_out && options.on_stdout_data) {
+                options.on_stdout_data(chunk);
+            } else if (is_out) {
                 result.out.append(chunk);
                 lines.feed(chunk);
             } else {
