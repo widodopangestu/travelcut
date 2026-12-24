@@ -174,6 +174,25 @@ TEST_CASE("plan gives up after the repairs and saves the last plan for plan-edit
     CHECK(has_errors(check->issues));
 }
 
+TEST_CASE("plan joins two close pieces of one clip from the AI", "[plan]") {
+    PlanFixture f;
+    f.calls.story_answers = {{{"sections",
+                               {section("hook", {pick("m5", 30, 34)}),
+                                section("spot", {pick("m1", 0, 8), pick("m1", 11, 18), pick("m3", 0, 30)}),
+                                section("penutup", {pick("m5", 0, 20)})}}}};
+    auto stage = f.stage();
+    auto ctx = f.ctx();
+    auto result = stage.run(ctx);
+    INFO((result ? std::string() : result.error().message + "\n" + result.error().detail));
+    REQUIRE(result.has_value());
+    CHECK(f.calls.story_requests.size() == 1);  // fixed without asking the AI again
+    auto plan = load_document<models::EditPlan>(f.plan_file());
+    REQUIRE(plan.has_value());
+    REQUIRE(plan->sections[1].segments.size() == 2);
+    CHECK(plan->sections[1].segments[0].start_s == 0.0);
+    CHECK(plan->sections[1].segments[0].end_s == 18.0);
+}
+
 TEST_CASE("plan resumes clip summaries", "[plan]") {
     PlanFixture f;
     models::ClipSummaryList existing;

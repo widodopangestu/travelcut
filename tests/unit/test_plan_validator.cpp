@@ -244,6 +244,65 @@ TEST_CASE("tidy shortens and lengthens sections toward their targets", "[plan][t
     CHECK(plan.sections[0].segments[1].end_s <= 20.0);
 }
 
+// Regression: a real trip video jumped three times because the AI picked two pieces of one clip
+// with only a few seconds left out between them.
+TEST_CASE("neighbouring pieces of one clip are joined into one shot", "[plan][tidy]") {
+    Fixture f;
+    const auto plan_with = [&](std::vector<models::Segment> segments) {
+        auto plan = f.valid_plan();
+        plan.sections[1].segments = std::move(segments);
+        return plan;
+    };
+
+    auto plan = plan_with({seg("b", 20.0, 25.0), seg("b", 29.0, 34.0), seg("b", 36.0, 38.0), seg("a", 14.0, 30.0)});
+    plan.sections[1].segments[1].location_text = "Pantai Contohsari";
+    CHECK(mentions(validate_plan(plan, f.ctx), "gambar akan melompat"));
+    CHECK(join_jump_cuts(plan, f.ctx) == 2);
+    const auto& joined = plan.sections[1].segments;
+    REQUIRE(joined.size() == 2);
+    CHECK(joined[0].start_s == 20.0);
+    CHECK(joined[0].end_s == 38.0);
+    CHECK(joined[0].location_text == "Pantai Contohsari");
+    CHECK_FALSE(mentions(validate_plan(plan, f.ctx), "gambar akan melompat"));
+
+    const auto kept = [&](std::vector<models::Segment> segments) {
+        auto p = plan_with(std::move(segments));
+        return join_jump_cuts(p, f.ctx) == 0;
+    };
+    CHECK(kept({seg("b", 20.0, 25.0), seg("a", 14.0, 20.0), seg("b", 29.0, 34.0)}));  // another clip in between
+    CHECK(kept({seg("b", 20.0, 25.0), seg("b", 40.0, 45.0)}));                        // far apart: another moment
+    CHECK(kept({seg("b", 20.0, 35.0), seg("b", 38.0, 45.0)}));                        // would be too long
+    CHECK(kept({seg("b", 29.0, 34.0), seg("b", 20.0, 25.0)}));                        // backwards
+    CHECK(kept({seg("b", 10.0, 11.0), seg("b", 14.0, 18.0)}));                        // the hook uses 0-12.5
+    CHECK(kept({seg("c", 44.0, 49.0), seg("c", 53.0, 58.0)}));                        // shaky from 50 on
+
+    auto places = plan_with({seg("b", 20.0, 25.0), seg("b", 29.0, 34.0)});
+    places.sections[1].segments[0].location_text = "Pantai Contohsari";
+    places.sections[1].segments[1].location_text = "Bukit Contoh";
+    CHECK(join_jump_cuts(places, f.ctx) == 0);
+    auto narration = plan_with({seg("b", 20.0, 25.0), seg("b", 29.0, 34.0)});
+    narration.sections[1].segments[1].kind = models::SegmentKind::Narration;
+    CHECK(join_jump_cuts(narration, f.ctx) == 0);
+}
+
+TEST_CASE("a jump cut is only a warning, and not one in vertical formats", "[plan][validator]") {
+    Fixture f;
+    auto plan = f.valid_plan();
+    plan.sections[1].segments = {seg("b", 20.0, 40.0), seg("b", 43.0, 60.0), seg("a", 14.0, 32.0)};
+    const auto issues = validate_plan(plan, f.ctx);
+    CHECK(mentions(issues, "gambar akan melompat"));
+    CHECK_FALSE(has_errors(issues));  // plans made before this rule stay usable
+
+    plan.sections[1].segments = {seg("b", 43.0, 60.0), seg("b", 20.0, 40.0), seg("a", 14.0, 32.0)};
+    CHECK(mentions(validate_plan(plan, f.ctx), "gambar akan melompat"));  // backwards jumps too
+    plan.sections[1].segments = {seg("b", 20.0, 40.0), seg("b", 40.0, 57.0), seg("a", 14.0, 32.0)};
+    CHECK_FALSE(mentions(validate_plan(plan, f.ctx), "gambar akan melompat"));  // plays on seamlessly
+
+    plan.sections[1].segments = {seg("b", 20.0, 40.0), seg("b", 43.0, 60.0), seg("a", 14.0, 32.0)};
+    f.format.aspect = "9:16";
+    CHECK_FALSE(mentions(validate_plan(plan, f.ctx), "gambar akan melompat"));
+}
+
 TEST_CASE("describe_issues lists errors before warnings and is capped", "[plan][validator]") {
     std::vector<PlanIssue> issues = {{IssueLevel::Warning, "", -1, "awas"}, {IssueLevel::Error, "", -1, "salah"}};
     CHECK(describe_issues(issues) == "- salah\n- (peringatan) awas\n");

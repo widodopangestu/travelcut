@@ -51,7 +51,8 @@ std::vector<models::Word> tokens_to_words(const std::vector<TokenPiece>& tokens)
 // by two things together: its text is only known stock phrases (case and punctuation ignored)
 // AND its word timing is impossible for real speech (words of zero length, one word lasting
 // seconds, or under one word per second). Either alone is not enough, so a family member who
-// really says "terima kasih sudah menonton" to the camera is kept.
+// really says "terima kasih sudah menonton" to the camera is kept. A segment that is only a
+// sound description ("*musik*", "[tertawa]", "(tepuk tangan)") is never speech and always counts.
 bool looks_hallucinated(const models::TranscriptSegment& segment);
 
 // Removes hallucinated segments in place; returns how many were removed.

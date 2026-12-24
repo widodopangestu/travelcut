@@ -11,6 +11,7 @@ namespace {
 
 constexpr double kEps = 1e-6;
 constexpr double kOverlapTolerance = 0.5;
+constexpr double kSameFrameS = 0.1;          // a cut skipping less than this is not visible
 constexpr double kNarrationTolerance = 0.1;  // picture vs. recording length, in seconds
 constexpr double kAimTolerance = 0.5;        // tidy aims for half the allowed deviation
 constexpr int kMaxSnapSteps = 8;
@@ -71,6 +72,45 @@ double previous_use(const models::EditPlan& plan, const models::Segment& self) {
         }
     }
     return limit;
+}
+
+bool both_clips(const models::Segment& a, const models::Segment& b) {
+    return a.kind == models::SegmentKind::Clip && b.kind == models::SegmentKind::Clip && a.clip_id == b.clip_id;
+}
+
+// A hard cut between two pieces of the same clip that are close together, in either order.
+bool is_jump_cut(const models::Segment& a, const models::Segment& b) {
+    if (!both_clips(a, b)) {
+        return false;
+    }
+    const double skipped = std::abs(b.start_s - a.end_s);
+    const double apart = b.start_s >= a.end_s ? skipped : std::max(0.0, a.start_s - b.end_s);
+    return skipped > kSameFrameS && apart < kJumpCutGapS;
+}
+
+bool can_join(const models::EditPlan& plan, const PlanContext& ctx, const models::Segment& a,
+              const models::Segment& b) {
+    if (!both_clips(a, b) || a.end_s <= a.start_s || b.end_s <= a.end_s) {
+        return false;
+    }
+    const double gap = b.start_s - a.end_s;
+    if (gap < -kOverlapTolerance || gap >= kJumpCutGapS || b.end_s - a.start_s > kMaxJoinedS) {
+        return false;
+    }
+    if (a.location_text && b.location_text && *a.location_text != *b.location_text) {
+        return false;
+    }
+    const auto in_gap = [&](double start, double end) { return start < b.start_s - kEps && end > a.end_s + kEps; };
+    if (const auto p = ctx.problems.find(a.clip_id); p != ctx.problems.end()) {
+        if (std::ranges::any_of(p->second, [&](const auto& r) { return in_gap(r.start_s, r.end_s); })) {
+            return false;
+        }
+    }
+    return std::ranges::none_of(plan.sections, [&](const auto& section) {
+        return std::ranges::any_of(section.segments, [&](const auto& s) {
+            return &s != &a && &s != &b && s.clip_id == a.clip_id && in_gap(s.start_s, s.end_s);
+        });
+    });
 }
 
 void shrink(models::EditPlan& plan, models::PlanSection& section, double excess, const PlanContext& ctx) {
@@ -244,6 +284,26 @@ double cut_point(const PlanContext& ctx, const std::string& clip_id, double t, i
         }
     }
     return t;
+}
+
+int join_jump_cuts(models::EditPlan& plan, const PlanContext& ctx) {
+    int joined = 0;
+    for (auto& section : plan.sections) {
+        auto& segments = section.segments;
+        for (std::size_t i = 0; i + 1 < segments.size();) {
+            if (!can_join(plan, ctx, segments[i], segments[i + 1])) {
+                ++i;
+                continue;
+            }
+            segments[i].end_s = segments[i + 1].end_s;
+            if (!segments[i].location_text) {
+                segments[i].location_text = segments[i + 1].location_text;
+            }
+            segments.erase(segments.begin() + static_cast<std::ptrdiff_t>(i) + 1);
+            ++joined;
+        }
+    }
+    return joined;
 }
 
 void tidy_plan(models::EditPlan& plan, const PlanContext& ctx) {
@@ -421,6 +481,12 @@ std::vector<PlanIssue> validate_plan(const models::EditPlan& plan, const PlanCon
                         break;
                     }
                 }
+            }
+            if (i > 0 && !format.portrait() && is_jump_cut(section.segments[i - 1], seg)) {
+                warning(section.id, n,
+                        where +
+                            ": gambar akan melompat, karena segmen sebelumnya dari klip yang sama dan waktunya "
+                            "berdekatan; gabungkan keduanya atau selipkan klip lain di antaranya.");
             }
             uses[seg.clip_id].push_back({&seg, where});
         }

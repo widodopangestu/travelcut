@@ -156,6 +156,30 @@ TEST_CASE("known whisper hallucinations with impossible timing are dropped", "[s
     CHECK_FALSE(looks_hallucinated(empty));
 }
 
+// Regression: sentences whisper invented over mall noise ended up in the subtitles and kept the
+// planner from cutting the clip, because one "sentence" covered all of it.
+TEST_CASE("invented sentences over background noise are dropped", "[speech]") {
+    CHECK(looks_hallucinated(segment_of(0.0, 23.0,
+                                        {{"Jangan", 0.1, 9.5},
+                                         {"lupa", 9.5, 12.0},
+                                         {"like,", 12.0, 14.1},
+                                         {"share,", 14.2, 17.0},
+                                         {"dan", 17.0, 18.7},
+                                         {"subscribe", 18.7, 21.0},
+                                         {"channel", 21.0, 22.5},
+                                         {"ini", 22.5, 22.9}})));
+    CHECK(looks_hallucinated(segment_of(0.0, 30.0, {{"selamat", 0.1, 13.1}, {"menikmati", 13.1, 30.0}})));
+    CHECK_FALSE(looks_hallucinated(segment_of(0.0, 1.2, {{"Selamat", 0.1, 0.5}, {"menikmati!", 0.5, 1.1}})));
+
+    // A description of a sound is not speech, whatever its timing.
+    CHECK(looks_hallucinated(segment_of(0.0, 23.6, {{"*mengisah*", 0.1, 23.6}})));
+    CHECK(looks_hallucinated(segment_of(0.0, 1.0, {{"[Musik]", 0.0, 1.0}})));
+    CHECK(looks_hallucinated(segment_of(0.0, 1.0, {{"(tepuk", 0.0, 0.5}, {"tangan)", 0.5, 1.0}})));
+    CHECK_FALSE(
+        looks_hallucinated(segment_of(0.0, 1.0, {{"(eh)", 0.0, 0.3}, {"ayo", 0.3, 0.6}, {"(sini)", 0.6, 1.0}})));
+    CHECK_FALSE(looks_hallucinated(segment_of(0.0, 1.0, {{"*wah*", 0.0, 0.5}, {"bagus", 0.5, 1.0}})));
+}
+
 TEST_CASE("drop_hallucinations keeps the real speech around them", "[speech]") {
     std::vector<models::TranscriptSegment> segments = {
         segment_of(0.0, 1.5, {{"Ayo", 0.0, 0.5}, {"ke", 0.5, 0.7}, {"pantai", 0.7, 1.4}}),

@@ -306,6 +306,9 @@ Result<void> PlanStage::run(StageContext& ctx) {
         auto draft = plan_from_answer(answer->value, moments, in.format, target);
         draft.plan.format = in.output;
         draft.plan.generated_by = answer->generated_by;
+        if (const int joined = join_jump_cuts(draft.plan, plan_ctx); joined > 0) {
+            ctx.log.info("{} lompatan di klip yang sama dihilangkan dengan menggabungkan segmennya", joined);
+        }
         tidy_plan(draft.plan, plan_ctx);
         auto issues = validate_plan(draft.plan, plan_ctx);
         issues.insert(issues.begin(), draft.issues.begin(), draft.issues.end());
