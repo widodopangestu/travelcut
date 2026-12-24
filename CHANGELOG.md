@@ -5,6 +5,14 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Transisi dan ucapan palsu
+- Rencana edit dari AI tidak lagi melompat: dua potongan berdekatan dari klip yang sama digabung
+  otomatis. Jika tidak bisa digabung, atau lompatan dibuat sendiri, `plan-edit` memberi peringatan.
+- Prompt `plan_story` versi 3 meminta AI menghindari lompatan seperti itu.
+- Perbaikan: kalimat karangan whisper seperti "Jangan lupa like, share, dan subscribe channel ini"
+  dan keterangan suara seperti `*musik*` tidak lagi masuk transkrip dan subtitle. Untuk proyek lama,
+  jalankan `travelcut run <proyek> --from transcribe`.
+
 ### Mode tempel manual
 - Jika jawaban Claude terbaca tetapi isinya perlu diperbaiki, `travelcut run`, `travelcut answer
   <proyek>`, dan kartu di halaman Pipeline menampilkan daftar masalahnya. Sebelumnya pesannya sama

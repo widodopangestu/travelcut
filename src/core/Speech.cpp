@@ -142,6 +142,11 @@ constexpr std::array kStockPhrases = {
     "jangan lupa like comment dan subscribe",
     "jangan lupa like dan subscribe",
     "jangan lupa subscribe",
+    "jangan lupa like share dan subscribe",
+    "jangan lupa like share comment dan subscribe",
+    "jangan lupa like comment share dan subscribe",
+    "channel ini",
+    "selamat menikmati",
     "sampai jumpa di video berikutnya",
     "sampai jumpa di video selanjutnya",
     "selamat menonton",
@@ -201,6 +206,18 @@ bool only_stock_phrases(const std::vector<std::string>& words) {
     return !words.empty();
 }
 
+// True for whisper's description of a sound: the whole text sits in one pair of *..*, [..] or (..).
+bool only_sound_description(const std::string& raw) {
+    const std::string text = trim(raw);
+    if (text.size() < 3) {
+        return false;
+    }
+    const auto wrapped = [&](char open, char close) {
+        return text.front() == open && text.find(close, 1) == text.size() - 1;
+    };
+    return wrapped('*', '*') || wrapped('[', ']') || wrapped('(', ')');
+}
+
 bool impossible_timing(const models::TranscriptSegment& segment) {
     const auto& words = segment.words;
     if (words.empty()) {
@@ -226,7 +243,8 @@ bool impossible_timing(const models::TranscriptSegment& segment) {
 }  // namespace
 
 bool looks_hallucinated(const models::TranscriptSegment& segment) {
-    return only_stock_phrases(plain_words(segment.text)) && impossible_timing(segment);
+    return only_sound_description(segment.text) ||
+           (only_stock_phrases(plain_words(segment.text)) && impossible_timing(segment));
 }
 
 std::size_t drop_hallucinations(std::vector<models::TranscriptSegment>& segments) {

@@ -37,7 +37,8 @@ travelcut run pantai-juli --from plan
    proses terputus, klip yang sudah diringkas tidak diulang.
 2. **Menyusun cerita.** AI memilih momen dari daftar (scene dan momen terbaik) lalu menyusunnya
    per bagian cerita sesuai format video, dengan gaya bahasa dari `style.yaml` (bagian `tone`).
-3. **Perapian otomatis.** Program menggeser titik potong yang jatuh di tengah kalimat ke awal
+3. **Perapian otomatis.** Dua potongan berurutan dari klip yang sama yang hanya berjarak beberapa
+   detik digabung menjadi satu, supaya gambarnya tidak melompat. Lalu program menggeser titik potong yang jatuh di tengah kalimat ke awal
    atau akhir kalimat, lalu memendekkan atau memanjangkan segmen supaya durasi tiap bagian pas.
 4. **Pemeriksaan.** Rencana dicek dengan aturan di bawah. Jika masih ada masalah, daftar
    masalahnya dikirim kembali ke AI untuk diperbaiki, paling banyak 3 kali.
@@ -57,6 +58,7 @@ boleh berisi nama tempat yang ada di kamus istilah (`data/glossary.yaml`, bagian
 | Kalimat utuh | Segmen tidak boleh mulai atau berhenti di tengah kalimat |
 | Footage | Di dalam durasi klip, dan bagian footage yang sama tidak dipakai dua kali |
 | End screen | Bagian terakhir minimal 20 detik, karena 20 detik terakhir video tertutup end screen |
+| Tanpa lompatan | Dua potongan berurutan di satu bagian tidak diambil dari klip yang sama dengan jarak di bawah 10 detik. Hanya **peringatan**, dan tidak berlaku untuk video vertikal |
 | Teks lokasi | Hanya nama tempat dari kamus istilah |
 
 Footage dengan masalah kualitas berat (misalnya sangat goyang) hanya diberi **peringatan**, tidak
@@ -121,6 +123,7 @@ menyusul di Fase 9.
 | `Rencana edit dari AI masih punya N masalah setelah 4 percobaan` | Model kecil kadang tidak bisa memenuhi semua aturan. Rencana terakhir tetap disimpan: perbaiki dengan `travelcut plan-edit <proyek>`, lalu lanjutkan dengan `travelcut run <proyek>`. Atau coba lagi dengan `travelcut run <proyek> --from plan` |
 | `Bagian wajib "spot" belum berisi segmen` | Tidak ada footage yang cocok, atau AI melewatkannya. Tambahkan segmen lewat `plan-edit` |
 | `memotong kalimat di detik ...` | Geser `start_s`/`end_s` ke awal atau akhir kalimat (lihat transkrip atau subtitle klip itu) |
+| `gambar akan melompat ...` | Gabungkan kedua segmen (pakai `start_s` yang pertama dan `end_s` yang kedua, lalu hapus yang kedua), atau selipkan segmen dari klip lain di antaranya |
 | `teks lokasi "..." tidak ada di catatan` | Tambahkan nama tempat ke `data/glossary.yaml` bagian `places`, atau hapus `location_text` |
 | `Total durasi ... harus ...` | Tambah atau kurangi segmen. Target ada di `target_duration_s` di rencana |
 | `rencana edit ... belum ada` | Buat dulu dengan `travelcut run <proyek> --to plan` |

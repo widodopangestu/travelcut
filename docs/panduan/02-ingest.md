@@ -75,7 +75,8 @@ menghentikan klip lain.
    tidak muncul teks palsu saat hening.
 3. Mengubah suara menjadi teks bahasa Indonesia dengan whisper, lengkap dengan waktu per kata.
    Pada suara yang bukan ucapan (angin, ombak, dengung), whisper kadang "mendengar" kalimat
-   penutup YouTube seperti "Terima kasih telah menonton!". Kalimat seperti itu dibuang otomatis
+   seperti "Terima kasih telah menonton!" atau "Jangan lupa like, share, dan subscribe". Keterangan
+   suara seperti `*musik*` selalu dibuang. Kalimat palsu lainnya dibuang otomatis
    jika waktunya tidak wajar untuk ucapan sungguhan, misalnya satu kata berlangsung beberapa
    detik. Jika seseorang benar-benar mengucapkannya ke kamera, kalimatnya tetap disimpan. Jumlah
    yang dibuang tercatat di `work/<proyek>/logs/`.

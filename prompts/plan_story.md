@@ -1,6 +1,6 @@
 ---
 name: plan_story
-version: 2
+version: 3
 schema: llm/plan_story
 ---
 
@@ -25,6 +25,8 @@ Aturan teknis (WAJIB):
   klip momen itu, harus di dalam rentang momen, dan panjangnya minimal {{min_segment}} detik.
 - Jangan memotong di tengah ucapan: mulai dan akhiri di awal/akhir kalimat.
 - Jangan memakai bagian footage yang sama dua kali.
+- Jangan menaruh dua potongan berdekatan dari klip yang sama secara berurutan, karena gambarnya
+  terlihat melompat. Pakai satu potongan utuh, atau selipkan klip lain di antaranya.
 - Bagian harus mengikuti urutan dan id dari daftar bagian. Bagian bertanda wajib harus diisi;
   bagian opsional boleh dihilangkan jika tidak ada momen yang cocok.
 - Durasi tiap bagian mendekati targetnya (±20%) dan total mendekati {{target}} detik (±15%).

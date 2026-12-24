@@ -1620,3 +1620,10 @@ Bagian ini diisi oleh Claude Code selama pengembangan: keputusan yang menyimpang
 3. **Belum ada job macOS di CI**, jadi build macOS diuji manual.
 4. **Font bawaan di macOS berupa path file** (Arial Bold milik sistem), karena ImageMagick dari Homebrew tidak mengenal nama font.
 5. **ffmpeg 9 menulis `RMS through dB`** (sebelumnya `RMS trough dB`) di keluaran `astats`; `parse_noise_floor` menerima keduanya.
+
+**2026-12-24 – Lompatan di klip yang sama dan ucapan palsu.** Ditemukan pada video sungguhan pertama.
+
+1. **Lompatan (jump cut)** adalah dua segmen berurutan di satu bagian dari klip yang sama dengan jarak di bawah 10 detik. `join_jump_cuts` menggabungkannya sebelum `tidy_plan`, hanya untuk rencana yang baru dibuat AI; potongan buatan pengguna tidak diubah.
+   - Tidak digabung bila bagian di antaranya dipakai di tempat lain atau bermasalah berat, teks lokasinya berbeda, atau hasilnya lebih dari 20 detik (batas merah ritme B-roll). Potongan 8–20 detik tanpa ucapan bisa mendapat tanda kuning; itu dianggap lebih baik daripada gambar yang melompat.
+   - Di `validate_plan` hanya peringatan. Jika menjadi error, rencana lama dianggap tidak selesai dan AI ditanya lagi. Format 9:16 dikecualikan karena jump cut lazim di Shorts.
+2. **Saringan halusinasi whisper** ditambah frasa "like, share, dan subscribe", "channel ini", dan "selamat menikmati", tetap dengan syarat waktu mustahil. Segmen yang seluruhnya keterangan suara (`*..*`, `[..]`, `(..)`) dibuang tanpa syarat waktu, karena bukan ucapan.
