@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { keys, useDoctor, useSaveSettings, useServerInfo, useSettings } from '../api/queries';
 import type { Config, DoctorReport } from '../api/types';
+import { FormatEditor } from '../components/FormatEditor';
 import { Badge, ErrorMessage, Loading, PageHeader, Term, Tooltip } from '../components/ui';
 import { usePreferences, type TextSize, type ThemeChoice } from '../hooks/usePreferences';
 
@@ -343,6 +344,7 @@ export function Settings() {
         {settings.isLoading && <Loading what="pengaturan" />}
         {settings.error && <ErrorMessage error={settings.error} />}
         {settings.data && <ConfigForm key={JSON.stringify(settings.data.config)} config={settings.data.config} />}
+        <FormatEditor />
         {settings.data && <StyleEditor style={settings.data.style as Record<string, unknown>} />}
       </div>
     </>

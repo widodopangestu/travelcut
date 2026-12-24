@@ -168,6 +168,36 @@ double final_length(const FinalInputs& in) {
     return total;
 }
 
+int scaled_width(const RenderSettings& settings, const SegmentSource& source) {
+    if (source.height <= 0) {
+        return settings.width;
+    }
+    const double w = static_cast<double>(source.width) * settings.height / source.height;
+    return std::max(settings.width, static_cast<int>(std::lround(w / 2.0)) * 2);
+}
+
+std::vector<std::string> crop_frames_args(const ToolsConfig& tools, const SegmentSource& source, double fps,
+                                          const std::filesystem::path& pattern) {
+    return {tools.ffmpeg,
+            "-hide_banner",
+            "-nostdin",
+            "-loglevel",
+            "error",
+            "-y",
+            "-ss",
+            num(source.start_s),
+            "-t",
+            num(source.duration_s),
+            "-i",
+            source.file.string(),
+            "-an",
+            "-vf",
+            "fps=" + num(fps) + ",scale=320:-2",
+            "-q:v",
+            "5",
+            pattern.string()};
+}
+
 std::string segment_filter(const RenderSettings& settings, const SegmentSource& source,
                            const std::optional<TextOverlay>& overlay) {
     const RenderSettings& s = settings;
@@ -184,6 +214,10 @@ std::string segment_filter(const RenderSettings& settings, const SegmentSource& 
     if (src_ar > 0.0 && std::abs(src_ar - dst_ar) / dst_ar <= kAspectTolerance) {
         g = "[0:v]" + fps + ",scale=" + w + ":" + h + ":force_original_aspect_ratio=increase,crop=" + w + ":" + h +
             tail + video_out;
+    } else if (src.crop && src_ar > dst_ar) {
+        const int sw = scaled_width(s, src);
+        g = "[0:v]" + fps + ",scale=" + std::to_string(sw) + ":" + h + ",crop=" + w + ":" + h + ":x='" +
+            crop_x_expression(*src.crop, sw, s.width) + "':y=0" + tail + video_out;
     } else {
         const std::string qw = std::to_string(s.width / kBlurDivisor);
         const std::string qh = std::to_string(s.height / kBlurDivisor);
@@ -198,10 +232,11 @@ std::string segment_filter(const RenderSettings& settings, const SegmentSource& 
         const double to = overlay->to_s;
         const double fade = std::min(kTextFade, (to - from) / 4.0);
         g += ";[1:v]format=rgba,fade=t=in:st=" + num(from) + ":d=" + num(fade) +
-             ":alpha=1,fade=t=out:st=" + num(to - fade) + ":d=" + num(fade) +
-             ":alpha=1[txt];[base][txt]overlay=x=" + std::to_string(overlay_margin_x(s)) +
-             ":y=" + std::to_string(overlay_bottom_y(s)) + "-h:enable='between(t," + num(from) + "," + num(to) +
-             ")'[v]";
+             ":alpha=1,fade=t=out:st=" + num(to - fade) + ":d=" + num(fade) + ":alpha=1[txt];[base][txt]overlay=" +
+             (overlay->place == OverlayPlace::Center
+                  ? std::string("x=(W-w)/2:y=(H-h)/2")
+                  : "x=" + std::to_string(overlay_margin_x(s)) + ":y=" + std::to_string(overlay_bottom_y(s)) + "-h") +
+             ":enable='between(t," + num(from) + "," + num(to) + ")'[v]";
     }
     const std::string d = num(src.duration_s);
     const std::string fade_out_at = num(std::max(0.0, src.duration_s - kEdgeFade));

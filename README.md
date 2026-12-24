@@ -116,6 +116,10 @@ ollama pull qwen2.5:7b      # teks: ringkasan, rencana edit, judul, thumbnail
 ollama pull qwen2.5vl:7b    # gambar: deskripsi dan skor scene (VRAM < 12 GB: qwen2.5vl:3b)
 ```
 
+**Deteksi orang untuk Shorts** (opsional, ±30 MB): tanpa model ini, crop 9:16 selalu di tengah.
+Cara mengunduh `ssd_mobilenet_v1_coco_2017_11_17.pb` dan `.pbtxt` ke folder `models` ada di
+[09-format-tema.md](docs/panduan/09-format-tema.md#crop-916-yang-mengikuti-orang).
+
 Jika TravelCut berjalan di WSL dan Ollama di Windows, aktifkan jaringan *mirrored* di
 `%USERPROFILE%\.wslconfig` atau isi `ollama.url` dengan alamat Windows; caranya ada di
 [01-instalasi.md](docs/panduan/01-instalasi.md#langkah-3--pasang-ollama-dan-model-ai). Model yang
@@ -126,7 +130,8 @@ dipakai diatur di `config.yaml` (`llm.fallback` dan `llm.routing`). Jalankan
 
 ```bash
 # 1. Buat proyek dari folder footage (folder footage hanya dibaca, tidak pernah diubah)
-travelcut new pantai-juli --input /media/kartu-sd/DCIM --tema pantai --nama "Pantai Juli"
+travelcut new pantai-juli --input /media/kartu-sd/DCIM --tema pantai --nama "Pantai Juli" \
+  --tambahan shorts                    # opsional: 3 Shorts 9:16 dari footage yang sama
 
 #    Sebelum berangkat: shot list dari brief trip, dicentang di HP (mode Di Lokasi, juga offline)
 travelcut shotlist --contoh-brief > brief.yaml # ubah isinya
@@ -151,6 +156,7 @@ travelcut render pantai-juli --preview
 travelcut run pantai-juli
 #    hasil: work/pantai-juli/output/*.mp4, *.srt, *.thumb-1..3.jpg dan work/pantai-juli/youtube.txt
 travelcut check pantai-juli                    # laporan hijau/kuning/merah
+travelcut check pantai-juli --format shorts-1  # tiap Short diperiksa sendiri
 travelcut status pantai-juli siap_upload       # hanya jika tidak ada temuan merah
 
 # 6. Setelah upload

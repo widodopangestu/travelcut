@@ -1,6 +1,7 @@
-# Format video utama: panduan keluarga (±12 menit, 16:9).
+# Format video utama: panduan keluarga (10–15 menit, 16:9).
 # share = porsi durasi tiap bagian (jumlahnya 1). Bagian "optional: true" boleh kosong jika
 # tidak ada footage-nya; porsi bagian yang ada lalu dihitung ulang.
+# Ubah lewat Pengaturan > Template format, atau langsung di file ini (dicek saat dipakai).
 schema_version: 1
 id: panduan_keluarga
 name: Panduan keluarga
@@ -38,9 +39,19 @@ sections:
     title: Rekap
     share: 0.083
     optional: true
-    description: "Rekap trip; nanti dilengkapi kartu total biaya (Fase 9)."
+    description: "Rekap trip dan total biaya (kartu biaya tampil di layar)."
   - id: penutup
     title: Kesan keluarga
     share: 0.042
     description: "Kesan keluarga, nilai dari anak-anak, suasana akhir. Di bawah end screen."
-music_moods: [pantai_ceria, tropis_santai, gunung_tenang, petualangan_hutan, hangat_keluarga, santai]
+music_moods: [pantai_ceria, tropis_santai, gunung_tenang, petualangan_hutan, hangat_keluarga, santai, haru]
+# Kartu di layar: bagian tempat kartu ditampilkan (lihat panduan 09-format-tema.md).
+cards:
+  biaya: rekap
+  nilai_anak: penutup
+editing_rules:
+  - "Info praktis (perjalanan, tiket, fasilitas) diucapkan jelas; jangan dipotong di tengah penjelasan."
+  - "Di bagian spot, tiap spot diawali shot establishing lalu aktivitas dan reaksi anak."
+title_patterns:
+  - "{Tempat} Ramah Anak – Total Biaya Cuma Rp…"
+  - "{Jenis tempat} Dekat {Kota}: Jalurnya Berapa Lama?"

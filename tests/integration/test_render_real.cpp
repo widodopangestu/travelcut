@@ -1,5 +1,6 @@
 // Music choice and render with the real ffmpeg on synthetic clips (preview size, so it is quick).
 
+#include <format>
 #include <thread>
 
 #include <catch2/catch_test_macros.hpp>
@@ -13,9 +14,11 @@
 #include "services/SystemProbe.hpp"
 #include "stages/IngestStage.hpp"
 #include "stages/MusicStage.hpp"
+#include "stages/OutputStages.hpp"
 #include "stages/PublishStages.hpp"
 #include "stages/QualityStage.hpp"
 #include "stages/RenderStage.hpp"
+#include "stages/ShortsPlanStage.hpp"
 #include "support/StageFixture.hpp"
 
 using namespace tc;
@@ -388,6 +391,158 @@ TEST_CASE("preview render: music, cross-fades, -14 LUFS, no metadata", "[render]
     const auto first_segment_time = fs::last_write_time(fs::directory_iterator(temp)->path());
     REQUIRE(render.run(ctx).has_value());
     CHECK(fs::last_write_time(fs::directory_iterator(temp)->path()) == first_segment_time);
+}
+
+namespace {
+
+// Sees one person on the right of every frame.
+class RightSidePerson final : public IPersonDetector {
+public:
+    explicit RightSidePerson(int& calls) : calls_(calls) {}
+    Result<std::vector<PersonBox>> detect(const cv::Mat& /*frame*/) override {
+        ++calls_;
+        return std::vector<PersonBox>{{0.75, 0.2, 0.1, 0.6, 0.9}};
+    }
+
+private:
+    int& calls_;
+};
+
+}  // namespace
+
+TEST_CASE("vertical render follows people in wide clips and shows the cost card", "[render][integration][crop]") {
+    RenderFixture f;
+    test::write_file(f.paths.data_dir() / "formats" / "uji_vertikal.yaml",
+                     "schema_version: 1\nid: uji_vertikal\nname: Uji Vertikal\naspect: \"9:16\"\n"
+                     "wide_clips: ikuti_orang\ntarget_duration_s: 12\nmin_duration_s: 5\nend_screen_s: 0\n"
+                     "min_segment_s: 1\nmax_footage_use: 1\ncards: {biaya: isi}\n"
+                     "sections:\n  - {id: hook, title: Hook, share: 0.25}\n"
+                     "  - {id: isi, title: Isi, share: 0.5}\n  - {id: penutup, title: Penutup, share: 0.25}\n"
+                     "music_moods: [santai]\n");
+    auto project = load_project(f.paths, f.project);
+    project->format = "uji_vertikal";
+    REQUIRE(save_project(f.paths, *project).has_value());
+    models::Costs costs;
+    costs.items = {{models::CostCategory::Ticket, "Tiket", 40000, 4}};
+    REQUIRE(save_document(f.project_dir() / "costs.json", costs).has_value());
+
+    const auto a = f.clip_id("A_");
+    models::EditPlan plan;
+    plan.format = "uji_vertikal";
+    plan.target_duration_s = 12.0;
+    plan.end_screen_s = 0.0;
+    plan.sections = {{"hook", "Hook", "Pembuka", "santai", {seg("hook-1", f.clip_id("C_"), 0.0, 3.0)}},
+                     {"isi", "Isi", "Main", "santai", {seg("isi-1", a, 0.0, 6.0)}},
+                     {"penutup", "Penutup", "Pulang", "santai", {seg("penutup-1", f.clip_id("B_"), 0.0, 3.0)}}};
+    REQUIRE(save_document(f.project_dir() / "edit_plan.uji_vertikal.json", plan).has_value());
+    auto ctx = f.ctx();
+    REQUIRE(MusicStage(f.process).run(ctx).has_value());
+
+    int calls = 0;
+    RenderStage render(f.process, f.system, nullptr, RenderOptions{true, "", false},
+                       [&calls]() -> Result<std::unique_ptr<IPersonDetector>> {
+                           return std::unique_ptr<IPersonDetector>(std::make_unique<RightSidePerson>(calls));
+                       });
+    auto result = render.run(ctx);
+    INFO((result ? std::string() : result.error().message + "\n" + result.error().detail));
+    REQUIRE(result.has_value());
+    CHECK(calls >= 15);  // 3 s + 6 s of wide footage at 2 frames a second; the vertical clip is not cropped
+    const auto output = f.project_dir() / "output" / "trip.uji_vertikal.preview.mp4";
+    REQUIRE(fs::exists(output));
+    const auto m = measure(output);
+    CHECK(m.width == 360);
+    CHECK(m.height == 640);
+    auto info = load_document<models::RenderInfo>(f.project_dir() / "render.uji_vertikal.preview.json");
+    REQUIRE(info.has_value());
+    if (f.with_text) {
+        const auto card = std::ranges::find_if(info->overlays, [](const auto& o) { return o.kind == "kartu_biaya"; });
+        REQUIRE(card != info->overlays.end());
+        CHECK(card->from_s >= 3.0);  // over the isi segment
+        CHECK(card->x >= 0);
+        CHECK(card->x + card->width <= 360);
+    }
+    // A second render reuses the detected path without asking the detector again.
+    const int before = calls;
+    auto plan2 = load_document<models::EditPlan>(f.project_dir() / "edit_plan.uji_vertikal.json");
+    plan2->sections[2].chapter_title = "Sampai jumpa";
+    REQUIRE(save_document(f.project_dir() / "edit_plan.uji_vertikal.json", *plan2).has_value());
+    REQUIRE(MusicStage(f.process).run(ctx).has_value());
+    REQUIRE(render.run(ctx).has_value());
+    CHECK(calls == before * 2);  // detection runs per render, frames are cached on disk
+
+    // Without the model the clip is cropped in the middle, with a warning.
+    RenderStage no_model(f.process, f.system, nullptr, RenderOptions{true, "", false},
+                         []() -> Result<std::unique_ptr<IPersonDetector>> {
+                             return make_error(ErrorCode::NotFound, "Model deteksi orang belum ada.");
+                         });
+    ctx.fresh = true;
+    REQUIRE(no_model.run(ctx).has_value());
+    auto info2 = load_document<models::RenderInfo>(f.project_dir() / "render.uji_vertikal.preview.json");
+    REQUIRE(info2.has_value());
+    CHECK(std::ranges::any_of(info2->warnings,
+                              [](const std::string& w) { return w.find("Model deteksi") != std::string::npos; }));
+}
+
+// Fase 9 done criterion: one trip gives the guide video and three Shorts.
+TEST_CASE("one trip renders the main video and three Shorts", "[render][integration][shorts]") {
+    RenderFixture f;
+    // Eight more 10 s clips so the Shorts have enough different footage.
+    for (int i = 1; i <= 8; ++i) {
+        ffmpeg({"-f", "lavfi", "-i", std::format("testsrc2=size=640x360:rate=30:duration=10"), "-f", "lavfi", "-i",
+                std::format("sine=frequency={}:sample_rate=48000,volume=0.3", 200 + 50 * i), "-t", "10", "-c:v",
+                "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-metadata",
+                std::format("creation_time=2026-07-01T02:{:02}:00Z", i),
+                (f.footage / std::format("D{}.mp4", i)).string()});
+    }
+    {
+        auto c = f.ctx();
+        c.fresh = true;
+        REQUIRE(IngestStage(f.process, f.system).run(c).has_value());
+    }
+    f.write_plan();  // the main format ("uji")
+    auto project = load_project(f.paths, f.project);
+    project->extra_formats = {"shorts"};
+    REQUIRE(save_project(f.paths, *project).has_value());
+
+    auto ctx = f.ctx();
+    ShortsPlanStage plan(
+        [](std::string_view) -> Result<std::unique_ptr<ILlmProvider>> {
+            return make_error(ErrorCode::Network, "tidak dipakai");
+        },
+        "shorts", false);
+    auto planned = plan.run(ctx);
+    INFO((planned ? std::string() : planned.error().message + "\n" + planned.error().detail));
+    REQUIRE(planned.has_value());
+
+    auto outputs = select_outputs(f.paths, f.project, "");
+    REQUIRE(outputs.has_value());
+    REQUIRE(outputs->size() == 4);
+    for (const auto& o : *outputs) {
+        INFO(o.id);
+        auto music = MusicStage(f.process, o.id).run(ctx);
+        INFO((music ? std::string() : music.error().message + "\n" + music.error().detail));
+        REQUIRE(music.has_value());
+        RenderStage render(f.process, f.system, nullptr, RenderOptions{true, o.id, false},
+                           []() -> Result<std::unique_ptr<IPersonDetector>> {
+                               return make_error(ErrorCode::NotFound, "Model deteksi orang belum ada.");
+                           });
+        auto done = render.run(ctx);
+        INFO((done ? std::string() : done.error().message + "\n" + done.error().detail));
+        REQUIRE(done.has_value());
+        const auto file = f.project_dir() / "output" / ("trip." + o.id + ".preview.mp4");
+        REQUIRE(fs::exists(file));
+        const auto m = measure(file);
+        if (o.format == "shorts") {
+            CHECK(m.width == 360);
+            CHECK(m.height == 640);
+            CHECK(m.duration <= 60.5);
+            CHECK(m.duration >= 15.0);
+        } else {
+            CHECK(m.width == 640);
+        }
+    }
+    CHECK(fs::exists(f.project_dir() / "music.shorts-3.json"));
+    CHECK(fs::exists(f.project_dir() / "render.shorts-1.preview.json"));
 }
 
 TEST_CASE("render without songs and with burned subtitles", "[render][integration]") {

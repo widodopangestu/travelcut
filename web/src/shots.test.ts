@@ -1,4 +1,4 @@
-import { dayDate, itemsByDay, longDate, progressOf, removable, tripDayOn } from './shots';
+import { dayDate, itemsByDay, longDate, progressOf, removable, tripDayOn, sunLine } from './shots';
 import { shotItem } from './test/data';
 
 describe('shot helpers', () => {
@@ -24,5 +24,23 @@ describe('shot helpers', () => {
     expect(removable(shotItem())).toBe(false);
     expect(removable(shotItem({ template_item: undefined }))).toBe(true);
     expect(removable(shotItem({ priority: 'bagus' }))).toBe(true);
+  });
+
+  it('writes one line of sun times per day', () => {
+    expect(sunLine(undefined)).toBe('');
+    expect(
+      sunLine({
+        day: 1,
+        date: '2026-07-10',
+        sunrise: '06:04',
+        sunset: '17:51',
+        golden_morning: '05:41–06:28',
+        golden_evening: '17:27–18:14',
+        blue_morning: '05:30–05:41',
+        blue_evening: '18:14–18:25',
+      }),
+    ).toBe('terbit 06:04 · terbenam 17:51 · golden hour 05:41–06:28 & 17:27–18:14');
+    const empty = { sunrise: '', sunset: '', golden_morning: '', golden_evening: '', blue_morning: '', blue_evening: '' };
+    expect(sunLine({ day: 2, date: '2026-07-11', ...empty })).toBe('');
   });
 });

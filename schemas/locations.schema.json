@@ -1,0 +1,109 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/locations.schema.json",
+  "title": "<DATA>/data/locations.json (Perpustakaan Lokasi)",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "locations": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "common.schema.json#/definitions/id"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "theme": {
+            "$ref": "common.schema.json#/definitions/theme"
+          },
+          "subtype": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "region": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "travel_time": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "ticket": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "facilities": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            }
+          },
+          "child_friendly": {
+            "type": "boolean"
+          },
+          "stroller": {
+            "type": "boolean"
+          },
+          "safety_notes": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "weather_notes": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "kids_score": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/definitions/id"
+            }
+          },
+          "updated_at": {
+            "$ref": "common.schema.json#/definitions/timestamp"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "theme"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "locations"
+  ]
+}

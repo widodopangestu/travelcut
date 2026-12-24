@@ -3,8 +3,12 @@
 #include <cmath>
 #include <format>
 #include <fstream>
+#include <map>
 #include <set>
 
+#include <opencv2/imgcodecs.hpp>
+
+#include "core/Cards.hpp"
 #include "core/Config.hpp"
 #include "core/Document.hpp"
 #include "core/Hash.hpp"
@@ -35,12 +39,25 @@ constexpr double kFinalBytesPerSecond = 9.0e6;
 constexpr double kPreviewBytesPerSecond = 1.5e6;
 constexpr double kTextHeightShare = 0.05;  // location text: 5% of the picture height
 constexpr double kLineHeight = 1.3;        // rendered caption height per line, in point sizes
-constexpr int kRenderVersion = 2;          // 2: end-screen background (Fase 6B)
+constexpr int kRenderVersion = 3;          // 2: end-screen background (Fase 6B); 3: cards, crop (Fase 9)
+constexpr double kCardStart = 0.5;
+constexpr double kCardTime = 8.0;     // seconds a card stays on screen
+constexpr double kMinCardTime = 3.0;  // shorter segments do not get a card
+constexpr double kCropFps = 2.0;      // frames a second the person detector looks at
+constexpr double kWideTolerance = 1.02;
 constexpr std::string_view kEndScreenImage = "end_screen.png";
 constexpr double kTextWidthShare = 0.6;
 
 // Everything a render depends on, loaded from the project; no external programs run here.
+// An on-screen card (costs, kids' rating) and the section it belongs in.
+struct CardJob {
+    std::string kind;  // "kartu_biaya", "kartu_nilai_anak"
+    std::string section;
+    CardContent content;
+};
+
 struct RenderJob {
+    std::vector<CardJob> cards;
     PlanInputs inputs;
     models::EditPlan plan;
     models::MusicPlan music;
@@ -68,9 +85,9 @@ Result<RenderJob> prepare(const StageContext& ctx, const RenderOptions& options)
         return tl::unexpected(check.error());
     }
     job.plan = std::move(check->plan);
-    const auto music_file = ctx.paths.project_file(ctx.project, models::DocumentTraits<models::MusicPlan>::file_name);
+    const auto music_file = job.inputs.output_file(ctx.paths, models::DocumentTraits<models::MusicPlan>::file_name);
     auto music = load_document<models::MusicPlan>(music_file);
-    if (!music || music->plan_hash != plan_fingerprint(job.plan) || music->format != job.inputs.format.id) {
+    if (!music || music->plan_hash != plan_fingerprint(job.plan) || music->format != job.inputs.output) {
         return make_error(ErrorCode::NotFound,
                           "Pilihan musik belum dibuat untuk rencana edit ini. Jalankan: "
                           "travelcut render " +
@@ -85,8 +102,27 @@ Result<RenderJob> prepare(const StageContext& ctx, const RenderOptions& options)
     job.transcript = job.inputs.transcript;
     job.burn = options.burn_subtitles.value_or(ctx.config.render.burn_subtitles);
     job.timeline = make_timeline(job.plan, ctx.config.render.transition_s);
+    const auto& cards = job.inputs.format.cards;
+    if (cards.biaya) {
+        if (auto costs = load_document<models::Costs>(
+                ctx.paths.project_file(ctx.project, models::DocumentTraits<models::Costs>::file_name));
+            costs && costs->show_card) {
+            if (auto content = cost_card(*costs)) {
+                job.cards.push_back({"kartu_biaya", *cards.biaya, std::move(*content)});
+            }
+        }
+    }
+    if (cards.nilai_anak) {
+        if (auto rating = load_document<models::KidsRating>(
+                ctx.paths.project_file(ctx.project, models::DocumentTraits<models::KidsRating>::file_name));
+            rating && rating->show_card) {
+            if (auto content = kids_card(*rating)) {
+                job.cards.push_back({"kartu_nilai_anak", *cards.nilai_anak, std::move(*content)});
+            }
+        }
+    }
 
-    const auto& fmt = job.inputs.format.id;
+    const auto& fmt = job.inputs.output;
     job.base_name = ctx.project + "." + fmt + (options.preview ? ".preview" : "");
     const auto project_dir = ctx.paths.project_dir(ctx.project);
     job.info_file = project_dir / models::render_info_file(fmt, options.preview);
@@ -105,7 +141,15 @@ Result<RenderJob> prepare(const StageContext& ctx, const RenderOptions& options)
                           {"font", job.style.fonts.body},
                           {"color", job.style.colors.text},
                           {"end_screen", job.inputs.format.end_screen_s},
+                          {"wide_clips", job.inputs.format.wide_clips},
+                          {"person_model", person_model_files(ctx.paths.models_dir(), ctx.config.shorts).has_value()},
                           {"version", kRenderVersion}};
+    for (const auto& c : job.cards) {
+        key["cards"].push_back({c.kind, c.section, c.content.title});
+        for (const auto& l : c.content.lines) {
+            key["cards"].push_back({l.left, l.right});
+        }
+    }
     // A new or changed brand background renders again.
     std::error_code ec;
     if (const auto image = ctx.paths.brand_dir() / kEndScreenImage; fs::is_regular_file(image, ec)) {
@@ -140,6 +184,59 @@ Result<void> write_text(const fs::path& file, const std::string& text) {
         return make_error(ErrorCode::Io, "File " + file.string() + " tidak bisa ditulis.");
     }
     return {};
+}
+
+// Where a card goes: the longest segment of its section that shows the whole card before the
+// end screen and has no location text (else any long enough one). Without such a segment, the
+// last fitting segment of an earlier section. Returns (section, segment) or nothing.
+std::optional<std::pair<std::size_t, std::size_t>> card_slot(
+    const RenderJob& job, const std::string& section, const std::set<std::pair<std::size_t, std::size_t>>& taken) {
+    const double end_screen_from = job.timeline.duration_s - job.inputs.format.end_screen_s;
+    std::size_t index = 0;
+    struct Candidate {
+        std::size_t si, gi;
+        double length;
+        bool text;
+    };
+    std::vector<Candidate> in_section;
+    std::optional<Candidate> earlier;
+    std::optional<std::size_t> section_index;
+    for (std::size_t si = 0; si < job.plan.sections.size(); ++si) {
+        const auto& sec = job.plan.sections[si];
+        if (sec.id == section) {
+            section_index = si;
+        }
+        for (std::size_t gi = 0; gi < sec.segments.size(); ++gi, ++index) {
+            const auto& seg = sec.segments[gi];
+            const double length = seg.end_s - seg.start_s;
+            const double start = index < job.timeline.segments.size() ? job.timeline.segments[index].start_s : 0.0;
+            const double shown = std::min(kCardTime, length - kCardStart);
+            const bool fits = shown >= kMinCardTime && start + kCardStart + shown <= end_screen_from + 1e-6 &&
+                              !taken.contains({si, gi});
+            if (!fits) {
+                continue;
+            }
+            const Candidate c{si, gi, length, seg.location_text.has_value() && !seg.location_text->empty()};
+            if (sec.id == section) {
+                in_section.push_back(c);
+            } else if (!section_index) {
+                earlier = c;  // last fitting segment before the section
+            }
+        }
+    }
+    if (!section_index) {
+        return std::nullopt;  // the plan left the section out
+    }
+    if (!in_section.empty()) {
+        const auto best = std::ranges::max_element(in_section, [](const Candidate& a, const Candidate& b) {
+            return std::tuple(!a.text, a.length) < std::tuple(!b.text, b.length);
+        });
+        return std::pair{best->si, best->gi};
+    }
+    if (earlier) {
+        return std::pair{earlier->si, earlier->gi};
+    }
+    return std::nullopt;
 }
 
 // Runs ffmpeg into `target` through a temporary name, so a half-written file is never reused.
@@ -252,18 +349,148 @@ Result<void> RenderStage::run(StageContext& ctx) {
                               static_cast<int>(std::lround(settings.width * kTextWidthShare))};
     bool magick_failed = false;
     std::vector<models::TextPlacement> overlays;
+
+    // ---- cards: one PNG each, laid over the chosen segment
+    struct PlacedCard {
+        const CardJob* card{nullptr};
+        fs::path png;
+    };
+    std::map<std::pair<std::size_t, std::size_t>, PlacedCard> card_at;
+    {
+        std::set<std::pair<std::size_t, std::size_t>> taken;
+        const CardStyle card_style{job.style.fonts.body.empty() ? default_text_font() : job.style.fonts.body,
+                                   job.style.colors.text.empty() ? "#FFFFFF" : job.style.colors.text,
+                                   job.style.colors.accent.empty() ? "#FFC107" : job.style.colors.accent};
+        for (const auto& card : job.cards) {
+            const auto slot = card_slot(job, card.section, taken);
+            if (!slot) {
+                warnings.push_back("Kartu " + card.content.title + " tidak ditampilkan: bagian \"" + card.section +
+                                   "\" tidak ada di rencana edit atau potongannya terlalu pendek.");
+                ctx.log.warn("{}", warnings.back());
+                continue;
+            }
+            auto make = [&](const CardStyle& st, const fs::path& out) {
+                return card_args(ctx.config.tools, card.content, st, settings.width, settings.height, out);
+            };
+            const auto png = job.temp_dir / ("card-" + file_key(make(card_style, "x.png")) + ".png");
+            keep.insert(png.filename().string());
+            if (!fs::exists(png)) {
+                auto made = process_.run(make(card_style, png), ProcessOptions::with_timeout(std::chrono::seconds(60)));
+                if ((!made || made->exit_code != 0) && job.style.fonts.body.empty()) {
+                    CardStyle plain = card_style;
+                    plain.font.clear();  // the default font is missing: let ImageMagick choose
+                    made = process_.run(make(plain, png), ProcessOptions::with_timeout(std::chrono::seconds(60)));
+                }
+                if (!made || made->exit_code != 0) {
+                    warnings.push_back("Kartu " + card.content.title +
+                                       " tidak bisa dibuat dengan ImageMagick (magick). Jalankan travelcut doctor.");
+                    ctx.log.warn("{}", warnings.back());
+                    continue;
+                }
+            }
+            taken.insert(*slot);
+            card_at[*slot] = {&card, png};
+        }
+    }
+
+    // ---- crop for wide clips in a vertical video
+    const bool crop_wide = job.inputs.format.portrait() && job.inputs.format.wide_clips != WideClips::BlurBackground;
+    std::unique_ptr<IPersonDetector> detector;
+    bool detector_tried = false;
+    const auto crop_for = [&](const models::Clip& clip, const SegmentSource& src) -> Result<std::vector<CropKey>> {
+        std::vector<CropKey> middle{{0.0, 0.5}};
+        if (job.inputs.format.wide_clips != WideClips::FollowPeople) {
+            return middle;
+        }
+        if (!detector_tried) {
+            detector_tried = true;
+            auto factory = detector_ ? detector_ : dnn_person_detector(ctx.paths.models_dir(), ctx.config.shorts);
+            if (auto made = factory()) {
+                detector = std::move(*made);
+            } else {
+                warnings.push_back(made.error().message);
+                ctx.log.warn("{}", made.error().message);
+            }
+        }
+        if (!detector) {
+            return middle;
+        }
+        // The proxy is enough to find people and much faster to read.
+        SegmentSource frames_src = src;
+        if (clip.proxy_path) {
+            if (const auto proxy = project_dir / *clip.proxy_path; fs::is_regular_file(proxy)) {
+                frames_src.file = proxy;
+            }
+        }
+        const auto key_args = crop_frames_args(ctx.config.tools, frames_src, kCropFps, "x.jpg");
+        const auto dir = job.temp_dir / ("crop-" + file_key(key_args));
+        keep.insert(dir.filename().string());
+        std::error_code dir_ec;
+        if (!fs::exists(dir / "done", dir_ec)) {
+            fs::remove_all(dir, dir_ec);
+            fs::create_directories(dir, dir_ec);
+            auto run = ffmpeg.run_capture(crop_frames_args(ctx.config.tools, frames_src, kCropFps, dir / "f%04d.jpg"),
+                                          src.duration_s, {}, ctx.stop, "mengambil frame untuk crop");
+            if (!run) {
+                return tl::unexpected(run.error());
+            }
+            if (auto marked = write_text(dir / "done", ""); !marked) {
+                return tl::unexpected(marked.error());
+            }
+        }
+        std::vector<fs::path> files;
+        for (const auto& e : fs::directory_iterator(dir, dir_ec)) {
+            if (e.path().extension() == ".jpg") {
+                files.push_back(e.path());
+            }
+        }
+        std::ranges::sort(files);
+        std::vector<CropSample> samples;
+        for (std::size_t i = 0; i < files.size(); ++i) {
+            CropSample sample{static_cast<double>(i) / kCropFps, {}};
+            if (auto people = detector->detect(cv::imread(files[i].string()))) {
+                sample.people = std::move(*people);
+            }
+            samples.push_back(std::move(sample));
+        }
+        const double window = (static_cast<double>(settings.width) / settings.height) /
+                              (static_cast<double>(src.width) / std::max(1, src.height));
+        return crop_path(samples, window);
+    };
+
     std::size_t index = 0;
     for (std::size_t si = 0; si < job.plan.sections.size(); ++si) {
-        for (const auto& seg : job.plan.sections[si].segments) {
+        for (std::size_t gi = 0; gi < job.plan.sections[si].segments.size(); ++gi) {
+            const auto& seg = job.plan.sections[si].segments[gi];
             ++index;
             if (ctx.stop.stop_requested()) {
                 return make_error(ErrorCode::Cancelled, "Render dibatalkan.");
             }
             const auto* clip = find_clip(job.inputs, seg.clip_id);
-            SegmentSource source{clip->source_path, seg.start_s,  seg.end_s - seg.start_s,
-                                 clip->width,       clip->height, clip->has_audio};
+            SegmentSource source{clip->source_path, seg.start_s, seg.end_s - seg.start_s, clip->width, clip->height,
+                                 clip->has_audio,   std::nullopt};
+            if (crop_wide && clip->height > 0 &&
+                static_cast<double>(clip->width) / clip->height >
+                    kWideTolerance * settings.width / static_cast<double>(settings.height)) {
+                auto keys = crop_for(*clip, source);
+                if (!keys) {
+                    return tl::unexpected(keys.error());
+                }
+                source.crop = std::move(*keys);
+            }
             std::optional<TextOverlay> overlay;
-            if (seg.location_text && !seg.location_text->empty() && !magick_failed) {
+            const double seg_at =
+                index <= job.timeline.segments.size() ? job.timeline.segments[index - 1].start_s : 0.0;
+            if (const auto placed = card_at.find({si, gi}); placed != card_at.end()) {
+                const double from = std::min(kCardStart, source.duration_s / 4.0);
+                const double to = std::min(source.duration_s - kTextEndGap, from + kCardTime);
+                overlay = TextOverlay{placed->second.png, from, to, OverlayPlace::Center};
+                const auto size = card_size(placed->second.card->content, settings.width, settings.height);
+                overlays.push_back({placed->second.card->kind, placed->second.card->content.title, seg_at + from,
+                                    seg_at + to, (settings.width - size.width) / 2, (settings.height - size.height) / 2,
+                                    size.width, size.height,
+                                    static_cast<int>(placed->second.card->content.lines.size() + 1)});
+            } else if (seg.location_text && !seg.location_text->empty() && !magick_failed) {
                 const auto png_args = location_text_args(ctx.config.tools, *seg.location_text, text_style, "x.png");
                 const auto png = job.temp_dir / ("text-" + file_key(png_args) + ".png");
                 keep.insert(png.filename().string());
@@ -436,7 +663,7 @@ Result<void> RenderStage::run(StageContext& ctx) {
 
     // ---- record the result
     models::RenderInfo info;
-    info.format = job.inputs.format.id;
+    info.format = job.inputs.output;
     info.preview = options_.preview;
     info.output = fs::relative(job.output, project_dir).generic_string();
     info.subtitles = srt_rel;
@@ -468,7 +695,7 @@ Result<void> RenderStage::run(StageContext& ctx) {
     for (const auto& entry : fs::directory_iterator(job.temp_dir, ec)) {
         const auto file = entry.path().filename().string();
         if (!keep.contains(file)) {
-            fs::remove(entry.path(), ec);
+            fs::remove_all(entry.path(), ec);
         }
     }
     ctx.report(name(), kFull,

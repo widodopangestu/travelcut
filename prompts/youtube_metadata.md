@@ -1,6 +1,6 @@
 ---
 name: youtube_metadata
-version: 1
+version: 2
 schema: llm/youtube_metadata
 ---
 
@@ -30,6 +30,7 @@ Aturan:
 Nama channel: {{channel}}
 Tema trip: {{theme}}. Format video: {{format}}. Durasi video: {{duration}}.
 Nama tempat yang boleh dipakai: {{places}}
+Pola judul yang cocok untuk format ini (contoh, boleh disesuaikan): {{title_patterns}}
 
 Bab video:
 {{chapters}}

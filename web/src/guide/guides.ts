@@ -54,6 +54,10 @@ export const pageHelp: Record<string, HelpTopic> = {
   rencana: { file: '08-saran-footage.md', section: 'Membuat shot list' },
   lokasi: { file: '08-saran-footage.md', section: 'Mode Di Lokasi' },
   evaluasi: { file: '08-saran-footage.md', section: 'Evaluasi malam hari' },
+  biaya: { file: '09-format-tema.md', section: 'Biaya Perjalanan' },
+  'nilai-anak': { file: '09-format-tema.md', section: 'Nilai dari Anak-Anak' },
+  'lokasi-wisata': { file: '09-format-tema.md', section: 'Perpustakaan Lokasi' },
+  format: { file: '09-format-tema.md', section: 'Template format' },
 };
 
 export interface GlossaryEntry {

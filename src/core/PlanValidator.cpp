@@ -420,6 +420,11 @@ std::vector<PlanIssue> validate_plan(const models::EditPlan& plan, const PlanCon
                   seconds(ctx.target_s * (1 + kTotalTolerance)) + " dtk (target " + seconds(ctx.target_s) +
                   " dtk ±15%).");
     }
+    if (ctx.format->max_duration_s && total > *ctx.format->max_duration_s + kEps) {
+        error("", -1,
+              "Total durasi " + seconds(total) + " dtk melebihi batas format " + ctx.format->name + " (" +
+                  seconds(*ctx.format->max_duration_s) + " dtk).");
+    }
     for (const auto& [id, target] : section_targets(ctx, plan)) {
         const auto it = std::ranges::find_if(plan.sections, [&](const auto& s) { return s.id == id; });
         const double actual = section_duration(*it);

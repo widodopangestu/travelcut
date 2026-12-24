@@ -9,10 +9,12 @@ import { Clips } from './pages/Clips';
 import { Dashboard } from './pages/Dashboard';
 import { Evaluation } from './pages/Evaluation';
 import { Glossary, NotFound } from './pages/Glossary';
+import { Locations } from './pages/Locations';
 import { Pipeline } from './pages/Pipeline';
 import { LocationLayout, OnLocation } from './pages/OnLocation';
 import { Settings } from './pages/Settings';
 import { ShotPlan } from './pages/ShotPlan';
+import { CostsPage, KidsRatingPage } from './pages/TripData';
 
 export function routes(events?: JobEventsOptions): RouteObject[] {
   return [
@@ -24,6 +26,9 @@ export function routes(events?: JobEventsOptions): RouteObject[] {
         { path: 'proyek/:id/klip', element: <Clips /> },
         { path: 'proyek/:id/rencana', element: <ShotPlan /> },
         { path: 'proyek/:id/evaluasi', element: <Evaluation /> },
+        { path: 'proyek/:id/biaya', element: <CostsPage /> },
+        { path: 'proyek/:id/nilai-anak', element: <KidsRatingPage /> },
+        { path: 'lokasi-wisata', element: <Locations /> },
         { path: 'pengaturan', element: <Settings /> },
         { path: 'glosarium', element: <Glossary /> },
         { path: '*', element: <NotFound /> },

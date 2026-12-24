@@ -151,6 +151,20 @@ struct ShotItem {
 TC_DEFINE_JSON(ShotItem, id, day, story_section, category, priority, min_duration_s, orientation, description, tips,
                status, matched_clips, checked, checked_at, note, updated_at, template_item, match_reason)
 
+// Sun times of one trip day at the brief's location ("HH:MM", local time); empty strings when
+// the event does not happen that day.
+struct DaySun {
+    int day{1};
+    std::string date;  // YYYY-MM-DD
+    std::string sunrise;
+    std::string sunset;
+    std::string golden_morning;  // "05:12–05:58"
+    std::string golden_evening;
+    std::string blue_morning;
+    std::string blue_evening;
+};
+TC_DEFINE_JSON(DaySun, day, date, sunrise, sunset, golden_morning, golden_evening, blue_morning, blue_evening)
+
 struct ShotList {
     int schema_version{1};
     std::string template_id;
@@ -163,9 +177,11 @@ struct ShotList {
     std::vector<std::string> warnings;
     std::vector<ShotItem> items;
     std::optional<GeneratedBy> generated_by;
+    std::vector<DaySun> sun;  // from the location library coordinates (offline NOAA calculator)
+    std::optional<std::string> location_name;
 };
 TC_DEFINE_JSON(ShotList, schema_version, template_id, subtypes, revision, updated_at, brief_hash, tech_tips, safety,
-               warnings, items, generated_by)
+               warnings, items, generated_by, sun, location_name)
 
 // ---------------------------------------------------------------- clips.json
 
@@ -365,13 +381,14 @@ TC_DEFINE_JSON(PlanSection, id, title, chapter_title, music_mood, segments)
 
 struct EditPlan {
     int schema_version{1};
-    std::string format;
+    std::string format;  // video output id: the format id, or "<format>-<n>" for Shorts
     double target_duration_s{0.0};
     double end_screen_s{20.0};
     std::vector<PlanSection> sections;
     std::optional<GeneratedBy> generated_by;
+    std::optional<std::string> title;  // Shorts: suggested title for the upload
 };
-TC_DEFINE_JSON(EditPlan, schema_version, format, target_duration_s, end_screen_s, sections, generated_by)
+TC_DEFINE_JSON(EditPlan, schema_version, format, target_duration_s, end_screen_s, sections, generated_by, title)
 
 // ---------------------------------------------------------------- clip_summaries.json
 
@@ -679,8 +696,12 @@ struct Costs {
     int schema_version{1};
     std::string currency{"IDR"};
     std::vector<CostItem> items;
+    std::optional<int> people;  // how many people the total is for (shown on the card)
+    std::string note;           // e.g. "Harga Juli 2026"
+    bool show_card{true};
+    std::optional<std::string> updated_at;
 };
-TC_DEFINE_JSON(Costs, schema_version, currency, items)
+TC_DEFINE_JSON(Costs, schema_version, currency, items, people, note, show_card, updated_at)
 
 // ---------------------------------------------------------------- kids_rating.json
 
@@ -694,16 +715,52 @@ TC_DEFINE_JSON(KidScores, fun, food, scenery, tiredness)
 
 struct KidRating {
     std::string role;  // never the child's real name
+    std::optional<int> age;
     KidScores scores;
     std::string quote;
 };
-TC_DEFINE_JSON(KidRating, role, scores, quote)
+TC_DEFINE_JSON(KidRating, role, age, scores, quote)
 
 struct KidsRating {
     int schema_version{1};
     std::vector<KidRating> kids;
+    bool show_card{true};
+    std::optional<std::string> updated_at;
 };
-TC_DEFINE_JSON(KidsRating, schema_version, kids)
+TC_DEFINE_JSON(KidsRating, schema_version, kids, show_card, updated_at)
+
+// ---------------------------------------------------------------- <DATA>/data/locations.json
+
+// A favourite place in the location library. Everything is typed in by the user; nothing is
+// looked up or generated.
+struct Location {
+    std::string id;
+    std::string name;
+    Theme theme{Theme::Other};
+    std::string subtype;
+    std::string region;  // town or area
+    std::optional<double> latitude;
+    std::optional<double> longitude;
+    std::string travel_time;  // free text, e.g. "2 jam dari rumah"
+    std::string ticket;       // free text, as noted by the user
+    std::vector<std::string> facilities;
+    bool child_friendly{false};
+    bool stroller{false};
+    std::string safety_notes;
+    std::string weather_notes;         // filled in by hand (weather, waves)
+    std::optional<double> kids_score;  // 1..5
+    std::string notes;
+    std::vector<std::string> projects;  // project ids filmed here
+    std::optional<std::string> updated_at;
+};
+TC_DEFINE_JSON(Location, id, name, theme, subtype, region, latitude, longitude, travel_time, ticket, facilities,
+               child_friendly, stroller, safety_notes, weather_notes, kids_score, notes, projects, updated_at)
+
+struct LocationLibrary {
+    int schema_version{1};
+    std::vector<Location> locations;
+};
+TC_DEFINE_JSON(LocationLibrary, schema_version, locations)
 
 // ---------------------------------------------------------------- jobs.json
 
@@ -870,6 +927,7 @@ TC_DOCUMENT(FeedbackList, "feedback", "feedback.json", 1)
 TC_DOCUMENT(FewShotSet, "fewshot", "fewshot.json", 1)
 TC_DOCUMENT(EvalHistory, "eval_history", "eval_history.json", 1)
 TC_DOCUMENT(ShotHistory, "shot_history", "shot_history.json", 1)
+TC_DOCUMENT(LocationLibrary, "locations", "locations.json", 1)
 
 #undef TC_DOCUMENT
 
@@ -877,5 +935,8 @@ TC_DOCUMENT(ShotHistory, "shot_history", "shot_history.json", 1)
 std::string edit_plan_file(std::string_view format, bool ai_snapshot = false);
 // "render.<format>.json" or "render.<format>.preview.json"
 std::string render_info_file(std::string_view format, bool preview);
+// Files kept once per video output: the main output uses `file_name` as is ("music.json"),
+// other outputs insert their id ("music.shorts-1.json").
+std::string output_file_name(std::string_view file_name, std::string_view output, std::string_view main_output);
 
 }  // namespace tc::models

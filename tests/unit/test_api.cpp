@@ -816,3 +816,182 @@ TEST_CASE("publishing a project records its shot history", "[server][api][shots]
     REQUIRE(history->videos.size() == 1);
     CHECK(history->videos[0].used_s.at("reaksi") > 0);
 }
+
+TEST_CASE("format API: list, read, save with checks, reset", "[server][api][format]") {
+    ApiFixture f;
+    const auto list = ApiFixture::body(f.call("GET", "/api/formats"));
+    REQUIRE(list.size() >= 5);
+    const auto shorts = std::ranges::find_if(list, [](const json& x) { return x.at("id") == "shorts"; });
+    REQUIRE(shorts != list.end());
+    CHECK(shorts->at("outputs") == 3);
+    CHECK(shorts->at("aspect") == "9:16");
+    CHECK(shorts->at("customized") == false);
+
+    auto doc = ApiFixture::body(f.call("GET", "/api/formats/sinematik"));
+    CHECK(doc.at("builtin") == true);
+    CHECK(doc.at("issues").empty());
+    CHECK(f.call("GET", "/api/formats/..%2Fconfig").status == 404);
+    CHECK(f.call("GET", "/api/formats/tidak_ada").status == 404);
+
+    json format = doc.at("format");
+    format["target_duration_s"] = 200;
+    const auto saved = f.call("PUT", "/api/formats/sinematik", format.dump());
+    REQUIRE(saved.status == 200);
+    CHECK(ApiFixture::body(f.call("GET", "/api/formats/sinematik")).at("format").at("target_duration_s") == 200);
+    const auto after = ApiFixture::body(f.call("GET", "/api/formats"));
+    CHECK(std::ranges::find_if(after, [](const json& x) { return x.at("id") == "sinematik"; })->at("customized") ==
+          true);
+
+    format["sections"][0]["share"] = 0.9;
+    const auto bad = f.call("PUT", "/api/formats/sinematik", format.dump());
+    CHECK(bad.status == 422);
+    CHECK_THAT(bad.body, ContainsSubstring("100%"));
+    CHECK(f.call("PUT", "/api/formats/Bad%20Id", format.dump()).status == 400);
+
+    // A broken file written by hand is listed with its problem and shown in the editor.
+    test::write_file(f.paths.data_dir() / "formats" / "rusak.yaml",
+                     "schema_version: 1\nid: rusak\nname: Rusak\naspect: \"16:9\"\ntarget_duration_s: 100\n"
+                     "sections:\n  - {id: a, title: A, share: 0.5}\nmusic_moods: [santai]\n");
+    const auto listed = ApiFixture::body(f.call("GET", "/api/formats"));
+    CHECK(std::ranges::find_if(listed, [](const json& x) { return x.at("id") == "rusak"; })->at("valid") == false);
+    const auto broken = ApiFixture::body(f.call("GET", "/api/formats/rusak"));
+    REQUIRE_FALSE(broken.at("issues").empty());
+    CHECK(broken.at("issues")[0].at("field") == "sections");
+
+    const auto reset = f.call("DELETE", "/api/formats/sinematik");
+    REQUIRE(reset.status == 200);
+    CHECK(ApiFixture::body(reset).at("reset") == true);
+    CHECK(ApiFixture::body(f.call("GET", "/api/formats/sinematik")).at("format").at("target_duration_s") == 180);
+    CHECK(f.call("DELETE", "/api/formats/sinematik").status == 404);  // nothing left to remove
+
+    // A user format still used by a project cannot be removed.
+    auto own = doc.at("format");
+    own["id"] = "milik_sendiri";
+    REQUIRE(f.call("PUT", "/api/formats/milik_sendiri", own.dump()).status == 200);
+    REQUIRE(f.call("PATCH", "/api/projects/trip/formats", R"({"extra_formats": ["milik_sendiri"]})").status == 200);
+    CHECK(f.call("DELETE", "/api/formats/milik_sendiri").status == 409);
+}
+
+TEST_CASE("project formats and outputs API", "[server][api][format]") {
+    ApiFixture f;
+    CHECK(f.call("PATCH", "/api/projects/trip/formats", R"({"extra_formats": ["tidak_ada"]})").status == 404);
+    CHECK(f.call("PATCH", "/api/projects/trip/formats", R"({"extra_formats": [1]})").status == 400);
+    const auto changed = f.call("PATCH", "/api/projects/trip/formats", R"({"extra_formats": ["shorts"]})");
+    REQUIRE(changed.status == 200);
+    CHECK(ApiFixture::body(changed).at("extra_formats") == json::array({"shorts"}));
+
+    auto plan = ApiFixture::valid_plan();
+    plan.format = "shorts-2";
+    plan.title = "Ombak pertama";
+    REQUIRE(save_document(f.project_dir() / "edit_plan.shorts-2.json", plan));
+    models::RenderInfo info;
+    info.format = "shorts-2";
+    info.width = 1080;
+    info.height = 1920;
+    info.sections = {{"hook", "Hook", 0.0, 9.0}};
+    info.output = "output/trip.shorts-2.mp4";
+    info.duration_s = 45.0;
+    info.rendered_at = "2026-07-20T10:00:00Z";
+    const auto info_saved = save_document(f.project_dir() / models::render_info_file("shorts-2", false), info);
+    INFO((info_saved ? std::string() : info_saved.error().message + " " + info_saved.error().detail));
+    REQUIRE(info_saved);
+
+    const auto outputs = ApiFixture::body(f.call("GET", "/api/projects/trip/outputs"));
+    REQUIRE(outputs.size() == 4);
+    CHECK(outputs[0].at("main") == true);
+    CHECK_FALSE(outputs[0].contains("plan"));
+    CHECK(outputs[2].at("id") == "shorts-2");
+    CHECK(outputs[2].at("label") == "Shorts 2");
+    CHECK(outputs[2].at("aspect") == "9:16");
+    CHECK(outputs[2].at("title") == "Ombak pertama");
+    CHECK(outputs[2].at("plan").at("sections") == 3);
+    CHECK(outputs[2].at("renders")[0].at("url") == "/media/trip/output/trip.shorts-2.mp4");
+    CHECK(f.call("GET", "/api/projects/tidak-ada/outputs").status == 404);
+}
+
+TEST_CASE("costs, kids rating, locations and sun API", "[server][api][trip]") {
+    ApiFixture f;
+    auto empty = ApiFixture::body(f.call("GET", "/api/projects/trip/costs"));
+    CHECK(empty.at("costs").at("items").empty());
+    CHECK(empty.at("summary").at("total_text") == "Rp 0");
+
+    const auto saved = f.call("PUT", "/api/projects/trip/costs",
+                              R"({"currency": "IDR", "people": 4, "items": [
+                                  {"category": "transportasi", "description": "Bensin", "amount": 300000},
+                                  {"category": "tiket", "description": "Tiket", "amount": 40000}]})");
+    REQUIRE(saved.status == 200);
+    const auto costs = ApiFixture::body(f.call("GET", "/api/projects/trip/costs"));
+    CHECK(costs.at("summary").at("total") == 340000);
+    CHECK(costs.at("summary").at("per_person") == 85000);
+    CHECK(costs.at("summary").at("per_category")[0].at("label") == "Transportasi");
+    CHECK(f.call("PUT", "/api/projects/trip/costs", R"({"items": [{"category": "x"}]})").status == 422);
+    CHECK(f.call("PUT", "/api/projects/trip/costs", "bukan json").status == 400);
+    CHECK(f.call("GET", "/api/projects/tidak-ada/costs").status == 404);
+
+    CHECK(ApiFixture::body(f.call("GET", "/api/projects/trip/kids-rating")).at("kids").empty());
+    REQUIRE(f.call("PUT", "/api/projects/trip/kids-rating",
+                   R"({"kids": [{"role": "Kakak", "scores": {"fun": 5, "food": 4, "scenery": 5, "tiredness": 2}}]})")
+                .status == 200);
+    CHECK(ApiFixture::body(f.call("GET", "/api/projects/trip/kids-rating")).at("kids")[0].at("role") == "Kakak");
+    CHECK(f.call("PUT", "/api/projects/trip/kids-rating", "[]").status == 422);
+
+    CHECK(ApiFixture::body(f.call("GET", "/api/locations")).at("locations").empty());
+    REQUIRE(f.call("PUT", "/api/locations",
+                   R"({"locations": [{"id": "pantai-contoh", "name": "Pantai Contoh", "theme": "pantai",
+                       "latitude": -8.02, "longitude": 110.32}]})")
+                .status == 200);
+    CHECK(ApiFixture::body(f.call("GET", "/api/locations")).at("locations")[0].contains("updated_at"));
+    CHECK(f.call("PUT", "/api/locations",
+                 R"({"locations": [{"id": "a", "name": "A", "theme": "pantai", "latitude": 1}]})")
+              .status == 422);
+
+    const auto sun = f.call("GET", "/api/sun", "", {{"lat", "-6.2"}, {"lon", "106.85"}, {"date", "2026-07-10"}});
+    REQUIRE(sun.status == 200);
+    const auto times = ApiFixture::body(sun);
+    // Reference 06:04.4 and 17:51.3 (see test_suncalc.cpp); shown to the minute.
+    CHECK_THAT(times.at("sunrise").get<std::string>(), ContainsSubstring("06:0"));
+    CHECK_THAT(times.at("sunset").get<std::string>(), ContainsSubstring("17:5"));
+    CHECK(times.at("golden_morning").at("start").get<std::string>() < times.at("golden_morning").at("end"));
+    const auto polar = ApiFixture::body(
+        f.call("GET", "/api/sun", "", {{"lat", "69.65"}, {"lon", "18.96"}, {"date", "2026-06-21"}, {"tz", "2"}}));
+    CHECK(polar.at("sunrise").is_null());
+    CHECK(polar.at("golden_morning").is_null());
+    CHECK(f.call("GET", "/api/sun", "", {{"lat", "abc"}, {"lon", "1"}}).status == 400);
+    CHECK(f.call("GET", "/api/sun", "", {{"lon", "1"}}).status == 400);
+    CHECK(f.call("GET", "/api/sun", "", {{"lat", "95"}, {"lon", "1"}}).status == 400);
+    CHECK(f.call("GET", "/api/sun", "", {{"lat", "1"}, {"lon", "1"}, {"date", "kemarin"}}).status == 400);
+    CHECK(f.call("GET", "/api/sun", "", {{"lat", "1"}, {"lon", "1"}}).status == 200);  // today
+}
+
+TEST_CASE("a shot list adds format shots and sun times of the chosen location", "[server][api][shots][format]") {
+    ApiFixture f;
+    make_beach(f);
+    REQUIRE(f.call("PATCH", "/api/projects/trip/formats", R"({"extra_formats": ["shorts"]})").status == 200);
+    REQUIRE(f.call("PUT", "/api/locations",
+                   R"({"locations": [{"id": "pantai-contoh", "name": "Pantai Contoh", "theme": "pantai",
+                       "latitude": -6.2, "longitude": 106.85}]})")
+                .status == 200);
+    auto brief = json::parse(kBriefJson);
+    brief["location_id"] = "pantai-contoh";
+    brief["utc_offset_h"] = 7;
+    REQUIRE(f.call("POST", "/api/projects/trip/brief", brief.dump()).status == 200);
+    auto ctx = f.ctx();
+    ShotPlanStage stage(
+        [](std::string_view) -> Result<std::unique_ptr<ILlmProvider>> {
+            return make_error(ErrorCode::Network, "tidak dipakai");
+        },
+        false);
+    REQUIRE(stage.run(ctx));
+    auto list = load_document<models::ShotList>(f.project_dir() / "shotlist.json");
+    REQUIRE(list);
+    CHECK(list->location_name == "Pantai Contoh");
+    REQUIRE(list->sun.size() == 2);
+    CHECK(list->sun[0].date == "2026-07-10");
+    CHECK_THAT(list->sun[0].sunrise, ContainsSubstring("06:0"));
+    CHECK(list->sun[1].date == "2026-07-11");
+    CHECK_FALSE(list->sun[0].golden_evening.empty());
+    const auto vertical = std::ranges::find_if(list->items, [](const models::ShotItem& i) {
+        return i.orientation == models::Orientation::Portrait && i.id.find("shorts") != std::string::npos;
+    });
+    CHECK(vertical != list->items.end());
+}

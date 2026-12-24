@@ -20,6 +20,7 @@ constexpr std::size_t kMaxSpeechLinesChars = 3000;
 // Everything a plan is checked against, loaded from the project folder.
 struct PlanInputs {
     models::Project project;
+    std::string output;  // video output id: the format id, or "<format>-<n>" (Shorts)
     VideoFormat format;
     models::ClipList clips;
     std::optional<models::Transcript> transcript;
@@ -29,9 +30,12 @@ struct PlanInputs {
     [[nodiscard]] PlanContext context(double target_s) const;
     [[nodiscard]] double target_s() const;  // effective target for a new plan
     [[nodiscard]] std::filesystem::path plan_file(const Paths& paths, bool ai_snapshot = false) const;
+    [[nodiscard]] bool main_output() const { return output == project.format; }
+    // work/<project>/<file_name> for the main output, with the output id inserted otherwise.
+    [[nodiscard]] std::filesystem::path output_file(const Paths& paths, std::string_view file_name) const;
 };
 
-// `format`: the edit plan's format; empty = the project's format.
+// `format`: the edit plan's output id (a format id or "shorts-2"); empty = the project's format.
 Result<PlanInputs> load_plan_inputs(const Paths& paths, const std::string& project, const std::string& format = "");
 
 struct PlanCheck {
@@ -49,7 +53,9 @@ Result<PlanCheck> check_plan_file(const Paths& paths, const PlanInputs& inputs);
 // The first valid AI plan is also kept as edit_plan.<format>.ai.json and never overwritten.
 class PlanStage final : public IStage {
 public:
-    explicit PlanStage(LlmProviderFactory llm) : llm_(std::move(llm)) {}
+    // `output`: the video output to plan; empty = the project's main format.
+    explicit PlanStage(LlmProviderFactory llm, std::string output = "")
+        : llm_(std::move(llm)), output_(std::move(output)) {}
 
     [[nodiscard]] std::string_view name() const override { return "plan"; }
     [[nodiscard]] bool is_complete(const StageContext& ctx) const override;
@@ -57,6 +63,7 @@ public:
 
 private:
     LlmProviderFactory llm_;
+    std::string output_;
 };
 
 }  // namespace tc

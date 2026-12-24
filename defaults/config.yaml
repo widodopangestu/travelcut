@@ -33,6 +33,7 @@ llm:
     shot_match: "ollama:qwen2.5:7b"
     music_tagging: "ollama:qwen2.5:7b"
     story_plan: premium
+    shorts_plan: premium
     shot_plan: premium
     gap_report: premium
     youtube_metadata: premium
@@ -46,3 +47,11 @@ render:
 server:
   port: 8080
   lan: false          # mode LAN wajib token dan HTTPS (Fase 7A)
+
+shorts:
+  # Model deteksi orang (OpenCV DNN) di folder <DATA>/models, agar crop 9:16 mengikuti orang.
+  # Jika file tidak ada, crop Shorts di tengah. Cara mengunduh: docs/panduan/09-format-tema.md.
+  person_model: "ssd_mobilenet_v1_coco_2017_11_17.pb"
+  person_model_config: "ssd_mobilenet_v1_coco_2017_11_17.pbtxt"
+  person_class_id: 1
+  min_confidence: 0.5

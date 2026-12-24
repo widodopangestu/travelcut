@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import {
   useBrief,
   useGenerateShotList,
+  useLocations,
   useProject,
   useSaveBrief,
   useSaveShotList,
@@ -12,7 +13,7 @@ import {
 import type { Brief, Member, Project, ShotCategory, ShotItem, ShotList, ShotPriority } from '../api/types';
 import { BackLink, Badge, EmptyState, ErrorMessage, Loading, PageHeader, Term } from '../components/ui';
 import { useLiveEvents } from '../hooks/JobEventsContext';
-import { categoryLabel, dayDate, itemsByDay, longDate, priorityLabel, removable } from '../shots';
+import { categoryLabel, dayDate, itemsByDay, longDate, priorityLabel, removable, sunLine } from '../shots';
 import { ActiveJob, ProjectTabs } from './Pipeline';
 
 const splitList = (text: string) =>
@@ -37,6 +38,7 @@ interface BriefDraft {
   location_notes: string;
   subtypes: string[];
   utc_offset_h: number;
+  location_id: string;
 }
 
 function draftOf(brief: Brief | null | undefined): BriefDraft {
@@ -50,6 +52,7 @@ function draftOf(brief: Brief | null | undefined): BriefDraft {
     location_notes: brief?.location_notes ?? '',
     subtypes: brief?.subtypes ?? [],
     utc_offset_h: brief?.utc_offset_h ?? 7,
+    location_id: brief?.location_id ?? '',
   };
 }
 
@@ -57,6 +60,7 @@ function BriefForm({ project, brief, onSaved }: { project: Project; brief: Brief
   const [draft, setDraft] = useState<BriefDraft>(() => draftOf(brief));
   const save = useSaveBrief(project.id);
   const templates = useShotTemplates();
+  const locations = useLocations();
   const template = templates.data?.templates.find((t) => t.theme === project.theme);
   const set = (patch: Partial<BriefDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const setMember = (i: number, patch: Partial<Member>) =>
@@ -77,6 +81,7 @@ function BriefForm({ project, brief, onSaved }: { project: Project; brief: Brief
         location_notes: draft.location_notes.trim(),
         subtypes: draft.subtypes,
         utc_offset_h: draft.utc_offset_h,
+        ...(draft.location_id ? { location_id: draft.location_id } : {}),
       },
       { onSuccess: onSaved },
     );
@@ -191,6 +196,24 @@ function BriefForm({ project, brief, onSaved }: { project: Project; brief: Brief
           />
         </label>
       </div>
+      <label className="block text-sm font-medium">
+        Lokasi dari Perpustakaan Lokasi
+        <select className="input mt-1 w-full" value={draft.location_id} onChange={(e) => set({ location_id: e.target.value })}>
+          <option value="">(tidak dipilih)</option>
+          {(locations.data?.locations ?? []).map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
+              {l.latitude === undefined ? ' (belum ada titik peta)' : ''}
+            </option>
+          ))}
+        </select>
+        <span className="text-xs text-muted">
+          Jika lokasi punya titik peta, jam matahari dan golden hour tiap hari ikut di shot list.{' '}
+          <Link to="/lokasi-wisata" className="text-accent underline">
+            Kelola lokasi
+          </Link>
+        </span>
+      </label>
       <label className="block text-sm font-medium">
         Catatan lokasi
         <textarea
@@ -401,6 +424,9 @@ function ShotListEditor({ project, list, brief }: { project: string; list: ShotL
           <h3 className="font-medium">
             Hari ke-{day} <span className="text-sm font-normal text-muted">{longDate(dayDate(brief, day))}</span>
           </h3>
+          {sunLine(draft.sun?.find((s) => s.day === day)) && (
+            <p className="text-sm text-muted">☀ {sunLine(draft.sun?.find((s) => s.day === day))}</p>
+          )}
           <ul>
             {items.map((item) => (
               <ItemEditor

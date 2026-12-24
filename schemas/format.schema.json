@@ -4,33 +4,200 @@
   "title": "Format video (data/formats/<id>.yaml)",
   "type": "object",
   "properties": {
-    "schema_version": {"$ref": "common.schema.json#/definitions/schema_version"},
-    "id": {"$ref": "common.schema.json#/definitions/id"},
-    "name": {"type": "string", "minLength": 1},
-    "aspect": {"type": "string", "enum": ["16:9", "9:16"]},
-    "target_duration_s": {"type": "number", "exclusiveMinimum": 0},
-    "min_duration_s": {"type": "number", "minimum": 0},
-    "end_screen_s": {"type": "number", "minimum": 0},
-    "min_segment_s": {"type": "number", "exclusiveMinimum": 0},
-    "max_footage_use": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "id": {
+      "$ref": "common.schema.json#/definitions/id"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "aspect": {
+      "type": "string",
+      "enum": [
+        "16:9",
+        "9:16"
+      ]
+    },
+    "outputs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5,
+      "description": "Jumlah video dari format ini per trip (Shorts: 3–5)."
+    },
+    "planner": {
+      "type": "string",
+      "enum": [
+        "cerita",
+        "shorts"
+      ],
+      "description": "cerita = satu video bercerita; shorts = beberapa video pendek dengan momen berbeda."
+    },
+    "wide_clips": {
+      "type": "string",
+      "enum": [
+        "latar_blur",
+        "tengah",
+        "ikuti_orang"
+      ],
+      "description": "Cara memasukkan klip yang lebih lebar dari video (untuk 9:16)."
+    },
+    "target_duration_s": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "min_duration_s": {
+      "type": "number",
+      "minimum": 0
+    },
+    "max_duration_s": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "end_screen_s": {
+      "type": "number",
+      "minimum": 0
+    },
+    "min_segment_s": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "max_footage_use": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 1
+    },
     "sections": {
       "type": "array",
       "minItems": 1,
       "items": {
         "type": "object",
         "properties": {
-          "id": {"$ref": "common.schema.json#/definitions/id"},
-          "title": {"type": "string", "minLength": 1},
-          "share": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
-          "optional": {"type": "boolean"},
-          "description": {"type": "string"}
+          "id": {
+            "$ref": "common.schema.json#/definitions/id"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "share": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1
+          },
+          "optional": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          }
         },
         "additionalProperties": false,
-        "required": ["id", "title", "share"]
+        "required": [
+          "id",
+          "title",
+          "share"
+        ]
       }
     },
-    "music_moods": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+    "music_moods": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "cards": {
+      "type": "object",
+      "properties": {
+        "biaya": {
+          "$ref": "common.schema.json#/definitions/id"
+        },
+        "nilai_anak": {
+          "$ref": "common.schema.json#/definitions/id"
+        }
+      },
+      "additionalProperties": false
+    },
+    "editing_rules": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+      }
+    },
+    "title_patterns": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+      }
+    },
+    "extra_shots": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "common.schema.json#/definitions/id"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "establishing",
+              "detail",
+              "reaksi",
+              "bicara_ke_kamera",
+              "perjalanan",
+              "kuliner",
+              "transisi",
+              "timelapse",
+              "drone",
+              "penutup"
+            ]
+          },
+          "orientation": {
+            "type": "string",
+            "enum": [
+              "horizontal",
+              "vertikal"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "tips": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "category",
+          "description"
+        ]
+      }
+    }
   },
   "additionalProperties": false,
-  "required": ["schema_version", "id", "name", "aspect", "target_duration_s", "sections", "music_moods"]
+  "required": [
+    "schema_version",
+    "id",
+    "name",
+    "aspect",
+    "target_duration_s",
+    "sections",
+    "music_moods"
+  ]
 }

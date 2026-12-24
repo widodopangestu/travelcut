@@ -1,0 +1,36 @@
+# Peringkat versi anak (8–12 menit, 16:9): kompilasi beberapa trip, diurutkan dari nilai
+# anak-anak terendah ke tertinggi. Buat proyek baru dengan folder footage dari beberapa trip.
+schema_version: 1
+id: peringkat_versi_anak
+name: Peringkat versi anak
+aspect: "16:9"
+target_duration_s: 600
+min_duration_s: 120
+max_duration_s: 720
+end_screen_s: 20
+min_segment_s: 1.5
+max_footage_use: 0.4
+sections:
+  - id: hook
+    title: Hook
+    share: 0.05
+    description: "Siapa juaranya? Potongan reaksi anak dari beberapa tempat."
+  - id: peringkat
+    title: Peringkat
+    share: 0.75
+    description: "Tiap tempat: cuplikan terbaik lalu nilai dan komentar anak, dari terendah."
+  - id: juara
+    title: Juara
+    share: 0.12
+    description: "Tempat dengan nilai tertinggi dan alasan anak-anak."
+  - id: penutup
+    title: Penutup
+    share: 0.08
+    description: "Ajakan memberi saran tempat berikutnya. Di bawah end screen."
+music_moods: [hangat_keluarga, energik, pantai_ceria, santai]
+cards:
+  nilai_anak: penutup
+editing_rules:
+  - "Urutkan tempat dari nilai terendah ke tertinggi; ucapan anak tentang nilainya jangan dipotong."
+title_patterns:
+  - "{N} Tempat Liburan Diurutkan oleh Anak-Anak, Juaranya…"

@@ -1,0 +1,58 @@
+# Petualangan keluarga (12–20 menit, 16:9): untuk trip yang ceritanya kuat, misalnya camping
+# atau mengejar sunrise. Cerita mengikuti perjalanan menuju satu puncak (momen utama).
+schema_version: 1
+id: petualangan_keluarga
+name: Petualangan keluarga
+aspect: "16:9"
+target_duration_s: 900
+min_duration_s: 120
+max_duration_s: 1200
+end_screen_s: 20
+min_segment_s: 1.5
+max_footage_use: 0.6
+sections:
+  - id: hook
+    title: Hook
+    share: 0.03
+    description: "Potongan momen puncak dan pertanyaan yang membuat penonton bertahan."
+  - id: perjalanan
+    title: Berangkat
+    share: 0.07
+    optional: true
+    description: "Berangkat dan perjalanan: kendaraan, jalan berkelok, anak di mobil."
+  - id: persiapan
+    title: Persiapan
+    share: 0.10
+    optional: true
+    description: "Persiapan: bongkar barang, pasang tenda, cek perlengkapan."
+  - id: petualangan
+    title: Petualangan
+    share: 0.45
+    description: "Jalan menuju tujuan: jalur, rintangan kecil, istirahat, reaksi anak."
+  - id: puncak
+    title: Momen puncak
+    share: 0.15
+    description: "Momen utama trip: sunrise, curug, api unggun. Beri waktu tanpa banyak potongan."
+  - id: kuliner
+    title: Makan bersama
+    share: 0.08
+    optional: true
+    description: "Makan dan minum hangat bersama."
+  - id: penutup
+    title: Kesan keluarga
+    share: 0.12
+    description: "Kesan keluarga dan nilai dari anak-anak. Di bawah end screen."
+music_moods: [petualangan_hutan, gunung_tenang, pantai_ceria, tropis_santai, epik, haru, hangat_keluarga, santai]
+cards:
+  nilai_anak: penutup
+editing_rules:
+  - "Bangun ketegangan pelan-pelan menuju bagian puncak; jangan tampilkan puncaknya utuh di hook."
+  - "Bagian puncak boleh memakai shot panjang (5–10 detik) dengan musik epik atau haru."
+title_patterns:
+  - "Kejar Sunrise di {Tempat} Bawa Balita, Kuat Nggak?"
+  - "Camping Pertama Anak-Anak di {Tempat}"
+extra_shots:
+  - id: puncak_reaksi
+    category: reaksi
+    description: "Reaksi keluarga tepat saat momen puncak (sunrise, sampai di curug, api unggun menyala)."
+    tips: "Siapkan kamera sebelum momennya; rekam wajah, bukan hanya pemandangan."

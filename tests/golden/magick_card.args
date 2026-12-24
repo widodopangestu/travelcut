@@ -1,0 +1,84 @@
+magick
+-size
+1100x440
+xc:none
+-fill
+#000000C0
+-draw
+roundrectangle 0,0,1099,439,32,32
+-font
+DejaVu-Sans-Bold
+-fill
+#FFC107
+-pointsize
+64
+-gravity
+NorthWest
+-annotate
++56+56
+Total biaya trip
+-fill
+#FFFFFF
+-pointsize
+40
+-gravity
+NorthWest
+-annotate
++56+152
+Transportasi
+-gravity
+NorthEast
+-annotate
++56+152
+Rp 300.000
+-fill
+#FFFFFF
+-pointsize
+40
+-gravity
+NorthWest
+-annotate
++56+210
+Tiket masuk
+-gravity
+NorthEast
+-annotate
++56+210
+Rp 40.000
+-stroke
+#FFFFFF66
+-strokewidth
+2
+-draw
+line 56,258 1044,258
+-stroke
+none
+-fill
+#FFC107
+-pointsize
+40
+-gravity
+NorthWest
+-annotate
++56+268
+Total
+-gravity
+NorthEast
+-annotate
++56+268
+Rp 340.000
+-fill
+#FFFFFF
+-pointsize
+40
+-gravity
+NorthWest
+-annotate
++56+326
+Untuk 4 orang
+-gravity
+NorthEast
+-annotate
++56+326
+Rp 85.000/orang
+PNG32:/work/p/render/card-1.png

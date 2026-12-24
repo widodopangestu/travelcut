@@ -34,6 +34,17 @@ std::string theme_text(models::Theme theme) {
     return nlohmann::json(theme).get<std::string>();
 }
 
+std::string title_patterns_text(const VideoFormat& format) {
+    if (format.title_patterns.empty()) {
+        return "(bebas)";
+    }
+    std::string out;
+    for (const auto& p : format.title_patterns) {
+        out += (out.empty() ? "" : " | ") + p;
+    }
+    return out;
+}
+
 std::string places_text(const std::vector<std::string>& places) {
     std::string out;
     for (const auto& p : places) {
@@ -69,7 +80,7 @@ std::optional<models::RenderInfo> matching_render(const StageContext& ctx, const
                                                   const std::string& plan_hash) {
     for (const bool preview : {false, true}) {
         auto info = load_document<models::RenderInfo>(
-            ctx.paths.project_file(ctx.project, models::render_info_file(in.format.id, preview)));
+            ctx.paths.project_file(ctx.project, models::render_info_file(in.output, preview)));
         if (info && info->plan_hash == plan_hash) {
             return std::move(*info);
         }
@@ -88,7 +99,7 @@ bool ThumbnailStage::is_complete(const StageContext& ctx) const {
     }
     auto plan = check_plan_file(ctx.paths, *in);
     auto set = load_document<models::ThumbnailSet>(doc_file<models::ThumbnailSet>(ctx));
-    if (!plan || !set || set->format != in->format.id || set->plan_hash != plan_fingerprint(plan->plan) ||
+    if (!plan || !set || set->format != in->output || set->plan_hash != plan_fingerprint(plan->plan) ||
         set->items.empty()) {
         return false;
     }
@@ -165,7 +176,7 @@ Result<void> ThumbnailStage::run(StageContext& ctx) {
 
     // 3. Images
     models::ThumbnailSet set;
-    set.format = in->format.id;
+    set.format = in->output;
     set.plan_hash = plan_hash;
     set.generated_by = answer->generated_by;
     ThumbnailStyle look{style->fonts.title.empty() ? default_text_font() : style->fonts.title,
@@ -178,7 +189,7 @@ Result<void> ThumbnailStage::run(StageContext& ctx) {
                    std::format("Membuat thumbnail {}/{}", i + 1, layouts.size()));
         const auto layout = layouts.at(i);
         const auto& frame = frames[i % frames.size()];
-        const auto rel = fs::path("output") / std::format("{}.{}.thumb-{}.jpg", ctx.project, in->format.id, i + 1);
+        const auto rel = fs::path("output") / std::format("{}.{}.thumb-{}.jpg", ctx.project, in->output, i + 1);
         const auto& text = texts[i % texts.size()];
         const auto make = [&] {
             return process_.run(thumbnail_args(ctx.config.tools, frame_files[i % frame_files.size()], text, layout,
@@ -237,7 +248,7 @@ bool MetadataStage::is_complete(const StageContext& ctx) const {
     }
     auto plan = check_plan_file(ctx.paths, *in);
     auto meta = load_document<models::YoutubeMetadata>(doc_file<models::YoutubeMetadata>(ctx));
-    return plan && meta && meta->format == in->format.id && meta->plan_hash == plan_fingerprint(plan->plan);
+    return plan && meta && meta->format == in->output && meta->plan_hash == plan_fingerprint(plan->plan);
 }
 
 Result<void> MetadataStage::run(StageContext& ctx) {
@@ -275,6 +286,7 @@ Result<void> MetadataStage::run(StageContext& ctx) {
          {"theme", theme_text(in->project.theme)},
          {"format", in->format.name},
          {"duration", chapter_timestamp(render->duration_s)},
+         {"title_patterns", title_patterns_text(in->format)},
          {"places", places_text(in->places)},
          {"chapters", chapters_text(plan, &*render)},
          {"summaries", summaries_of(ctx, *in)}});
@@ -287,7 +299,7 @@ Result<void> MetadataStage::run(StageContext& ctx) {
     }
 
     models::YoutubeMetadata meta;
-    meta.format = in->format.id;
+    meta.format = in->output;
     meta.plan_hash = plan_hash;
     meta.generated_by = answer->generated_by;
     for (const auto& t : answer->value.at("titles")) {

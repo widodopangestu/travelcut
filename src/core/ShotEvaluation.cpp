@@ -15,7 +15,7 @@ namespace {
 
 constexpr std::int64_t kSecondsPerDay = 86400;
 constexpr double kSecondsPerHour = 3600.0;
-constexpr double kDefaultUtcOffsetH = 7.0;  // WIB
+
 constexpr double kTalkingShare = 0.5;
 constexpr int kQuarterTurn = 90;
 constexpr int kThreeQuarterTurn = 270;

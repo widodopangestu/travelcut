@@ -1,4 +1,4 @@
-import type { Brief, ShotCategory, ShotItem, ShotPriority, ShotStatus } from './api/types';
+import type { Brief, DaySun, ShotCategory, ShotItem, ShotPriority, ShotStatus } from './api/types';
 
 export const categoryLabel: Record<ShotCategory, string> = {
   establishing: 'Establishing',
@@ -73,6 +73,20 @@ export function progressOf(items: ShotItem[]) {
 }
 
 const formatter = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
+
+// "Golden 05:41–06:28 · 17:27–18:14": sun times of one trip day for the list and the phone.
+export function sunLine(sun: DaySun | undefined): string {
+  if (!sun) {
+    return '';
+  }
+  const parts = [
+    sun.sunrise && `terbit ${sun.sunrise}`,
+    sun.sunset && `terbenam ${sun.sunset}`,
+    (sun.golden_morning || sun.golden_evening) &&
+      `golden hour ${[sun.golden_morning, sun.golden_evening].filter(Boolean).join(' & ')}`,
+  ].filter(Boolean);
+  return parts.join(' · ');
+}
 
 export function longDate(isoDate: string): string {
   if (!isoDate) {

@@ -283,7 +283,7 @@ void check_text(Report& r, const QualityInputs& in) {
                       "Pendekkan teks lokasi di rencana edit, atau sesuaikan data/safe_zones.yaml.", o.from_s);
             }
         }
-        if (o.lines > in.standard.text.max_lines) {
+        if (o.lines > in.standard.text.max_lines && !o.kind.starts_with("kartu")) {
             ++bad_lines;
             r.add("teks.baris", FindingLevel::Yellow,
                   std::format("Teks \"{}\" di {} memakai {} baris (maks {}).", o.text, at_time(o.from_s), o.lines,

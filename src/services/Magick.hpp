@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "core/Cards.hpp"
 #include "core/Config.hpp"
 
 namespace tc {
@@ -25,6 +26,24 @@ std::string magick_text(std::string_view text);
 // Transparent PNG with the location text (wrapped to max_width) and a soft shadow.
 std::vector<std::string> location_text_args(const ToolsConfig& tools, std::string_view text,
                                             const TextImageStyle& style, const std::filesystem::path& output);
+
+struct CardStyle {
+    std::string font;  // empty: ImageMagick's default font
+    std::string text_color{"#FFFFFF"};
+    std::string accent_color{"#FFC107"};
+};
+
+// Size of a card image for a video `video_height` high (Full HD reference: 1100 px wide).
+struct CardSize {
+    int width{0};
+    int height{0};
+};
+CardSize card_size(const CardContent& card, int video_width, int video_height);
+
+// Transparent PNG: a dark rounded panel with the title in the accent colour, rows with the
+// value right-aligned, a line above totals, quotes and notes smaller. Laid over the video.
+std::vector<std::string> card_args(const ToolsConfig& tools, const CardContent& card, const CardStyle& style,
+                                   int video_width, int video_height, const std::filesystem::path& output);
 
 constexpr int kThumbWidth = 1280;
 constexpr int kThumbHeight = 720;

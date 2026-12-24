@@ -44,6 +44,8 @@ struct Fixture {
         http.responses[kOllama + "/api/tags"] = {
             200, R"({"models":[{"name":"qwen2.5:7b"},{"name":"qwen2.5vl:3b"},{"name":"other"}]})"};
         test::write_file(paths.models_dir() / "ggml-test.bin", "model-bytes");
+        test::write_file(paths.models_dir() / config.shorts.person_model, "pb");
+        test::write_file(paths.models_dir() / config.shorts.person_model_config, "pbtxt");
     }
 
     DoctorReport run() { return run_doctor(config, paths, DoctorDeps{process, http, system}); }
@@ -92,6 +94,10 @@ TEST_CASE("missing tools are red with a fix", "[doctor]") {
     CHECK_THAT(report.find("ffmpeg")->fix, ContainsSubstring("apt install ffmpeg"));
     CHECK_THAT(report.find("ollama")->fix, ContainsSubstring("ollama serve"));
     CHECK_THAT(report.find("whisper_model")->fix, ContainsSubstring("ggml-test.bin"));
+    // The person model is optional: Shorts fall back to a centre crop.
+    CHECK(level(report, "person_model") == CheckLevel::Warn);
+    CHECK_THAT(report.find("person_model")->fix, ContainsSubstring("09-format-tema.md"));
+    CHECK_THAT(report.find("person_model")->detail, ContainsSubstring("ssd_mobilenet"));
 
     const auto text = report.to_text(false);
     CHECK_THAT(text, ContainsSubstring("merah"));

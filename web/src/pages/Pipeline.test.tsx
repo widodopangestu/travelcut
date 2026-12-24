@@ -85,13 +85,36 @@ describe('Pipeline', () => {
         renders: [{ preview: true, output: 'output/a.preview.mp4', url: '/media/pantai-juli/output/a.preview.mp4', duration_s: 60, rendered_at: 'x' }],
       }),
       'GET /api/projects/pantai-juli/log': { lines: [] },
+      'GET /api/projects/pantai-juli/outputs': [
+        {
+          id: 'panduan_keluarga',
+          format: 'panduan_keluarga',
+          label: 'Panduan Keluarga',
+          aspect: '16:9',
+          main: true,
+          plan: { duration_s: 735, sections: 7 },
+          renders: [{ preview: true, output: 'output/a.preview.mp4', url: '/media/pantai-juli/output/a.preview.mp4', duration_s: 60, rendered_at: 'x' }],
+        },
+        { id: 'shorts-1', format: 'shorts', label: 'Shorts 1', aspect: '9:16', main: false, title: 'Ombak pertama', renders: [] },
+      ],
+      'GET /api/formats': [
+        { id: 'panduan_keluarga', name: 'Panduan Keluarga', aspect: '16:9', outputs: 1, builtin: true, customized: false, valid: true },
+        { id: 'shorts', name: 'Shorts', aspect: '9:16', outputs: 3, builtin: true, customized: false, valid: true },
+      ],
+      'PATCH /api/projects/pantai-juli/formats': (c) => ({ ...project(), extra_formats: (c.body as { extra_formats: string[] }).extra_formats }),
       'GET /api/jobs': { jobs: [] },
       'DELETE /api/projects/pantai-juli': { trash_entry: 'pantai-juli--1', deleted_at: 'x', message: 'ok' },
       'GET /api/projects': { projects: [] },
       'GET /api/trash': { entries: [] },
     });
     renderApp('/proyek/pantai-juli');
-    expect(await screen.findByText('Preview (cepat, resolusi kecil)')).toBeInTheDocument();
+    const videos = await screen.findByRole('region', { name: 'Video yang dibuat' });
+    expect(await within(videos).findByLabelText('Video Panduan Keluarga')).toHaveAttribute('src', '/media/pantai-juli/output/a.preview.mp4');
+    expect(within(videos).getByText('Ombak pertama')).toBeInTheDocument();
+    expect(within(videos).getByText('belum ada rencana')).toBeInTheDocument();
+    await userEvent.click(await within(videos).findByRole('checkbox', { name: /Shorts/ }));
+    await waitFor(() => expect(server.find('PATCH', '/api/projects/pantai-juli/formats')).toHaveLength(1));
+    expect(server.find('PATCH', '/api/projects/pantai-juli/formats')[0]?.body).toEqual({ extra_formats: ['shorts'] });
     expect(screen.getByRole('region', { name: 'Langkah berikutnya' })).toHaveTextContent('Semua tahap selesai');
     await userEvent.click(screen.getByRole('button', { name: 'Pindahkan ke tempat sampah' }));
     const dialog = screen.getByRole('alertdialog');

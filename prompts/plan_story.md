@@ -1,6 +1,6 @@
 ---
 name: plan_story
-version: 1
+version: 2
 schema: llm/plan_story
 ---
 
@@ -18,6 +18,7 @@ Aturan cerita:
 - Bagian terakhir berisi suasana penutup yang tenang: {{end_screen}} detik terakhirnya tertutup
   end screen, jadi jangan taruh ucapan penting di sana.
 - Hindari momen dengan masalah kualitas berat kecuali tidak ada pilihan lain.
+- Aturan khusus format ini: {{rules}}
 
 Aturan teknis (WAJIB):
 - Pakai hanya id momen dari daftar (misalnya "m12"). start_s dan end_s adalah detik di dalam

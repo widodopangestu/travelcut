@@ -150,6 +150,33 @@
         "port",
         "lan"
       ]
+    },
+    "shorts": {
+      "type": "object",
+      "properties": {
+        "person_model": {
+          "type": "string"
+        },
+        "person_model_config": {
+          "type": "string"
+        },
+        "person_class_id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "min_confidence": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "person_model",
+        "person_model_config",
+        "person_class_id",
+        "min_confidence"
+      ]
     }
   },
   "additionalProperties": false,
@@ -160,6 +187,7 @@
     "whisper",
     "llm",
     "render",
-    "server"
+    "server",
+    "shorts"
   ]
 }

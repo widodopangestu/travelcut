@@ -5,6 +5,37 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Fase 9 – Format video dan tema
+- Format baru di `data/formats/`: `petualangan_keluarga`, `shorts` (3 video 9:16), `sinematik`,
+  dan `peringkat_versi_anak`. Format panduan keluarga mendapat kartu biaya dan nilai anak, aturan
+  edit, dan pola judul. Field baru: `outputs`, `planner`, `wide_clips`, `max_duration_s`,
+  `cards`, `editing_rules`, `title_patterns`, `extra_shots`.
+- Validator struktur format: porsi 100%, id unik, urutan durasi, end screen, Shorts hanya 9:16,
+  bagian kartu ada. Rencana edit yang melebihi `max_duration_s` ditolak.
+- Multi-output: proyek punya format utama plus `extra_formats`. Plan, musik, render, dan cek
+  berjalan per output (`edit_plan.shorts-1.json`, `music.shorts-1.json`,
+  `output/<proyek>.shorts-1.mp4`). CLI: `new --tambahan shorts`,
+  `render/check/plan-edit --format shorts-2`.
+- Penyusun Shorts: satu panggilan AI (`prompts/shorts_plan.md`) memilih momen berbeda untuk
+  setiap Short, dengan perbaikan maksimal 3 kali dan cadangan tanpa AI.
+- Crop 9:16 yang mengikuti orang: OpenCV DNN (SSD MobileNet, model di `<DATA>/models`, dicek
+  `doctor`), gerak dihaluskan dan dibatasi. Tanpa model, crop di tengah.
+- Kartu biaya perjalanan dan nilai dari anak-anak di video (ImageMagick), dicek pemeriksa
+  kualitas di area aman.
+- Kalkulator matahari offline (NOAA): terbit, terbenam, golden hour, blue hour. Ada di
+  `GET /api/sun`, di shot list per hari (dari lokasi brief), dan di mode Di Lokasi.
+- Perpustakaan Lokasi (`data/locations.json`) dengan peta Leaflet/OpenStreetMap; brief bisa
+  memilih lokasi.
+- Endpoint: `GET /api/formats`, `GET/PUT/DELETE /api/formats/{format}`,
+  `PATCH /api/projects/{id}/formats`, `GET /api/projects/{id}/outputs`,
+  `GET/PUT /api/projects/{id}/costs`, `GET/PUT /api/projects/{id}/kids-rating`,
+  `GET/PUT /api/locations`, `GET /api/sun`.
+- Frontend: halaman Biaya, Nilai Anak, dan Lokasi; editor template format di Pengaturan; pilihan
+  format tambahan dan daftar video per output di Pipeline; jam matahari di Rencana Rekam dan
+  Di Lokasi.
+- Prompt `plan_story` v2 (aturan format), `youtube_metadata` v2 (pola judul), `shorts_plan` v2.
+- Panduan `docs/panduan/09-format-tema.md` dan istilah baru di glosarium.
+
 ### Fase 8 – Saran pengambilan footage
 - Brief trip (`brief.json`: tujuan, tanggal, anggota dengan peran dan umur, aktivitas,
   peralatan, catatan lokasi, jenis tempat, zona waktu) dan template shot list

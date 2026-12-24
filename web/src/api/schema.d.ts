@@ -1018,6 +1018,477 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/formats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Semua format video (bawaan dan buatan sendiri), dengan status valid */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormatList"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/formats/{format}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id format, huruf kecil/angka/garis bawah */
+                format: string;
+            };
+            cookie?: never;
+        };
+        /** Isi template format (file sendiri di <DATA>/data/formats, atau bawaan) dan masalahnya */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Id format, huruf kecil/angka/garis bawah */
+                    format: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormatDocument"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        /** Simpan template format setelah dicek (schema + validator struktur) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Id format, huruf kecil/angka/garis bawah */
+                    format: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["format.schema"];
+                };
+            };
+            responses: {
+                /** @description Tersimpan */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormatDocument"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                422: components["responses"]["Invalid"];
+            };
+        };
+        post?: never;
+        /** Hapus file format sendiri; format bawaan kembali ke isi awal */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Id format, huruf kecil/angka/garis bawah */
+                    format: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Dihapus */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            /** @description true = format bawaan, kembali ke isi awal */
+                            reset: boolean;
+                        };
+                    };
+                };
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/formats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Ganti format utama dan/atau format tambahan proyek (mis. shorts) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        format?: string;
+                        extra_formats?: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Proyek tersimpan */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["project.schema"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        trace?: never;
+    };
+    "/api/projects/{id}/outputs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Semua video yang dibuat proyek (format utama, tambahan, tiap Short) beserta rencana dan render-nya */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VideoOutput"][];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/costs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Biaya perjalanan (costs.json, kosong jika belum diisi) dan ringkasannya */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CostsResponse"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        /** Simpan biaya perjalanan; dicek (jumlah, kategori, orang) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            responses: {
+                /** @description Tersimpan */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["costs.schema"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Invalid"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/kids-rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Nilai dari anak-anak (kids_rating.json, kosong jika belum diisi) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["kids_rating.schema"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        /** Simpan nilai anak-anak (nilai 1–5, kutipan maks. 160 huruf, tanpa nama asli) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            responses: {
+                /** @description Tersimpan */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["kids_rating.schema"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Invalid"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Perpustakaan lokasi (<DATA>/data/locations.json) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["locations.schema"];
+                    };
+                };
+            };
+        };
+        /** Simpan seluruh perpustakaan lokasi; id unik, lintang & bujur diisi bersamaan */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            responses: {
+                /** @description Tersimpan */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["locations.schema"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                422: components["responses"]["Invalid"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sun": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Jam matahari terbit/terbenam, golden hour, dan blue hour (dihitung offline, NOAA) */
+        get: {
+            parameters: {
+                query: {
+                    lat: number;
+                    lon: number;
+                    /** @description YYYY-MM-DD; kosong = hari ini */
+                    date?: string;
+                    /** @description Selisih jam dari UTC; bawaan 7 (WIB) */
+                    tz?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SunTimes"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/shotlist": {
         parameters: {
             query?: never;
@@ -2259,6 +2730,72 @@ export interface components {
             plan: components["schemas"]["edit_plan.schema"];
             issues?: Record<string, never>[];
         };
+        Format: components["schemas"]["format.schema"];
+        Costs: components["schemas"]["costs.schema"];
+        KidsRating: components["schemas"]["kids_rating.schema"];
+        LocationLibrary: components["schemas"]["locations.schema"];
+        FormatList: {
+            id: string;
+            name: string;
+            aspect?: string;
+            outputs?: number;
+            target_duration_s?: number;
+            builtin: boolean;
+            customized: boolean;
+            valid: boolean;
+            error?: string;
+        }[];
+        FormatIssue: {
+            field: string;
+            message: string;
+        };
+        FormatDocument: {
+            format: components["schemas"]["format.schema"];
+            builtin: boolean;
+            issues: components["schemas"]["FormatIssue"][];
+        };
+        VideoOutput: {
+            /** @description Id output, mis. panduan_keluarga atau shorts-2 */
+            id: string;
+            format: string;
+            label: string;
+            aspect: string;
+            main: boolean;
+            title?: string;
+            plan?: {
+                duration_s: number;
+                sections: number;
+            };
+            renders: components["schemas"]["RenderOutput"][];
+        };
+        CostsResponse: {
+            costs: components["schemas"]["costs.schema"];
+            summary: {
+                per_category: {
+                    category: string;
+                    label: string;
+                    amount: number;
+                }[];
+                total: number;
+                total_text: string;
+                per_person?: number;
+            };
+        };
+        SunWindow: {
+            start: string;
+            end: string;
+        } | null;
+        SunTimes: {
+            date: string;
+            utc_offset_h: number;
+            sunrise: string | null;
+            sunset: string | null;
+            solar_noon: string;
+            golden_morning?: components["schemas"]["SunWindow"];
+            golden_evening?: components["schemas"]["SunWindow"];
+            blue_morning?: components["schemas"]["SunWindow"];
+            blue_evening?: components["schemas"]["SunWindow"];
+        };
         Brief: components["schemas"]["brief.schema"];
         ShotList: components["schemas"]["shotlist.schema"];
         GapReport: components["schemas"]["gap_report.schema"];
@@ -2453,6 +2990,7 @@ export interface components {
                 }[];
             }[];
             generated_by?: components["schemas"]["generated_by"];
+            title?: string;
         };
         /** work/<proyek>/youtube.json */
         "youtube.schema": {
@@ -2489,6 +3027,112 @@ export interface components {
             subtypes?: string[];
             utc_offset_h?: number;
         };
+        /** Format video (data/formats/<id>.yaml) */
+        "format.schema": {
+            schema_version: components["schemas"]["schema_version"];
+            id: components["schemas"]["id"];
+            name: string;
+            /** @enum {string} */
+            aspect: "16:9" | "9:16";
+            /** @description Jumlah video dari format ini per trip (Shorts: 3–5). */
+            outputs?: number;
+            /**
+             * @description cerita = satu video bercerita; shorts = beberapa video pendek dengan momen berbeda.
+             * @enum {string}
+             */
+            planner?: "cerita" | "shorts";
+            /**
+             * @description Cara memasukkan klip yang lebih lebar dari video (untuk 9:16).
+             * @enum {string}
+             */
+            wide_clips?: "latar_blur" | "tengah" | "ikuti_orang";
+            target_duration_s: number;
+            min_duration_s?: number;
+            max_duration_s?: number;
+            end_screen_s?: number;
+            min_segment_s?: number;
+            max_footage_use?: number;
+            sections: {
+                id: components["schemas"]["id"];
+                title: string;
+                share: number;
+                optional?: boolean;
+                description?: string;
+            }[];
+            music_moods: string[];
+            cards?: {
+                biaya?: components["schemas"]["id"];
+                nilai_anak?: components["schemas"]["id"];
+            };
+            editing_rules?: string[];
+            title_patterns?: string[];
+            extra_shots?: {
+                id: components["schemas"]["id"];
+                /** @enum {string} */
+                category: "establishing" | "detail" | "reaksi" | "bicara_ke_kamera" | "perjalanan" | "kuliner" | "transisi" | "timelapse" | "drone" | "penutup";
+                /** @enum {string} */
+                orientation?: "horizontal" | "vertikal";
+                description: string;
+                tips?: string;
+            }[];
+        };
+        /** work/<proyek>/costs.json */
+        "costs.schema": {
+            schema_version: components["schemas"]["schema_version"];
+            currency: string;
+            items: {
+                /** @enum {string} */
+                category: "transportasi" | "tiket" | "makan" | "penginapan" | "lainnya";
+                description: string;
+                amount: number;
+                people?: number;
+            }[];
+            people?: number;
+            note?: string;
+            show_card?: boolean;
+            updated_at?: components["schemas"]["timestamp"];
+        };
+        /** work/<proyek>/kids_rating.json */
+        "kids_rating.schema": {
+            schema_version: components["schemas"]["schema_version"];
+            kids: {
+                role: string;
+                scores: {
+                    fun: number;
+                    food: number;
+                    scenery: number;
+                    tiredness: number;
+                };
+                quote?: string;
+                age?: number;
+            }[];
+            show_card?: boolean;
+            updated_at?: components["schemas"]["timestamp"];
+        };
+        /** <DATA>/data/locations.json (Perpustakaan Lokasi) */
+        "locations.schema": {
+            schema_version: components["schemas"]["schema_version"];
+            locations: {
+                id: components["schemas"]["id"];
+                name: string;
+                theme: components["schemas"]["theme"];
+                subtype?: string;
+                region?: string;
+                latitude?: number;
+                longitude?: number;
+                travel_time?: string;
+                ticket?: string;
+                facilities?: string[];
+                child_friendly?: boolean;
+                stroller?: boolean;
+                safety_notes?: string;
+                weather_notes?: string;
+                kids_score?: number;
+                notes?: string;
+                projects?: components["schemas"]["id"][];
+                updated_at?: components["schemas"]["timestamp"];
+            }[];
+        };
         /** work/<proyek>/shotlist.json */
         "shotlist.schema": {
             schema_version: components["schemas"]["schema_version"];
@@ -2523,6 +3167,17 @@ export interface components {
                 match_reason?: string;
             }[];
             generated_by?: components["schemas"]["generated_by"];
+            sun?: {
+                day: number;
+                date: string;
+                sunrise: string;
+                sunset: string;
+                golden_morning: string;
+                golden_evening: string;
+                blue_morning: string;
+                blue_evening: string;
+            }[];
+            location_name?: string;
         };
         /** work/<proyek>/gap_report.json */
         "gap_report.schema": {
@@ -2602,6 +3257,12 @@ export interface components {
             server: {
                 port: number;
                 lan: boolean;
+            };
+            shorts: {
+                person_model: string;
+                person_model_config: string;
+                person_class_id: number;
+                min_confidence: number;
             };
         };
         /** <DATA>/style.yaml */

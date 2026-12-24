@@ -6,6 +6,7 @@ add_library(travelcut_core STATIC
   app/Api.cpp
   app/JobExecutor.cpp
   app/ShotJobs.cpp
+  app/TripData.cpp
   app/JobManager.cpp
   app/ManualTasks.cpp
   app/Pipeline.cpp
@@ -44,6 +45,9 @@ add_library(travelcut_core STATIC
   core/ShotEvaluation.cpp
   core/ShotListRules.cpp
   core/ShotSync.cpp
+  core/Cards.cpp
+  core/CropPath.cpp
+  core/ShortsPlanner.cpp
   core/ShotTemplate.cpp
   core/Speech.cpp
   core/StoryInput.cpp
@@ -61,8 +65,10 @@ add_library(travelcut_core STATIC
   services/LocalCa.cpp
   services/Magick.cpp
   services/Network.cpp
+  services/PersonDetector.cpp
   services/QualityProbe.cpp
   services/RenderArgs.cpp
+  services/SunCalc.cpp
   services/ReprocProcessRunner.cpp
   services/SystemProbe.cpp
   services/WhisperEngine.cpp
@@ -75,6 +81,8 @@ add_library(travelcut_core STATIC
   stages/PlanStage.cpp
   stages/PublishStages.cpp
   stages/QualityStage.cpp
+  stages/OutputStages.cpp
+  stages/ShortsPlanStage.cpp
   stages/ShotStages.cpp
   stages/RenderStage.cpp
   stages/StageRunner.cpp
@@ -106,6 +114,7 @@ target_link_libraries(travelcut_core
     cpr::cpr
     nlohmann_json_schema_validator::validator
     opencv_core
+    opencv_dnn
     opencv_imgcodecs
     opencv_imgproc
     OpenSSL::Crypto

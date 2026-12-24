@@ -19,6 +19,7 @@
       "name": "opencv4",
       "default-features": false,
       "features": [
+        "dnn",
         "intrinsics",
         "jpeg",
         "thread"

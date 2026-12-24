@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <format>
 #include <limits>
 #include <map>
@@ -18,6 +19,7 @@
 #include "core/ShotSync.hpp"
 #include "core/ShotTemplate.hpp"
 #include "core/TimeUtil.hpp"
+#include "services/SunCalc.hpp"
 
 namespace fs = std::filesystem;
 
@@ -159,6 +161,85 @@ models::ShotList apply_plan_answer(const nlohmann::json& answer, const models::S
     }
     std::ranges::stable_sort(list.items, {}, &models::ShotItem::day);
     return list;
+}
+
+// Shots the project's formats ask for (e.g. vertical moments for Shorts), once in the trip.
+void add_format_shots(models::ShotList& list, const Paths& paths, const models::Project& project,
+                      const models::Brief& brief, const std::vector<std::string>& sections) {
+    std::vector<std::string> formats{project.format};
+    formats.insert(formats.end(), project.extra_formats.begin(), project.extra_formats.end());
+    const auto days = template_days("sekali", brief.days);
+    const int day = days.empty() ? 1 : days.front();
+    std::string section = sections.empty() ? std::string("spot") : sections[sections.size() / 2];
+    if (std::ranges::find(sections, "spot") != sections.end()) {
+        section = "spot";
+    }
+    const bool casual = brief.trip_type == models::TripType::Casual;
+    for (const auto& id : formats) {
+        auto format = load_format(paths, id);
+        if (!format) {
+            continue;  // a broken format is reported by the plan stage
+        }
+        for (const auto& shot : format->extra_shots) {
+            const auto item_id = std::format("h{}-{}", day, shot.id);
+            if (std::ranges::any_of(list.items, [&](const models::ShotItem& i) { return i.id == item_id; })) {
+                continue;
+            }
+            models::ShotItem item;
+            item.id = item_id;
+            item.day = day;
+            item.story_section = section;
+            item.category = shot.category;
+            item.priority = models::ShotPriority::Good;
+            item.min_duration_s = 3.0;  // NOLINT(readability-magic-numbers)
+            item.orientation =
+                casual ? models::Orientation::Portrait : shot.orientation.value_or(models::Orientation::Landscape);
+            item.description = shot.description;
+            item.tips = shot.tips;
+            list.items.push_back(std::move(item));
+        }
+    }
+    std::ranges::stable_sort(list.items, {}, &models::ShotItem::day);
+}
+
+std::string window_text(const std::optional<SunWindow>& w) {
+    return w ? clock_text(w->start_min) + "–" + clock_text(w->end_min) : std::string();
+}
+
+// Sun times for every trip day at the brief's location (offline NOAA calculator).
+std::vector<models::DaySun> trip_sun(const models::Brief& brief, double lat, double lon) {
+    std::vector<models::DaySun> out;
+    SunQuery q{lat, lon, 2000, 1, 1, brief.utc_offset_h.value_or(kDefaultUtcOffsetH)};
+    if (!set_query_date(q, brief.start_date)) {
+        return out;
+    }
+    using namespace std::chrono;
+    const sys_days first{year{q.year} / month{static_cast<unsigned>(q.month)} / day{static_cast<unsigned>(q.day)}};
+    for (int d = 1; d <= brief.days; ++d) {
+        const year_month_day date{first + days{d - 1}};
+        q.year = static_cast<int>(date.year());
+        q.month = static_cast<int>(static_cast<unsigned>(date.month()));
+        q.day = static_cast<int>(static_cast<unsigned>(date.day()));
+        auto t = sun_times(q);
+        if (!t) {
+            break;
+        }
+        models::DaySun ds;
+        ds.day = d;
+        ds.date = std::format("{:04}-{:02}-{:02}", q.year, q.month, q.day);
+        if (const auto rise = t->sunrise_min) {
+            ds.sunrise = clock_text(*rise);
+        }
+        if (const auto set = t->sunset_min) {
+            ds.sunset = clock_text(*set);
+        }
+        ds.golden_morning = window_text(t->golden_morning);
+        ds.golden_evening = window_text(t->golden_evening);
+        ds.blue_morning = window_text(t->blue_morning);
+        ds.blue_evening = window_text(t->blue_evening);
+        out.push_back(std::move(ds));
+    }
+    return out;
 }
 
 Result<models::Project> project_of(const Paths& paths, const std::string& project) {
@@ -335,6 +416,17 @@ Result<void> ShotPlanStage::run(StageContext& ctx) {
     ctx.report(name(), 0.0, "Memilih template " + tpl->name);
     const auto sections = section_order(ctx.paths, *project);
     models::ShotList list = expand_template(*tpl, *subtypes, *brief, sections);
+    add_format_shots(list, ctx.paths, *project, *brief, sections);
+    std::optional<models::Location> place;
+    if (brief->location_id) {
+        if (auto library = load_document<models::LocationLibrary>(ctx.paths.locations_file())) {
+            const auto it = std::ranges::find_if(
+                library->locations, [&](const models::Location& l) { return l.id == *brief->location_id; });
+            if (it != library->locations.end()) {
+                place = *it;
+            }
+        }
+    }
     ctx.log.info("Shot list dari template {} (sub-tipe: {}): {} shot", tpl->id, join(*subtypes), list.items.size());
 
     if (use_ai_) {
@@ -436,6 +528,12 @@ Result<void> ShotPlanStage::run(StageContext& ctx) {
     }
 
     list.brief_hash = brief_hash(*brief);
+    if (place) {
+        list.location_name = place->name;
+        if (place->latitude && place->longitude) {
+            list.sun = trip_sun(*brief, *place->latitude, *place->longitude);
+        }
+    }
     const auto file = file_of<models::ShotList>(ctx.paths, ctx.project);
     auto lock = FileLock::lock(ctx.paths.project_file(ctx.project, kShotListLock), ctx.stop, [] {});
     if (!lock) {

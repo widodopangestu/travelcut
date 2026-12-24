@@ -99,6 +99,17 @@ Result<models::ClipSummary> summarize(ILlmProvider& provider, const PlanInputs& 
     return summary;
 }
 
+std::string rules_text(const VideoFormat& format) {
+    if (format.editing_rules.empty()) {
+        return "(tidak ada)";
+    }
+    std::string out;
+    for (const auto& r : format.editing_rules) {
+        out += "\n- " + r;
+    }
+    return out;
+}
+
 std::size_t error_count(const std::vector<PlanIssue>& issues) {
     return static_cast<std::size_t>(
         std::ranges::count_if(issues, [](const PlanIssue& i) { return i.level == IssueLevel::Error; }));
@@ -116,7 +127,11 @@ double PlanInputs::target_s() const {
 }
 
 fs::path PlanInputs::plan_file(const Paths& paths, bool ai_snapshot) const {
-    return paths.project_file(project.id, models::edit_plan_file(format.id, ai_snapshot));
+    return paths.project_file(project.id, models::edit_plan_file(output, ai_snapshot));
+}
+
+fs::path PlanInputs::output_file(const Paths& paths, std::string_view file_name) const {
+    return paths.project_file(project.id, models::output_file_name(file_name, output, project.format));
 }
 
 Result<PlanInputs> load_plan_inputs(const Paths& paths, const std::string& project, const std::string& format_id) {
@@ -126,7 +141,8 @@ Result<PlanInputs> load_plan_inputs(const Paths& paths, const std::string& proje
         return tl::unexpected(p.error());
     }
     in.project = std::move(*p);
-    auto format = load_format(paths, format_id.empty() ? in.project.format : format_id);
+    in.output = format_id.empty() ? in.project.format : format_id;
+    auto format = load_format(paths, in.output);
     if (!format) {
         return tl::unexpected(format.error());
     }
@@ -170,7 +186,7 @@ Result<PlanCheck> check_plan_file(const Paths& paths, const PlanInputs& inputs) 
 }
 
 bool PlanStage::is_complete(const StageContext& ctx) const {
-    auto inputs = load_plan_inputs(ctx.paths, ctx.project);
+    auto inputs = load_plan_inputs(ctx.paths, ctx.project, output_);
     if (!inputs) {
         return false;
     }
@@ -179,18 +195,19 @@ bool PlanStage::is_complete(const StageContext& ctx) const {
 }
 
 Result<void> PlanStage::run(StageContext& ctx) {
-    auto loaded = load_plan_inputs(ctx.paths, ctx.project);
+    auto loaded = load_plan_inputs(ctx.paths, ctx.project, output_);
     if (!loaded) {
         return tl::unexpected(loaded.error());
     }
     const PlanInputs& in = *loaded;
     const auto summaries_file = file_of<models::ClipSummaryList>(ctx.paths, ctx.project);
 
-    // ---- map: one summary per clip
+    // ---- map: one summary per clip. Shared by every output of the project: the summaries
+    // describe the footage, so a second format (e.g. sinematik) reuses them.
     models::ClipSummaryList summaries;
     summaries.format = in.format.id;
     if (auto existing = load_document<models::ClipSummaryList>(summaries_file);
-        !ctx.fresh && existing && existing->format == in.format.id) {
+        existing && (!ctx.fresh || !in.main_output())) {
         summaries = std::move(*existing);  // resume
     }
     std::erase_if(summaries.clips, [&](const models::ClipSummary& s) {
@@ -248,6 +265,7 @@ Result<void> PlanStage::run(StageContext& ctx) {
         {"sections", sections_text(in.format, target)},
         {"summaries", summaries_text(summaries, in.clips)},
         {"moments", moments_text(moments)},
+        {"rules", rules_text(in.format)},
         {"feedback", ""}};
     ctx.log.info("Rencana {}: target {:.0f} dtk dari {:.0f} dtk footage layak, {} momen", in.format.id, target,
                  usable_footage_s(in.clips, in.scenes ? &*in.scenes : nullptr), moments.size());
@@ -274,6 +292,7 @@ Result<void> PlanStage::run(StageContext& ctx) {
             return tl::unexpected(answer.error());
         }
         auto draft = plan_from_answer(answer->value, moments, in.format, target);
+        draft.plan.format = in.output;
         draft.plan.generated_by = answer->generated_by;
         tidy_plan(draft.plan, plan_ctx);
         auto issues = validate_plan(draft.plan, plan_ctx);

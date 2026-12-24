@@ -1389,3 +1389,72 @@ Bagian ini diisi oleh Claude Code selama pengembangan: keputusan yang menyimpang
    - HP sungguhan belum diuji (lihat catatan 7A no. 13).
 13. **Belum terpenuhi**: kriteria selesai "shot list dipakai di trip nyata, laporan kekurangan muncul malam harinya" butuh trip sungguhan oleh pengguna.
 
+
+**2026-12-19 – Fase 9 (format video dan tema).**
+
+1. **Output id**:
+   - Satu proyek punya format utama dan `extra_formats`. Format dengan `outputs: N > 1` (Shorts) menghasilkan output `<format>-1 … <format>-N`.
+   - Nama file per output: `edit_plan.<output>.json`, `render.<output>[.preview].json`, `output/<proyek>.<output>.mp4`.
+   - Untuk output selain format utama, id disisipkan sebelum ekstensi: `music.shorts-1.json`, `quality_report.shorts-1.json`. File format utama tetap bernama sama, jadi proyek lama tidak perlu migrasi.
+   - `load_format("shorts-2")` memuat format `shorts`.
+2. **PerOutputStage**:
+   - Tahap plan, music, render, dan check membungkus satu tahap per output.
+   - Tahap selesai jika semua output selesai; saat dijalankan, hanya output yang belum selesai yang dikerjakan (kecuali `--from`).
+   - Pesan progres dan error diberi label output ("Shorts 2: …").
+   - Thumbnail dan metadata YouTube tetap untuk video utama saja. Shorts memakai judul dari rencananya (`edit_plan.title`, field baru yang opsional) dan frame otomatis YouTube.
+   - `render --format shorts` memilih ketiga Shorts; `shorts-2` hanya satu.
+3. **Ringkasan klip dipakai bersama**: `clip_summaries.json` dibuat sekali untuk semua format. Rencana format tambahan tidak meminta ringkasan ulang ke AI.
+4. **Penyusun Shorts**:
+   - Satu panggilan AI (`prompts/shorts_plan.md`, schema `llm/shorts_plan`) memilih momen untuk semua Shorts sekaligus, supaya tiap Short mendapat momen berbeda.
+   - Durasi segmen dihitung program, bukan AI: AI cukup memilih id momen (lebih ringan untuk model 7B di CPU).
+   - Diperbaiki maksimal 3 kali. Jika AI gagal, momen dipilih per Short dengan aturan:
+     - hook dari momen paling menarik di klip yang berbeda;
+     - isi dari momen di dekatnya;
+     - penutup dari shot tenang yang indah.
+   - Hook dan penutup diisi beberapa momen jika klip HP lebih pendek dari bagiannya (ada test regresinya).
+   - Short yang sudah valid tidak ditimpa kecuali `--from plan`.
+5. **Crop 9:16**:
+   - Model SSD MobileNet v1 COCO (TensorFlow) lewat `cv::dnn`, dipilih karena kecil (±30 MB), berjalan cepat di CPU, dan bisa dibaca OpenCV tanpa dependensi lain.
+   - Frame diambil 2 per detik dari proxy (320 px). Pusat orang dihaluskan, kecepatan geser dibatasi 12% lebar per detik, dan jalurnya menjadi ekspresi `x` filter `crop` ffmpeg (linear per potongan).
+   - Model tidak ada, atau `wide_clips: tengah` → crop tengah dengan peringatan (doctor kuning, bukan merah).
+   - Deteksi diulang tiap render; frame disimpan di folder render sementara agar render ulang cepat.
+   - Format bisa memilih `wide_clips: latar_blur | tengah | ikuti_orang`; bawaan latar blur (perilaku lama).
+   - OpenCV dnn butuh fitur vcpkg `dnn` (protobuf ikut terpasang).
+6. **Kartu biaya dan nilai anak**:
+   - Dibuat dengan `magick` (PNG transparan, panel gelap membulat), lalu ditempel di tengah layar 8 detik.
+   - Posisinya pada potongan terpanjang bagian yang disebut `cards:` di format. Potongan tanpa teks lokasi diutamakan, dan kartu tidak boleh masuk area end screen.
+   - Jika bagiannya tidak ada di rencana edit, kartu dilewati dengan peringatan.
+   - Kartu dicatat sebagai overlay (`kartu_biaya`, `kartu_nilai_anak`) sehingga pemeriksa kualitas mengecek area aman. Batas 2 baris hanya berlaku untuk teks lokasi.
+   - Kartu nilai anak memuat kutipan hanya untuk ≤ 2 anak, maksimal 4 anak, agar muat di area aman 16:9.
+   - `costs.json` dan `kids_rating.json` mendapat `show_card`, `people`, `note`, `updated_at`, `age`. Semua field opsional, jadi `schema_version` tetap 1.
+7. **Kalkulator matahari**:
+   - Persamaan NOAA (deklinasi dan equation of time dari abad Julian), sunrise/sunset pada −0,833°, golden hour −4°…+6°, blue hour −6°…−4°.
+   - Nilai referensi test diambil dari implementasi algoritma USNO Almanac 1990 yang terpisah (skrip di luar repo), karena situs tabel matahari tidak bisa diakses dari lingkungan pengembangan. Test menuntut selisih < 2 menit di 5 lokasi (termasuk Oslo saat solstis).
+   - Tidak memperhitungkan ketinggian dan bukit: ditulis di panduan (±2 menit).
+   - Hari kutub mengembalikan "tidak terbit/terbenam".
+8. **Perpustakaan Lokasi**:
+   - `<DATA>/data/locations.json` (schema `locations`); id unik; lintang dan bujur wajib bersamaan; `updated_at` diganti hanya untuk lokasi yang berubah.
+   - Brief bisa menunjuk `location_id`. Shot list lalu memuat `location_name` dan `sun[]` per hari (jam dalam teks HH:MM sesuai zona waktu brief).
+   - Peta Leaflet dengan tile OpenStreetMap butuh internet. Ini satu-satunya bagian GUI yang online: tanpa internet peta disembunyikan dan isian tetap jalan. E2E mencegat permintaan tile, jadi test tetap tanpa internet.
+9. **Validator format**:
+   - Selain JSON schema, `validate_format` memeriksa:
+     - jumlah porsi 100% ±1%;
+     - id bagian unik, bagian ≥ 1 detik, minimal satu bagian wajib;
+     - min ≤ target ≤ max;
+     - end screen tidak lebih panjang dari bagian terakhir;
+     - `min_segment_s × 3 ≤ target`;
+     - penyusun Shorts hanya 9:16, `outputs > 1` hanya untuk penyusun Shorts;
+     - bagian kartu ada, id shot tambahan unik.
+   - `PlanValidator` menolak rencana yang melebihi `max_duration_s`.
+   - Id format dibatasi `[a-z0-9_-]` agar id dari API tidak bisa keluar dari `data/formats/`.
+10. **Editor template di Pengaturan**:
+    - Disimpan sebagai `<DATA>/data/formats/<id>.yaml` lewat `json_to_yaml`, dengan komentar pembuka. Komentar file bawaan tidak ikut.
+    - "Kembalikan ke bawaan" menghapus file pengguna.
+    - Format buatan sendiri yang masih dipakai proyek tidak bisa dihapus (409).
+11. **Shot tambahan per format** (`extra_shots`, mis. 3 momen vertikal untuk Shorts) ditambahkan ke shot list sekali per trip, di bagian `spot`.
+12. **Prompt**: `plan_story` v2 (`{{rules}}` dari `editing_rules` format), `youtube_metadata` v2 (`{{title_patterns}}`), `shorts_plan` v2 (routing `premium`; v2: bagian boleh berisi beberapa momen bila klip pendek).
+13. **Menyimpang dari tabel format**:
+    - `peringkat_versi_anak` dibuat dari footage satu trip (nilai anak per tempat di trip itu), bukan kompilasi beberapa trip; kompilasi lintas proyek butuh fitur yang belum ada.
+    - "Gaya thumbnail" per format belum ada: thumbnail tetap memakai gaya `style.yaml`.
+    - Jumlah Shorts bawaan 3 (bisa 1–5 lewat `outputs`).
+14. **Kriteria selesai** "satu trip menghasilkan video panduan + 3 Shorts" diuji dengan test integrasi: footage sintetis, penyusun Shorts tanpa AI, musik dan render nyata untuk 4 output. Belum dicoba dengan footage trip sungguhan.

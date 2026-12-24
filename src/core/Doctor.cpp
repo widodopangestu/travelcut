@@ -206,6 +206,31 @@ DoctorCheck check_whisper_model(const Config& config, const Paths& paths) {
     return check;
 }
 
+// Optional: without the person model, Shorts crop wide clips in the middle.
+DoctorCheck check_person_model(const Config& config, const Paths& paths) {
+    DoctorCheck check{"person_model", "Model deteksi orang (Shorts)", CheckLevel::Ok, "", ""};
+    std::vector<std::string> missing;
+    for (const auto& name : {config.shorts.person_model, config.shorts.person_model_config}) {
+        std::error_code ec;
+        if (!name.empty() && !fs::is_regular_file(paths.models_dir() / name, ec)) {
+            missing.push_back(name);
+        }
+    }
+    if (config.shorts.person_model.empty() || !missing.empty()) {
+        check.level = CheckLevel::Warn;
+        check.detail = missing.empty() ? std::string("shorts.person_model kosong")
+                                       : "belum ada di " + paths.models_dir().string() + ": " + missing.front() +
+                                             (missing.size() > 1 ? " dan " + missing.back() : "");
+        check.fix =
+            "Shorts tetap jadi, tetapi crop 9:16 selalu di tengah. Untuk crop yang mengikuti orang, "
+            "unduh model sesuai docs/panduan/09-format-tema.md ke " +
+            paths.models_dir().string() + ".";
+        return check;
+    }
+    check.detail = config.shorts.person_model;
+    return check;
+}
+
 std::optional<Gpu> detect_gpu(IProcessRunner& process) {
     auto nvidia =
         process.run({"nvidia-smi", "--query-gpu=name,memory.total,memory.free", "--format=csv,noheader,nounits"},
@@ -463,6 +488,7 @@ DoctorReport run_doctor(const Config& config, const Paths& paths, DoctorDeps dep
         report.checks.push_back(std::move(check));
     }
     report.checks.push_back(check_whisper_model(config, paths));
+    report.checks.push_back(check_person_model(config, paths));
     const auto gpu = detect_gpu(deps.process);
     report.checks.push_back(check_gpu(gpu));
     report.checks.push_back(check_nvenc(deps.process, config, gpu));

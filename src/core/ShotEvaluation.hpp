@@ -12,6 +12,8 @@
 
 namespace tc {
 
+constexpr double kDefaultUtcOffsetH = 7.0;  // WIB, when the brief names no time zone
+
 // A scene as the footage evaluation sees it (ShotClassifier).
 struct ClassifiedShot {
     std::string scene_id;

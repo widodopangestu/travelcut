@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useCancelJob, useChangeStatus, useDeleteProject, useJobs, useProject, useProjectLog, useRunStage } from '../api/queries';
 import type { Job, JobEvent, ProjectStatus, StageState } from '../api/types';
+import { OutputsPanel } from '../components/OutputsPanel';
 import { NextStepBox } from '../components/NextStepBox';
 import {
   BackLink,
@@ -18,7 +19,13 @@ import { useLiveEvents } from '../hooks/JobEventsContext';
 import { estimateRemainingS, formatDuration } from '../hooks/useEta';
 import { jobStatusLabel, stageLabel, stages, statusLabel } from '../stages';
 
-export function ProjectTabs({ id, current }: { id: string; current: 'pipeline' | 'klip' | 'rencana' | 'evaluasi' }) {
+export function ProjectTabs({
+  id,
+  current,
+}: {
+  id: string;
+  current: 'pipeline' | 'klip' | 'rencana' | 'evaluasi' | 'biaya' | 'nilai-anak';
+}) {
   const tab = (to: string, label: string, active: boolean) => (
     <Link
       to={to}
@@ -34,6 +41,8 @@ export function ProjectTabs({ id, current }: { id: string; current: 'pipeline' |
       {tab(`/proyek/${id}`, 'Pipeline', current === 'pipeline')}
       {tab(`/proyek/${id}/klip`, 'Klip & Scene', current === 'klip')}
       {tab(`/proyek/${id}/evaluasi`, 'Evaluasi', current === 'evaluasi')}
+      {tab(`/proyek/${id}/biaya`, 'Biaya', current === 'biaya')}
+      {tab(`/proyek/${id}/nilai-anak`, 'Nilai Anak', current === 'nilai-anak')}
     </nav>
   );
 }
@@ -234,7 +243,7 @@ export function Pipeline() {
       </>
     );
   }
-  const { project, stages: states, active_job: active, renders, shots } = detail.data;
+  const { project, stages: states, active_job: active, shots } = detail.data;
   return (
     <>
       <BackLink to="/">Semua proyek</BackLink>
@@ -258,22 +267,7 @@ export function Pipeline() {
           ))}
         </ol>
       </section>
-      {renders.length > 0 && (
-        <section className="card mb-5">
-          <h2 className="mb-2 font-semibold">Video hasil render</h2>
-          <ul className="space-y-3">
-            {renders.map((r) => (
-              <li key={r.output}>
-                <p className="text-sm font-medium">{r.preview ? 'Preview (cepat, resolusi kecil)' : 'Video akhir'}</p>
-                <video src={r.url} controls preload="metadata" className="mt-1 w-full max-w-2xl rounded-lg bg-black" />
-                <a href={r.url} download className="text-sm text-accent underline">
-                  Unduh
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <OutputsPanel project={project} busy={!!active} />
       <div className="mb-5 grid gap-5 lg:grid-cols-2">
         <LogPanel project={id} active={!!active} />
         <History project={id} />

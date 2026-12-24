@@ -16,6 +16,7 @@ struct NewArgs {
     std::string format{"panduan_keluarga"};
     std::string theme{"lainnya"};
     bool casual{false};
+    std::vector<std::string> extra_formats;  // --tambahan, e.g. shorts
 };
 
 struct RunArgs {
@@ -73,6 +74,7 @@ struct ArchiveArgs {
 
 struct PlanEditArgs {
     std::string project;
+    std::string format;      // --format: output id, e.g. shorts-2 (empty: the main format)
     bool check_only{false};  // --cek: validate without opening the editor
 };
 

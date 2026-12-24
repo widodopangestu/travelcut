@@ -18,6 +18,7 @@ struct NewProjectOptions {
     std::string format{"panduan_keluarga"};
     models::Theme theme{models::Theme::Other};
     models::TripType trip_type{models::TripType::FullShoot};
+    std::vector<std::string> extra_formats;
 };
 
 // Creates work/<id>/project.json. Input folders must exist and must not contain <DATA>

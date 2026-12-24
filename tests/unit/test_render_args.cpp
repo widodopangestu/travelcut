@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include "core/Cards.hpp"
 #include "services/Magick.hpp"
 #include "services/RenderArgs.hpp"
 #include "support/TestSupport.hpp"
@@ -48,9 +49,9 @@ TEST_CASE("render settings follow the aspect, preview and theme", "[render][args
 
 TEST_CASE("render argument lists match the golden files", "[render][args][golden]") {
     ToolsConfig tools;
-    const SegmentSource landscape{"/footage/IMG_0001.MOV", 12.25, 4.5, 3840, 2160, true};
-    const SegmentSource vertical{"/footage/VID_0002.mp4", 0.0, 3.0, 1080, 1920, true};
-    const SegmentSource silent{"/footage/GOPR0003.MP4", 5.0, 2.0, 1440, 1080, false};
+    const SegmentSource landscape{"/footage/IMG_0001.MOV", 12.25, 4.5, 3840, 2160, true, std::nullopt};
+    const SegmentSource vertical{"/footage/VID_0002.mp4", 0.0, 3.0, 1080, 1920, true, std::nullopt};
+    const SegmentSource silent{"/footage/GOPR0003.MP4", 5.0, 2.0, 1440, 1080, false, std::nullopt};
     golden("render_segment", segment_args(tools, full_hd(), landscape, std::nullopt, "/work/p/render/seg-001.mkv"));
     golden("render_segment_vertical_text",
            segment_args(tools, full_hd(), vertical, TextOverlay{"/work/p/render/text-1.png", 0.5, 2.7},
@@ -83,6 +84,39 @@ TEST_CASE("render argument lists match the golden files", "[render][args][golden
     golden("magick_location_text",
            location_text_args(tools, "Pantai Contohsari", TextImageStyle{"#FFFFFF", "DejaVu-Sans-Bold", 54, 1152},
                               "/work/p/render/text-1.png"));
+}
+
+TEST_CASE("Shorts crop wide clips and cards sit in the middle", "[render][args][golden][crop]") {
+    ToolsConfig tools;
+    const auto vertical = render_settings("9:16", false, VideoEncoder::X264, models::Theme::Beach);
+    SegmentSource wide{"/footage/IMG_0001.MOV", 12.25, 4.5, 3840, 2160, true, std::nullopt};
+    CHECK(scaled_width(vertical, wide) == 3414);
+    wide.crop = std::vector<CropKey>{{0.0, 0.3}, {2.0, 0.45}};
+    golden("render_segment_crop",
+           segment_args(tools, vertical, wide, TextOverlay{"/work/p/render/card-1.png", 0.5, 4.2, OverlayPlace::Center},
+                        "/work/p/render/seg-004.mkv"));
+    golden("crop_frames", crop_frames_args(tools, wide, 2.0, "/work/p/render/crop-1/f%04d.jpg"));
+
+    models::Costs costs;
+    costs.items = {{models::CostCategory::Transport, "Bensin", 300000, std::nullopt},
+                   {models::CostCategory::Ticket, "Tiket", 40000, 4}};
+    costs.people = 4;
+    const auto card = cost_card(costs);
+    REQUIRE(card.has_value());
+    golden("magick_card", card_args(tools, *card, CardStyle{"DejaVu-Sans-Bold", "#FFFFFF", "#FFC107"}, 1920, 1080,
+                                    "/work/p/render/card-1.png"));
+    // Text typed by the family is escaped: "@file" must never make ImageMagick read a file.
+    models::KidsRating kids;
+    kids.kids = {{"@/etc/passwd", std::nullopt, {5, 5, 5, 1}, "100% seru"}};
+    const auto escaped = card_args(tools, *kids_card(kids), CardStyle{}, 1920, 1080, "/t.png");
+    CHECK(std::ranges::find(escaped, "\\@/etc/passwd") != escaped.end());
+    CHECK(std::ranges::find(escaped, "@/etc/passwd") == escaped.end());
+    CHECK(std::ranges::find(escaped, "-font") == escaped.end());
+    const auto hd = card_size(*card, 1920, 1080);
+    const auto tall = card_size(*card, 1080, 1920);
+    CHECK(hd.width > 0);
+    CHECK(hd.height < 1080);
+    CHECK(tall.width <= 1080);
 }
 
 TEST_CASE("one section is not cross-faded and a single song is not mixed", "[render][args]") {
