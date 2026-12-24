@@ -27,14 +27,19 @@
 
 #include "app/Pipeline.hpp"
 #include "app/Projects.hpp"
+#include "app/ShotJobs.hpp"
 #include "core/Backup.hpp"
 #include "core/ClipOrder.hpp"
 #include "core/Document.hpp"
+#include "core/JsonFile.hpp"
 #include "core/Logging.hpp"
 #include "core/ProjectStore.hpp"
 #include "core/QualityChecker.hpp"
 #include "core/QualityStandard.hpp"
+#include "core/Schema.hpp"
+#include "core/ShotEvaluation.hpp"
 #include "core/TimeUtil.hpp"
+#include "core/Yaml.hpp"
 #include "services/HttpClient.hpp"
 #include "services/ProcessRunner.hpp"
 #include "services/SpeechEngine.hpp"
@@ -47,6 +52,7 @@
 #include "stages/PublishStages.hpp"
 #include "stages/QualityStage.hpp"
 #include "stages/RenderStage.hpp"
+#include "stages/ShotStages.hpp"
 #include "stages/StageRunner.hpp"
 #include "stages/TranscribeStage.hpp"
 
@@ -136,7 +142,49 @@ private:
     std::chrono::steady_clock::time_point last_print_;
 };
 
+// Runs `work` with a stop token that Ctrl+C requests.
+template <class Work>
+auto with_interrupt(const Work& work) {
+    std::stop_source stop;
+    g_interrupted.store(false);
+    const auto previous = std::signal(SIGINT, on_interrupt);
+    std::jthread watcher([&stop](const std::stop_token& done) {
+        while (!done.stop_requested()) {
+            if (g_interrupted.load()) {
+                stop.request_stop();
+                return;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));  // NOLINT
+        }
+    });
+    auto result = work(stop.get_token());
+    watcher.request_stop();
+    (void)std::signal(SIGINT, previous);
+    return result;
+}
+
+constexpr std::string_view kExampleBrief =
+    R"(# Contoh brief trip (data fiktif). Simpan sebagai brief.yaml, ubah isinya, lalu:
+#   travelcut shotlist <proyek> --brief brief.yaml
+destination: Pantai Contoh Fiktif
+start_date: "2026-07-10"     # TTTT-BB-HH, hari pertama trip
+days: 3
+trip_type: syuting_penuh     # atau "santai" (shot list pendek untuk Shorts)
+members:                     # nama tidak dikirim ke AI, hanya peran dan umur
+  - {name: Ayah Contoh, role: Ayah, age: 38}
+  - {name: Kakak Contoh, role: Kakak, age: 9}
+activities: [main pasir, snorkeling, makan seafood]
+equipment: [HP, action cam]
+location_notes: "Tiket masuk Rp15.000 per orang (dari papan di loket)."
+# subtypes: [pasir_putih]    # opsional; kosong = dipilih dari kata kunci di atas
+# utc_offset_h: 7            # 7 WIB, 8 WITA, 9 WIT
+)";
+
 }  // namespace
+
+std::string_view example_brief_yaml() {
+    return kExampleBrief;
+}
 
 std::vector<std::string> pipeline_stage_names() {
     return tc::pipeline_stage_names();
@@ -975,6 +1023,131 @@ int cmd_archive(const Paths& paths, const ArchiveArgs& args) {
     std::cout << "✔ Diarsipkan (" << human_bytes(freed)
               << " file sementara dibebaskan). Kembalikan dengan: " << "travelcut archive " << args.project
               << " --pulihkan\n";
+    return kExitOk;
+}
+
+}  // namespace tc::cli
+
+namespace tc::cli {
+
+int cmd_shotlist(const Paths& paths, const Config& config, const ShotListArgs& args, bool verbose) {
+    if (args.example) {
+        std::cout << kExampleBrief;
+        return kExitOk;
+    }
+    if (args.project.empty()) {
+        std::cerr << "Kesalahan: sebutkan ID proyek, misalnya: travelcut shotlist pantai-juli\n";
+        return kExitUsage;
+    }
+    auto project = load_project(paths, args.project);
+    if (!project) {
+        print_error(project.error());
+        return kExitProblem;
+    }
+    if (!args.brief_file.empty()) {
+        auto text = read_text_file(args.brief_file);
+        if (!text) {
+            print_error(text.error());
+            return kExitProblem;
+        }
+        auto doc = yaml_to_json(*text, args.brief_file);  // JSON is valid YAML too
+        if (!doc) {
+            print_error(doc.error());
+            return kExitProblem;
+        }
+        (*doc)["schema_version"] = models::DocumentTraits<models::Brief>::version;
+        if (doc->is_object() && !doc->contains("trip_type")) {
+            (*doc)["trip_type"] = project->trip_type;  // chosen with travelcut new --santai
+        }
+        if (auto valid = SchemaRegistry::builtin().validate("brief", *doc, args.brief_file); !valid) {
+            print_error(valid.error());
+            return kExitProblem;
+        }
+        if (auto saved = save_brief(paths, args.project, doc->get<models::Brief>()); !saved) {
+            print_error(saved.error());
+            return kExitProblem;
+        }
+        std::cout << "Brief disimpan.\n";
+    }
+    auto brief = load_brief(paths, args.project);
+    if (!brief) {
+        print_error(brief.error());
+        return kExitProblem;
+    }
+    auto existing = load_document<models::ShotList>(paths.project_file(args.project, "shotlist.json"));
+    const bool current = existing && existing->brief_hash == brief_hash(*brief);
+    if (args.show && !existing) {
+        print_error(existing.error().code == ErrorCode::NotFound ? load_shot_list(paths, args.project).error()
+                                                                 : existing.error());
+        return kExitProblem;
+    }
+    if (!args.show && (!current || args.again)) {
+        auto log = project_logger(paths, args.project);
+        log->set_level(verbose ? spdlog::level::debug : spdlog::level::info);
+        ProgressPrinter printer;
+        auto done = with_interrupt([&](const std::stop_token& stop) {
+            return run_shot_job(
+                paths, config, {args.project, kShotListJob, !args.no_ai, false}, *log,
+                [&printer](const StageProgress& p) { printer(p); }, stop);
+        });
+        printer.end_line();
+        if (!done) {
+            print_error(done.error());
+            return kExitProblem;
+        }
+    } else if (!args.show) {
+        std::cout << "Brief belum berubah, jadi shot list yang tersimpan ditampilkan. Pakai --ulang untuk membuat "
+                     "ulang.\n\n";
+    }
+    auto list = load_shot_list(paths, args.project);
+    if (!list) {
+        print_error(list.error());
+        return kExitProblem;
+    }
+    std::cout << shot_list_markdown(*list, *brief);
+    if (!args.show) {
+        std::cout << "\nShot list tersimpan di " << paths.project_file(args.project, "shotlist.json").string()
+                  << ".\nBuka halaman Rencana Rekam di HP untuk mode Di Lokasi, atau simpan teks ini: travelcut "
+                     "shotlist "
+                  << args.project << " --tampil > shotlist.md\n";
+    }
+    return kExitOk;
+}
+
+int cmd_gaps(const Paths& paths, const Config& config, const GapsArgs& args, bool verbose) {
+    auto project = load_project(paths, args.project);
+    if (!project) {
+        print_error(project.error());
+        return kExitProblem;
+    }
+    auto log = project_logger(paths, args.project);
+    log->set_level(verbose ? spdlog::level::debug : spdlog::level::info);
+    ProgressPrinter printer;
+    auto done = with_interrupt([&](const std::stop_token& stop) {
+        return run_shot_job(
+            paths, config, {args.project, kGapJob, !args.no_ai, false}, *log,
+            [&printer](const StageProgress& p) { printer(p); }, stop);
+    });
+    printer.end_line();
+    if (!done) {
+        print_error(done.error());
+        return kExitProblem;
+    }
+    if (args.json) {
+        auto report = load_document<models::GapReport>(paths.project_file(args.project, "gap_report.json"));
+        if (!report) {
+            print_error(report.error());
+            return kExitProblem;
+        }
+        std::cout << nlohmann::json(*report).dump(2) << "\n";
+        return kExitOk;
+    }
+    auto text = read_text_file(paths.project_file(args.project, std::string(kGapReportMd)));
+    if (!text) {
+        print_error(text.error());
+        return kExitProblem;
+    }
+    std::cout << *text;
     return kExitOk;
 }
 

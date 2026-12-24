@@ -1,4 +1,4 @@
-import type { Job, Project } from '../api/types';
+import type { Brief, GapReport, Job, Project, ShotItem, ShotList } from '../api/types';
 
 export const project = (over: Partial<Project> = {}): Project => ({
   schema_version: 1,
@@ -73,4 +73,65 @@ export const serverInfo = (lan = false) => ({
         ca: { download_url: 'https://192.168.1.20:8080/ca.crt', fingerprint: 'AA:BB', qr_svg: '<svg/>' },
       }
     : {}),
+});
+
+export const brief = (over: Partial<Brief> = {}): Brief => ({
+  schema_version: 1,
+  destination: 'Pantai Contoh Fiktif',
+  start_date: '2026-07-10',
+  days: 2,
+  trip_type: 'syuting_penuh',
+  members: [{ name: 'Ayah Contoh', role: 'Ayah', age: 38 }],
+  activities: ['main pasir'],
+  equipment: ['HP'],
+  location_notes: 'Tiket Rp10.000.',
+  ...over,
+});
+
+export const shotItem = (over: Partial<ShotItem> = {}): ShotItem => ({
+  id: 'h1-establishing_pantai',
+  day: 1,
+  story_section: 'spot',
+  category: 'establishing',
+  priority: 'wajib',
+  min_duration_s: 6,
+  orientation: 'horizontal',
+  description: 'Pemandangan luas pantai',
+  tips: 'Rekam 10 detik tanpa bergerak.',
+  status: 'belum',
+  matched_clips: [],
+  template_item: 'establishing_pantai',
+  ...over,
+});
+
+export const shotList = (over: Partial<ShotList> = {}): ShotList => ({
+  schema_version: 1,
+  template_id: 'pantai',
+  revision: 1,
+  items: [
+    shotItem(),
+    shotItem({ id: 'h1-detail', category: 'detail', priority: 'bagus', description: 'Kerang di pasir', template_item: undefined }),
+    shotItem({ id: 'h2-kesan_keluarga', day: 2, category: 'penutup', description: 'Kesan keluarga', template_item: 'kesan_keluarga' }),
+  ],
+  tech_tips: ['Pasang penutup angin di mic.'],
+  safety: ['Anak selalu dalam jangkauan tangan.'],
+  ...over,
+});
+
+export const gapReport = (over: Partial<GapReport> = {}): GapReport => ({
+  schema_version: 1,
+  created_at: '2026-07-10T20:00:00Z',
+  shotlist_revision: 2,
+  days_with_footage: [1],
+  next_day: 2,
+  summary: 'Shot wajib terpenuhi 1 dari 2 (50%) untuk hari 1.',
+  fulfilled: ['h1-establishing_pantai'],
+  retake: [{ item_id: 'h1-detail', reason: 'goyang berat' }],
+  missing: [],
+  upcoming: ['h2-kesan_keluarga'],
+  checked_not_found: [],
+  imbalance: ['Shot reaksi baru 0%; idealnya minimal 15%.'],
+  suggestions: ['Ulangi "Kerang di pasir": goyang berat.', 'Hari ke-2: 1 shot wajib.'],
+  stats: { establishing: { count: 1, seconds: 10 } },
+  ...over,
 });

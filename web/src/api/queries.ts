@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, call } from './client';
-import type { Config, Job, Project, ProjectStatus, Theme } from './types';
+import type { Brief, Config, Job, Project, ProjectStatus, ShotList, Theme } from './types';
 
 export const keys = {
   projects: ['projects'] as const,
@@ -16,6 +16,10 @@ export const keys = {
   music: ['music'] as const,
   sample: ['sample'] as const,
   browse: (path: string) => ['browse', path] as const,
+  brief: (id: string) => ['project', id, 'brief'] as const,
+  shotlist: (id: string) => ['project', id, 'shotlist'] as const,
+  gapReport: (id: string) => ['project', id, 'gap-report'] as const,
+  shotTemplates: ['shot-templates'] as const,
 };
 
 export function useProjects() {
@@ -219,5 +223,76 @@ export function useChangeStatus(project: string) {
       void client.invalidateQueries({ queryKey: keys.project(project) });
       void client.invalidateQueries({ queryKey: keys.projects });
     },
+  });
+}
+
+// ---- Saran pengambilan footage (Fase 8)
+
+export function useShotTemplates() {
+  return useQuery({ queryKey: keys.shotTemplates, queryFn: () => call(api.GET('/api/shot-templates')), staleTime: 60_000 });
+}
+
+// `enabled`: only once the project says a brief exists (avoids an expected 404).
+export function useBrief(id: string, enabled = true) {
+  return useQuery({
+    enabled,
+    queryKey: keys.brief(id),
+    queryFn: () => optional(call(api.GET('/api/projects/{id}/brief', { params: { path: { id } } }))),
+  });
+}
+
+export function useSaveBrief(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (brief: Omit<Brief, 'schema_version' | 'trip_type'> & { trip_type?: Brief['trip_type'] }) =>
+      call(api.POST('/api/projects/{id}/brief', { params: { path: { id } }, body: brief as Brief })),
+    onSuccess: (brief) => {
+      client.setQueryData(keys.brief(id), brief);
+      void client.invalidateQueries({ queryKey: keys.shotlist(id) });
+      void client.invalidateQueries({ queryKey: keys.project(id) });
+    },
+  });
+}
+
+// `enabled`: only once the project says a list exists (avoids an expected 404).
+export function useShotList(id: string, enabled = true) {
+  return useQuery({
+    enabled,
+    queryKey: keys.shotlist(id),
+    queryFn: () => optional(call(api.GET('/api/projects/{id}/shotlist', { params: { path: { id } } }))),
+  });
+}
+
+export function useGenerateShotList(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (noAi: boolean) =>
+      call(api.POST('/api/projects/{id}/shotlist/generate', { params: { path: { id } }, body: { no_ai: noAi } })) as Promise<Job>,
+    onSuccess: () => void client.invalidateQueries({ queryKey: keys.project(id) }),
+  });
+}
+
+export function useSaveShotList(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (list: ShotList) => call(api.PUT('/api/projects/{id}/shotlist', { params: { path: { id } }, body: list })),
+    onSuccess: () => void client.invalidateQueries({ queryKey: keys.shotlist(id) }),
+  });
+}
+
+export function useGapReport(id: string, enabled = true) {
+  return useQuery({
+    enabled,
+    queryKey: keys.gapReport(id),
+    queryFn: () => optional(call(api.GET('/api/projects/{id}/gap-report', { params: { path: { id } } }))),
+  });
+}
+
+export function useRunGapReport(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (noAi: boolean) =>
+      call(api.POST('/api/projects/{id}/gap-report', { params: { path: { id } }, body: { no_ai: noAi } })) as Promise<Job>,
+    onSuccess: () => void client.invalidateQueries({ queryKey: keys.project(id) }),
   });
 }

@@ -4,6 +4,7 @@
 #include <format>
 
 #include "app/Pipeline.hpp"
+#include "app/ShotJobs.hpp"
 #include "core/Backup.hpp"
 #include "core/Document.hpp"
 #include "core/Logging.hpp"
@@ -41,7 +42,8 @@ Result<void> run_check(const Paths& paths, const Config& config, const models::J
 
 bool is_job_stage(std::string_view stage) {
     const auto names = pipeline_stage_names();
-    return stage == kAllStages || stage == kBackupJob || std::ranges::find(names, stage) != names.end();
+    return stage == kAllStages || stage == kBackupJob || stage == kShotListJob || stage == kGapJob ||
+           std::ranges::find(names, stage) != names.end();
 }
 
 Result<std::string> run_backup(const Paths& paths, const std::string& project_id, const std::string& target,
@@ -139,6 +141,10 @@ JobExecutor make_job_executor(const Paths& paths, std::function<Result<Config>()
         }
         if (job.stage == "check") {
             return run_check(paths, *config, job, progress, stop);
+        }
+        if (job.stage == kShotListJob || job.stage == kGapJob) {
+            auto log = project_logger(paths, job.project);
+            return run_shot_job(paths, *config, {job.project, job.stage, !job.no_ai, true}, *log, progress, stop);
         }
         PipelineRequest request;
         request.project = job.project;

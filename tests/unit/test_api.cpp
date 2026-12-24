@@ -9,9 +9,11 @@
 #include "app/Api.hpp"
 #include "app/JobExecutor.hpp"
 #include "app/SampleProject.hpp"
+#include "app/ShotJobs.hpp"
 #include "core/Document.hpp"
 #include "core/QualityChecker.hpp"
 #include "core/TimeUtil.hpp"
+#include "stages/ShotStages.hpp"
 #include "support/StageFixture.hpp"
 
 using namespace tc;
@@ -601,4 +603,216 @@ TEST_CASE("API sample project for the first-run tour", "[server][api]") {
     CHECK(no_samples.status == 404);
     CHECK(f.sample_calls == std::vector<bool>{false, false});
     CHECK(f.call("POST", "/api/sample-project", "[").status == 400);
+}
+
+namespace {
+
+const char* const kBriefJson = R"({"destination": "Pantai Contoh Fiktif", "start_date": "2026-07-10", "days": 2,
+  "members": [{"name": "Ayah Contoh", "role": "Ayah", "age": 38}], "activities": ["snorkeling"],
+  "location_notes": "Tiket Rp10.000."})";
+
+void make_beach(ApiFixture& f) {
+    auto p = load_project(f.paths, f.project);
+    REQUIRE(p);
+    p->theme = models::Theme::Beach;
+    REQUIRE(save_project(f.paths, *p));
+}
+
+}  // namespace
+
+TEST_CASE("shot list API: brief, generate, edit, tick, sync, export", "[server][api][shots]") {
+    ApiFixture f;
+    make_beach(f);
+    CHECK(f.call("GET", "/api/projects/trip/brief").status == 404);
+    CHECK(f.call("GET", "/api/projects/trip/shotlist").status == 404);
+    CHECK(f.call("POST", "/api/projects/trip/shotlist/generate").status == 404);  // no brief yet
+    CHECK(f.call("POST", "/api/projects/trip/brief", R"({"destination": 5})").status == 422);
+    CHECK(f.call("POST", "/api/projects/trip/brief", "{bukan json").status == 400);
+
+    const auto saved = f.call("POST", "/api/projects/trip/brief", kBriefJson);
+    REQUIRE(saved.status == 200);
+    CHECK(ApiFixture::body(saved).at("schema_version") == 1);
+    CHECK(ApiFixture::body(saved).at("trip_type") == "syuting_penuh");  // from the project
+    CHECK(ApiFixture::body(f.call("GET", "/api/projects/trip/brief")).at("days") == 2);
+
+    const auto job = f.call("POST", "/api/projects/trip/shotlist/generate", R"({"no_ai": true})");
+    REQUIRE(job.status == 202);
+    CHECK(ApiFixture::body(job).at("stage") == "shotlist");
+    CHECK(ApiFixture::body(job).at("no_ai") == true);
+    // The generic stage endpoint does not take shot jobs: they have their own.
+    CHECK(f.call("POST", "/api/projects/trip/stages/shotlist/run").status == 400);
+
+    // What the job would do.
+    {
+        auto ctx = f.ctx();
+        ShotPlanStage stage(
+            [](std::string_view) -> Result<std::unique_ptr<ILlmProvider>> {
+                return make_error(ErrorCode::Network, "tidak dipakai");
+            },
+            false);
+        REQUIRE(stage.run(ctx));
+    }
+    auto got = ApiFixture::body(f.call("GET", "/api/projects/trip/shotlist"));
+    CHECK(got.at("brief_changed") == false);
+    auto list = got.at("shotlist");
+    CHECK(list.at("revision") == 0);
+    CHECK(list.at("subtypes") == json::array({"pasir_putih"}));
+    const std::string first = list.at("items").at(0).at("id");
+
+    // Tick online.
+    auto ticked = f.call("PATCH", "/api/projects/trip/shotlist/items/" + first, R"({"checked": true, "note": "ok"})");
+    REQUIRE(ticked.status == 200);
+    CHECK(ApiFixture::body(ticked).at("revision") == 1);
+    CHECK(ApiFixture::body(ticked).at("items").at(0).at("checked") == true);
+    CHECK(f.call("PATCH", "/api/projects/trip/shotlist/items/" + first, R"({"warna": 1})").status == 400);
+    CHECK(f.call("PATCH", "/api/projects/trip/shotlist/items/" + first, R"({"checked": "ya"})").status == 400);
+    CHECK(f.call("PATCH", "/api/projects/trip/shotlist/items/hilang", R"({"checked": true})").status == 409);
+    // An old offline change for the same item loses against the newer online tick.
+    CHECK(f.call("PATCH", "/api/projects/trip/shotlist/items/" + first,
+                 R"({"checked": false, "changed_at": "2026-07-10T08:00:00Z"})")
+              .status == 409);
+
+    // Offline sync: several changes at once.
+    const auto second = list.at("items").at(1).at("id").get<std::string>();
+    const auto synced =
+        f.call("POST", "/api/projects/trip/shotlist/sync",
+               json{{"changes",
+                     {{{"item_id", second}, {"checked", true}, {"changed_at", "2030-01-01T00:00:00Z"}},
+                      {{"item_id", "hilang"}, {"checked", true}, {"changed_at", "2030-01-01T00:00:00Z"}}}}}
+                   .dump());
+    REQUIRE(synced.status == 200);
+    const auto sync_body = ApiFixture::body(synced);
+    CHECK(sync_body.at("applied") == 1);
+    CHECK(sync_body.at("conflicts").size() == 1);
+    CHECK(sync_body.at("shotlist").at("revision") == 2);
+    CHECK(f.call("POST", "/api/projects/trip/shotlist/sync", R"({"changes": 3})").status == 400);
+    CHECK(f.call("POST", "/api/projects/trip/shotlist/sync", R"({"changes": [{"checked": true}]})").status == 400);
+
+    // Edit the whole list: needs the current revision.
+    auto edited = sync_body.at("shotlist");
+    edited["items"][0]["description"] = "Reaksi kakak melihat laut biru";
+    auto put = f.call("PUT", "/api/projects/trip/shotlist", edited.dump());
+    REQUIRE(put.status == 200);
+    CHECK(ApiFixture::body(put).at("revision") == 3);
+    CHECK(f.call("PUT", "/api/projects/trip/shotlist", edited.dump()).status == 409);
+    auto broken = ApiFixture::body(put);
+    broken["items"] = json::array();
+    CHECK(f.call("PUT", "/api/projects/trip/shotlist", broken.dump()).status == 422);
+    broken["items"] = ApiFixture::body(put).at("items");
+    broken["items"].erase(0);
+    const auto invalid = f.call("PUT", "/api/projects/trip/shotlist", broken.dump());
+    CHECK(invalid.status == 422);
+    CHECK_THAT(invalid.body, ContainsSubstring("wajib"));
+
+    const auto md = f.call("GET", "/api/projects/trip/shotlist/export");
+    REQUIRE(md.status == 200);
+    CHECK(md.content_type == "text/markdown; charset=utf-8");
+    CHECK_THAT(md.body, ContainsSubstring("- [x]"));
+
+    // The brief changes: the GUI says the list is out of date.
+    auto longer = json::parse(kBriefJson);
+    longer["days"] = 3;
+    REQUIRE(f.call("POST", "/api/projects/trip/brief", longer.dump()).status == 200);
+    CHECK(ApiFixture::body(f.call("GET", "/api/projects/trip/shotlist")).at("brief_changed") == true);
+
+    const auto detail = ApiFixture::body(f.call("GET", "/api/projects/trip"));
+    CHECK(detail.at("shots").at("has_brief") == true);
+    CHECK(detail.at("shots").at("has_shotlist") == true);
+    CHECK_FALSE(detail.at("shots").contains("gap_report_at"));
+
+    const auto templates = ApiFixture::body(f.call("GET", "/api/shot-templates")).at("templates");
+    REQUIRE(templates.size() == 2);
+    CHECK(templates.at(1).at("id") == "pegunungan");
+    CHECK(templates.at(1).at("subtypes").size() == 6);
+}
+
+TEST_CASE("gap report API", "[server][api][shots]") {
+    ApiFixture f;
+    make_beach(f);
+    CHECK(f.call("GET", "/api/projects/trip/gap-report").status == 404);
+    CHECK(f.call("POST", "/api/projects/trip/gap-report").status == 404);  // no shot list
+    REQUIRE(f.call("POST", "/api/projects/trip/brief", kBriefJson).status == 200);
+    {
+        auto ctx = f.ctx();
+        ShotPlanStage stage(
+            [](std::string_view) -> Result<std::unique_ptr<ILlmProvider>> {
+                return make_error(ErrorCode::Network, "tidak dipakai");
+            },
+            false);
+        REQUIRE(stage.run(ctx));
+    }
+    const auto job = f.call("POST", "/api/projects/trip/gap-report", "{}");
+    REQUIRE(job.status == 202);
+    CHECK(ApiFixture::body(job).at("stage") == "evaluasi");
+    CHECK(ApiFixture::body(job).at("no_ai") == false);
+
+    REQUIRE(save_document(f.project_dir() / "scenes.json", models::SceneList{}));
+    {
+        auto ctx = f.ctx();
+        GapStage stage(
+            [](std::string_view) -> Result<std::unique_ptr<ILlmProvider>> {
+                return make_error(ErrorCode::Network, "tidak dipakai");
+            },
+            false);
+        REQUIRE(stage.run(ctx));
+    }
+    const auto got = ApiFixture::body(f.call("GET", "/api/projects/trip/gap-report"));
+    CHECK(got.at("report").at("shotlist_revision") == 1);
+    CHECK_THAT(got.at("markdown").get<std::string>(), ContainsSubstring("# Laporan kekurangan footage"));
+    CHECK(ApiFixture::body(f.call("GET", "/api/projects/trip")).at("shots").contains("gap_report_at"));
+}
+
+TEST_CASE("the job executor makes shot lists and evaluates footage", "[server][api][shots]") {
+    test::StageFixture f;
+    auto p = load_project(f.paths, f.project);
+    p->theme = models::Theme::Mountain;
+    REQUIRE(save_project(f.paths, *p));
+    auto executor = make_job_executor(f.paths, [&]() -> Result<Config> { return f.config; });
+    models::Job job;
+    job.project = f.project;
+    job.stage = "shotlist";
+    job.no_ai = true;
+    auto missing = executor(job, {}, {});
+    REQUIRE_FALSE(missing);
+    CHECK_THAT(missing.error().message, ContainsSubstring("Brief"));
+    models::Brief b;
+    b.destination = "Kebun teh contoh";
+    b.start_date = "2026-08-01";
+    b.days = 1;
+    b.members = {{"Ibu", "Ibu", 35}};
+    REQUIRE(save_brief(f.paths, f.project, b));
+    REQUIRE(executor(job, {}, {}));
+    auto list = load_shot_list(f.paths, f.project);
+    REQUIRE(list);
+    CHECK(list->subtypes == std::vector<std::string>{"kebun_teh"});
+    job.stage = "evaluasi";
+    auto gaps = executor(job, {}, {});
+    REQUIRE_FALSE(gaps);
+    CHECK_THAT(gaps.error().message, ContainsSubstring("--to analyze"));
+    CHECK(is_job_stage("shotlist"));
+    CHECK(is_job_stage("evaluasi"));
+    {
+        auto lock = lock_project(f.paths, f.project);
+        REQUIRE(lock);
+        auto busy = run_shot_job(f.paths, f.config, {f.project, kShotListJob, false, false}, *f.log, {}, {});
+        CHECK(busy.error().code == ErrorCode::Conflict);  // the CLI does not wait
+    }
+}
+
+TEST_CASE("publishing a project records its shot history", "[server][api][shots]") {
+    ApiFixture f;
+    REQUIRE(save_document(f.project_dir() / models::edit_plan_file("panduan_keluarga"), ApiFixture::valid_plan()));
+    models::SceneList scenes;
+    models::Scene s;
+    s.id = "s1";
+    s.clip_id = "a";
+    s.end_s = 40;
+    s.category = models::ShotCategory::Reaction;
+    scenes.scenes = {s};
+    REQUIRE(save_document(f.project_dir() / "scenes.json", scenes));
+    REQUIRE(f.call("PATCH", "/api/projects/trip/status", R"({"status": "tayang"})").status == 200);
+    auto history = load_document<models::ShotHistory>(f.paths.shot_history_file());
+    REQUIRE(history);
+    REQUIRE(history->videos.size() == 1);
+    CHECK(history->videos[0].used_s.at("reaksi") > 0);
 }

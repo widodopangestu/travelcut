@@ -5,6 +5,8 @@ add_executable(travelcut_unit_tests
   unit/test_analyze_stage.cpp
   unit/test_api.cpp
   unit/test_sample_project.cpp
+  unit/test_shot_core.cpp
+  unit/test_shot_stages.cpp
   unit/test_backup.cpp
   unit/test_clip_order.cpp
   unit/test_config.cpp

@@ -10,18 +10,20 @@ export function NextStepBox({
   stages,
   active,
   showPipelineLink,
+  shots,
 }: {
   project: Project;
   stages?: StageState[];
   active?: Job;
   showPipelineLink?: boolean;
+  shots?: { has_shotlist: boolean };
 }) {
   const live = useLiveEvents().latest[project.id];
   const current =
     active && live && live.job_id === active.id
       ? { ...active, current_stage: live.stage ?? active.current_stage, percent: live.percent ?? active.percent }
       : active;
-  const step = nextStep(project, stages, current);
+  const step = nextStep(project, stages, current, shots);
   const run = useRunStage(project.id);
   return (
     <section aria-label="Langkah berikutnya" className="rounded-lg border border-accent/40 bg-accent-soft p-3">
@@ -47,6 +49,11 @@ export function NextStepBox({
           >
             {step.runOnly.label}
           </button>
+        )}
+        {step.link && (
+          <Link to={step.link.to} className="btn">
+            {step.link.label}
+          </Link>
         )}
         {showPipelineLink && (
           <Link to={`/proyek/${project.id}`} className="btn">

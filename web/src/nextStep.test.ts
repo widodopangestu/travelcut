@@ -9,6 +9,16 @@ describe('next step', () => {
     expect(s.run).toEqual({ stage: 'semua', label: 'Proses semua tahap' });
     expect(s.runOnly?.stage).toBe('ingest');
   });
+  it('suggests a shot list before the trip', () => {
+    const s = nextStep({ status: 'rencana', id: 'p' }, allStages([]), undefined, { has_shotlist: false });
+    expect(s.link).toEqual({ to: '/proyek/p/rencana', label: 'Buat shot list' });
+    expect(s.text).toMatch(/mengimpor footage.*Belum berangkat\?/);
+    expect(s.run?.stage).toBe('semua');
+    expect(s.runOnly?.stage).toBe('ingest');
+    expect(nextStep({ status: 'rencana', id: 'p' }, allStages([]), undefined, { has_shotlist: true }).link).toBeUndefined();
+    expect(nextStep({ status: 'direkam', id: 'p' }, allStages([]), undefined, { has_shotlist: false }).link).toBeUndefined();
+  });
+
   it('continues at the first unfinished stage', () => {
     const s = nextStep({ status: 'rencana' }, allStages(['ingest', 'transcribe']));
     expect(s.text).toMatch(/Berikutnya: Analisis/);

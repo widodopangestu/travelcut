@@ -200,6 +200,29 @@ int main(int argc, char** argv) {
     check_cmd->add_flag("--json", check_args.json, "Tampilkan laporan dalam format JSON");
     tc::cli::localize(*check_cmd);
 
+    tc::cli::ShotListArgs shot_args;
+    auto* shot_cmd = app.add_subcommand(
+        "shotlist", "Buat shot list (daftar shot yang perlu direkam) dari brief trip, sebelum berangkat");
+    shot_cmd->group("PERINTAH");
+    shot_cmd->add_option("project", shot_args.project, "ID proyek");
+    shot_cmd->add_option("--brief", shot_args.brief_file,
+                         "File brief (YAML/JSON) yang disimpan dulu. Lihat contohnya dengan --contoh-brief");
+    shot_cmd->add_flag("--tanpa-ai", shot_args.no_ai, "Pakai template saja tanpa penyesuaian AI (cepat, tanpa Ollama)");
+    shot_cmd->add_flag("--tampil", shot_args.show, "Hanya tampilkan shot list yang tersimpan (beserta centangnya)");
+    shot_cmd->add_flag("--ulang", shot_args.again, "Buat ulang walaupun brief tidak berubah (centang tetap dibawa)");
+    shot_cmd->add_flag("--contoh-brief", shot_args.example, "Tampilkan contoh isi brief.yaml lalu keluar");
+    tc::cli::localize(*shot_cmd);
+
+    tc::cli::GapsArgs gaps_args;
+    auto* gaps_cmd = app.add_subcommand(
+        "gaps", "Evaluasi footage terhadap shot list: apa yang sudah ada, perlu diulang, dan saran untuk besok");
+    gaps_cmd->group("PERINTAH");
+    gaps_cmd->add_option("project", gaps_args.project, "ID proyek (footage harus sudah dianalisis)")->required();
+    gaps_cmd->add_flag("--tanpa-ai", gaps_args.no_ai,
+                       "Cocokkan berdasarkan jenis shot saja, tanpa AI (cepat, tanpa Ollama)");
+    gaps_cmd->add_flag("--json", gaps_args.json, "Tampilkan laporan dalam format JSON");
+    tc::cli::localize(*gaps_cmd);
+
     std::string status_project;
     std::string status_value;
     auto* status_cmd = app.add_subcommand("status", "Tampilkan atau ubah status proyek");
@@ -283,6 +306,12 @@ int main(int argc, char** argv) {
         return kExitUsage;
     }
 
+    // Printing the sample brief needs no data folder, so it must not create one.
+    if (shot_cmd->parsed() && shot_args.example) {
+        std::cout << tc::cli::example_brief_yaml();
+        return kExitOk;
+    }
+
     auto paths = prepare_data_dir(data_dir);
     if (!paths) {
         return kExitProblem;
@@ -318,6 +347,12 @@ int main(int argc, char** argv) {
     }
     if (render_cmd->parsed()) {
         return tc::cli::cmd_render(*paths, *config, render_args, verbose);
+    }
+    if (shot_cmd->parsed()) {
+        return tc::cli::cmd_shotlist(*paths, *config, shot_args, verbose);
+    }
+    if (gaps_cmd->parsed()) {
+        return tc::cli::cmd_gaps(*paths, *config, gaps_args, verbose);
     }
     if (check_cmd->parsed()) {
         return tc::cli::cmd_check(*paths, *config, check_args, verbose);

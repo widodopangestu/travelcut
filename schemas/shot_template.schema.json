@@ -1,0 +1,191 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/shot_template.schema.json",
+  "title": "data/shot_templates/<tema>.yaml",
+  "type": "object",
+  "definitions": {
+    "item": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "day": {
+          "type": "string",
+          "enum": [
+            "pertama",
+            "setiap",
+            "sekali",
+            "terakhir"
+          ]
+        },
+        "story_section": {
+          "type": "string",
+          "minLength": 1
+        },
+        "category": {
+          "$ref": "common.schema.json#/definitions/shot_category"
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "wajib",
+            "bagus",
+            "opsional"
+          ]
+        },
+        "min_duration_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "orientation": {
+          "type": "string",
+          "enum": [
+            "horizontal",
+            "vertikal",
+            "bebas"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tips": {
+          "type": "string"
+        },
+        "shorts": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "day",
+        "story_section",
+        "category",
+        "priority",
+        "description"
+      ]
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/definitions/schema_version"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$"
+    },
+    "theme": {
+      "$ref": "common.schema.json#/definitions/theme"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "best_time": {
+      "type": "string"
+    },
+    "tech_tips": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "safety": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "items": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/item"
+      }
+    },
+    "subtypes": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z0-9_]+$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "best_time": {
+            "type": "string"
+          },
+          "tech_tips": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "safety": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/item"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "keywords",
+          "items"
+        ]
+      }
+    },
+    "balance": {
+      "type": "object",
+      "properties": {
+        "min_share": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "per_day": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/definitions/shot_category"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "theme",
+    "name",
+    "items"
+  ]
+}

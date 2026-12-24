@@ -4,12 +4,18 @@ import { stageLabel, stages } from './stages';
 
 export interface NextStep {
   text: string;
+  link?: { to: string; label: string };
   run?: { stage: StageName; label: string };
   runOnly?: { stage: StageName; label: string };
 }
 
 // The "Langkah berikutnya" box: one clear next action from the project's state.
-export function nextStep(project: Pick<Project, 'status'>, states: StageState[] | undefined, active?: Job): NextStep {
+export function nextStep(
+  project: Pick<Project, 'status'> & { id?: string },
+  states: StageState[] | undefined,
+  active?: Job,
+  shots?: { has_shotlist: boolean },
+): NextStep {
   if (active) {
     const where = stageLabel(active.current_stage ?? active.stage);
     return {
@@ -25,12 +31,15 @@ export function nextStep(project: Pick<Project, 'status'>, states: StageState[] 
   const pending = stages.find((s) => !states.find((st) => st.name === s.name)?.done);
   if (pending) {
     const first = pending.name === 'ingest';
+    // Before the trip there is no footage yet: offer the shot list as well.
+    const planFirst = first && project.status === 'rencana' && shots && !shots.has_shotlist && project.id;
     return {
       text: first
-        ? 'Mulai dengan mengimpor footage: TravelCut membaca klip dan membuat salinan kecil (proxy) untuk diputar.'
+        ? `Mulai dengan mengimpor footage: TravelCut membaca klip dan membuat salinan kecil (proxy) untuk diputar.${planFirst ? ' Belum berangkat? Buat shot list dulu agar tidak ada shot penting yang terlewat.' : ''}`
         : `Berikutnya: ${pending.label}. ${pending.hint}`,
       run: { stage: 'semua', label: first ? 'Proses semua tahap' : 'Lanjutkan semua tahap' },
       runOnly: { stage: pending.name, label: `Hanya ${pending.label.toLowerCase()}` },
+      ...(planFirst ? { link: { to: `/proyek/${project.id}/rencana`, label: 'Buat shot list' } } : {}),
     };
   }
   switch (project.status) {

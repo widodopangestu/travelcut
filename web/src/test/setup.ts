@@ -1,9 +1,12 @@
 import '@testing-library/jest-dom/vitest';
+import 'fake-indexeddb/auto';
 import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+import { db } from '../offline/db';
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await Promise.all([db.lists.clear(), db.changes.clear(), db.conflicts.clear()]);
   localStorage.clear();
   vi.unstubAllGlobals();
   vi.useRealTimers();

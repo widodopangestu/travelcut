@@ -5,6 +5,35 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Fase 8 – Saran pengambilan footage
+- Brief trip (`brief.json`: tujuan, tanggal, anggota dengan peran dan umur, aktivitas,
+  peralatan, catatan lokasi, jenis tempat, zona waktu) dan template shot list
+  `data/shot_templates/pantai.yaml` (sub-tipe pasir putih, tebing, muara) dan `pegunungan.yaml`
+  (kebun teh, curug, danau, camping, bukit sunrise, kawah), lengkap dengan tips teknis dan
+  checklist keselamatan. Template sendiri bisa ditaruh di `<DATA>/data/shot_templates/`.
+- ShotPlanner: shot list dari template, disesuaikan AI (`prompts/shot_plan.md`), divalidasi
+  (shot wajib tetap ada, batas per hari, trip santai = Shorts vertikal, tanpa harga/jam
+  buka/jarak yang tidak ada di catatan pengguna), diperbaiki maksimal 3 kali, dan kembali ke
+  template dengan peringatan jika AI gagal. Nama keluarga tidak pernah dikirim ke AI.
+- Evaluasi footage: ShotClassifier (hari rekam, orientasi, ucapan, jenis shot; AI
+  `shot_classify` untuk scene tanpa jenis), ShotMatcher (AI `shot_match` memilih di antara
+  kandidat), laporan kekurangan dengan saran untuk besok (`prompts/gap_report.md`), statistik
+  jenis shot, dan `gap_report.md`.
+- Riwayat shot (`<DATA>/data/shot_history.json`) dicatat saat status proyek menjadi Tayang dan
+  dipakai shot list trip berikutnya.
+- CLI `travelcut shotlist` (`--brief`, `--contoh-brief`, `--tanpa-ai`, `--tampil`, `--ulang`)
+  dan `travelcut gaps` (`--tanpa-ai`, `--json`).
+- Endpoint: `GET/POST /brief`, `GET/PUT /shotlist`, `POST /shotlist/generate`,
+  `PATCH /shotlist/items/{item}`, `POST /shotlist/sync`, `GET /shotlist/export`,
+  `GET/POST /gap-report`, `GET /api/shot-templates`; detail proyek memuat `shots`.
+- Frontend: halaman Rencana Rekam, mode Di Lokasi (PWA yang bisa dipasang, tetap jalan tanpa
+  sinyal: shot list dan centang disimpan di IndexedDB lewat Dexie lalu disinkronkan otomatis,
+  bentrok ditampilkan), dan Evaluasi Footage. Kotak Langkah berikutnya menawarkan shot list
+  untuk proyek yang belum berangkat.
+- Panduan `docs/panduan/08-saran-footage.md` dan istilah baru di glosarium.
+- Diuji dengan Ollama sungguhan (qwen2.5:7b, CPU): AI cukup mengirim perubahan terhadap template,
+  sehingga shot list jadi dalam ±2 menit, bukan melewati batas waktu.
+
 ### Fase 7B – Tampilan web
 - Frontend di `web/` (React 19, Vite, TypeScript, Tailwind 4, TanStack Query, React Router),
   bahasa Indonesia, tema terang/gelap/ikut sistem, tiga ukuran teks, responsif sampai 375 px,

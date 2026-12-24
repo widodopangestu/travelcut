@@ -1,0 +1,97 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/llm/shot_plan.schema.json",
+  "title": "Jawaban LLM untuk prompts/shot_plan.md",
+  "description": "Hanya perubahan terhadap shot list template; shot yang tidak disebut dipakai apa adanya.",
+  "type": "object",
+  "properties": {
+    "changes": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "description": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 200
+          },
+          "tips": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "remove": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      }
+    },
+    "added": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "establishing",
+              "detail",
+              "reaksi",
+              "bicara_ke_kamera",
+              "perjalanan",
+              "kuliner",
+              "transisi",
+              "timelapse",
+              "drone",
+              "penutup"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "bagus",
+              "opsional"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 200
+          },
+          "tips": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "day",
+          "category",
+          "priority",
+          "description",
+          "tips"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "changes",
+    "added"
+  ]
+}

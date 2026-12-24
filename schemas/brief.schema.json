@@ -66,6 +66,19 @@
     },
     "trip_type": {
       "$ref": "common.schema.json#/definitions/trip_type"
+    },
+    "subtypes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9_]+$"
+      },
+      "uniqueItems": true
+    },
+    "utc_offset_h": {
+      "type": "number",
+      "minimum": -12,
+      "maximum": 14
     }
   },
   "additionalProperties": false,

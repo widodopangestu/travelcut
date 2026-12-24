@@ -10,6 +10,7 @@
 #include "core/QualityChecker.hpp"
 #include "core/TimeUtil.hpp"
 #include "stages/QualityStage.hpp"
+#include "stages/ShotStages.hpp"
 
 namespace fs = std::filesystem;
 
@@ -95,6 +96,11 @@ Result<models::Project> change_project_status(const Paths& paths, const std::str
     }
     if (auto saved = save_project(paths, *project); !saved) {
         return tl::unexpected(saved.error());
+    }
+    if (status == models::ProjectStatus::Published) {
+        // Teaches the next shot list which shots this channel really uses. Not fatal: the status
+        // change is what the user asked for.
+        (void)record_shot_history(paths, project_id);
     }
     return *project;
 }

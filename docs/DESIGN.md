@@ -1313,3 +1313,79 @@ Bagian ini diisi oleh Claude Code selama pengembangan: keputusan yang menyimpang
 12. **E2E**: Playwright menjalankan dua `travelcut-server` sendiri (satu per proyek browser, folder data kosong, folder kerja tanpa `samples/`) lewat `globalSetup`, bukan `webServer`: pemeriksaan port bawaan Playwright menggantung di WSL2 *mirrored* karena koneksi ke port localhost yang tertutup tidak ditolak. Alur E2E berhenti setelah Impor footage agar tidak butuh model whisper, GPU, internet, atau Ollama. E2E menemukan dua masalah tata letak di 375 px (menu header dan tooltip tersembunyi melebarkan halaman, grid Klip & Scene) yang sudah diperbaiki; test memeriksa tidak ada scroll horizontal.
 13. **Status proyek** bisa diubah dari halaman Pipeline (kotak Langkah berikutnya menyuruh mengubahnya), memakai `PATCH /api/projects/{id}/status` dari Fase 7A beserta aturan pemeriksa kualitas Fase 6B.
 14. **Perbaikan bug: alamat Ollama yang menggantung.** Saat verifikasi, test integrasi "analyze tanpa Ollama" (port 9) gagal di WSL2 *mirrored*: koneksi menggantung 142 detik lalu dilaporkan sebagai "Ollama tidak menjawab dalam 300 detik". Hal yang sama terjadi pada IP LAN yang mati. `CprHttpClient` kini memakai `ConnectTimeout` maksimal 10 detik, dan timeout saat menyambung dipetakan ke `ErrorCode::Network` ("tidak bisa dihubungi … cek dengan: travelcut doctor"); hanya timeout saat menunggu jawaban yang tetap `Timeout`.
+
+
+**2026-12-19 – Fase 8 (saran pengambilan footage).**
+
+1. **Urutan roadmap**: rancangan menaruh Fase 8 di M4 setelah 7C dan 12. Fase ini dikerjakan lebih dulu atas permintaan pengguna. Akibatnya, `shot_plan` dan `gap_report` (routing `premium`) memakai `config.llm.fallback` lewat `LlmProviders::for_task`, karena ManualProvider/LlmRouter baru ada di Fase 12. Setelah Fase 12, keduanya otomatis mengikuti routing.
+2. **Template**: `defaults/data/shot_templates/{pantai,pegunungan}.yaml` disalin ke `<DATA>/data/shot_templates/`. Isinya:
+   - item dengan `day` = `pertama`/`setiap`/`sekali`/`terakhir` (`sekali` = hari ke-2 jika trip ≥ 3 hari);
+   - sub-tipe dengan kata kunci;
+   - `balance` (porsi minimal per jenis shot, jenis yang wajib ada tiap hari).
+
+   Jenis tempat dipilih dari brief, atau dari kata kunci di tujuan, aktivitas, dan catatan. Tema "lainnya" belum punya template; pesannya menjelaskan cara menambahkannya. Template tidak berisi fakta lokasi.
+3. **ShotPlanner**:
+   - Jawaban LLM hanya berisi **perubahan** terhadap shot list template: `changes` (deskripsi/tips baru, atau `remove` untuk shot bukan wajib, berdasarkan id) dan `added` (maksimal 5 shot baru). Shot yang tidak disebut dipakai apa adanya.
+     - Alasannya: uji coba dengan Ollama sungguhan (qwen2.5:7b di CPU, ±7 token/detik) melewati batas 300 detik ketika LLM harus menulis ulang seluruh daftar (±2.000 token). Dengan format perubahan, jawaban selesai dalam 125–166 detik dan langsung valid.
+     - Shot wajib juga tidak mungkin hilang tanpa sengaja.
+     - Id dibuat program (`h<hari>-<template_item>` atau `h<hari>-<kata awal deskripsi>`), supaya centang tetap terbawa saat shot list dibuat ulang.
+   - Hasil uji (data fiktif, kebun teh + curug, 2 hari):
+     - tips berisi cara merekam;
+     - anggota disebut dengan perannya;
+     - tidak ada fakta karangan.
+   - Kekurangan model 7b: kadang mengusulkan shot yang mirip shot yang sudah ada atau timelapse orang bermain. Pengguna memperbaikinya di Rencana Rekam. Kualitasnya diukur nanti dengan model premium (Fase 12) dan `travelcut eval` (Fase 15).
+   - Validator (`core/ShotListRules`) memeriksa:
+     - shot wajib dari template tetap ada di hari yang sama;
+     - hari dalam rentang;
+     - durasi 0–120 detik;
+     - maksimal 20 shot per hari;
+     - trip santai maksimal 12 shot vertikal;
+     - fakta karangan: regex harga (Rp/ribu/rb/juta), jarak/ketinggian (km/mdpl), dan jam hanya bila kalimatnya menyebut buka/tutup/tiket/loket. Fakta yang sama persis dengan catatan pengguna atau template diizinkan.
+   - Masalahnya dikirim balik ke LLM, maksimal 3 kali. Bila tetap tidak valid, dipakai shot list template dengan peringatan yang menyebut sebabnya.
+   - Prompt hanya menerima peran dan umur anggota, tanpa nama.
+   - Membuat ulang menyimpan versi lama sebagai `shotlist.prev.json` dan membawa centang/catatan item ber-id sama.
+4. **Hari rekam**: `recorded_at` disimpan dalam UTC, jadi brief mendapat `utc_offset_h` (bawaan 7/WIB; GUI menawarkan WIB/WITA/WIT). Waktu sebelum trip dihitung hari 1, sesudah trip dihitung hari terakhir. Jam kamera yang dikoreksi (`recorded_at_corrected`, Fase 2) didahulukan.
+5. **Pencocokan**:
+   - Kandidat dipilih tanpa AI berdasarkan:
+     - jenis shot yang sama (drone dihitung establishing; scene dengan ucapan ≥ 50% tanpa jenis dianggap bicara ke kamera);
+     - hari yang sama (hari tak diketahui cocok ke hari mana pun);
+     - satu scene hanya untuk satu item;
+     - item wajib dipilih lebih dulu.
+   - Scene yang memenuhi durasi, orientasi, dan tanpa masalah berat → **sudah**. Hanya ada yang kurang → **perlu ulang** dengan alasannya (dipakai di saran dan mode Di Lokasi). Tidak ada → **belum**.
+   - Dengan AI:
+     - `shot_match` memilih di antara maksimal 8 kandidat (atau menolak semuanya dengan alasan);
+     - `shot_classify` hanya untuk scene yang belum punya jenis;
+     - kegagalan LLM tidak menggagalkan evaluasi: hasil berbasis aturan dipakai dan alasannya dicatat di log.
+6. **Laporan kekurangan**:
+   - `gap_report.json` ditambah `next_day`, `upcoming` (shot hari yang belum lewat), `checked_not_found` (dicentang di lokasi tetapi tidak ditemukan), `stats`, `summary`, dan `shotlist_revision`.
+   - Saran dibuat program (maksimal 6). `gap_report` LLM hanya menulis ulang ringkasan dan saran, dan harus lolos cek fakta yang sama dengan ShotPlanner (maksimal 3 percobaan).
+   - Status tiap shot ditulis kembali ke `shotlist.json`.
+7. **Sinkronisasi offline**:
+   - Perubahan dari HP berupa `{item_id, checked?, note?, changed_at}`, diterapkan per item berurutan waktu.
+   - Perubahan yang lebih tua dari `updated_at` server dengan nilai berbeda → bentrok (nilai server dipakai, HP diberi tahu). Item yang sudah tidak ada → bentrok.
+   - `PUT /shotlist` (edit seluruh daftar) harus menyebut `revision` yang tersimpan (409 jika tidak).
+   - Semua penulisan `shotlist.json` (GUI, HP, evaluasi, pembuatan ulang) memakai kunci pendek `work/<proyek>/shotlist.lock`, bukan kunci proyek. Dengan begitu centang tetap bisa disimpan saat video sedang dirender, dan centang yang masuk selama evaluasi tidak tertimpa (ada test regresinya).
+8. **Job**:
+   - "shotlist" dan "evaluasi" adalah jenis job di luar pipeline (`app/ShotJobs`, dipakai CLI dan server). `POST …/stages/{stage}/run` menolaknya karena keduanya punya endpoint sendiri.
+   - `Job` mendapat `no_ai`.
+   - Field baru di `brief`, `shotlist`, `gap_report`, dan `jobs` semuanya opsional, jadi `schema_version` tetap 1 dan file lama tetap valid tanpa migrasi.
+9. **Riwayat shot**:
+   - `<DATA>/data/shot_history.json` diisi saat status proyek menjadi Tayang (CLI atau GUI), satu entri per proyek (diganti jika dicatat ulang).
+   - Isinya detik per jenis shot di rencana edit akhir (irisan segmen dengan scene) dan jumlah shot wajib yang terpenuhi.
+   - Prompt `shot_plan` menerima ringkasan 5 video terakhir bertema sama.
+   - Kegagalan mencatat tidak menggagalkan perubahan status.
+10. **API tambahan**: `GET /api/projects/{id}/brief`, `GET /api/shot-templates` (jenis tempat untuk formulir), dan `shots` di detail proyek (`has_brief`, `has_shotlist`, `gap_report_at`) supaya GUI tidak meminta file yang belum ada. `trip_type` brief diambil dari proyek bila tidak diisi.
+11. **PWA**:
+   - vite-plugin-pwa (`generateSW`) hanya menyimpan app shell; `/api`, `/media`, `/ws`, dan `/ca.crt` tidak pernah dilayani dari cache.
+   - Data mode Di Lokasi disimpan aplikasi sendiri di IndexedDB lewat Dexie: salinan shot list, antrean perubahan, dan bentrok.
+   - Centang langsung tampil, lalu dikirim saat online. Pengiriman diulang tiap 30 detik selama ada yang menunggu, karena sinyal lemah tidak selalu memicu event `online`.
+   - Mode Di Lokasi punya bingkai sendiri yang ringan, tanpa menu dan WebSocket.
+   - Service worker hanya dipasang di secure context (localhost, atau HTTPS mode LAN dengan CA lokal terpasang).
+   - Ikon PNG dibuat dari `favicon.svg` dengan ImageMagick dan di-commit.
+   - `npm audit` melaporkan kerentanan sedang di `minimatch` milik workbox-build. Paket itu hanya dipakai saat build dan tidak dikirim ke browser.
+12. **Verifikasi PWA**:
+   - E2E Playwright (1366 px dan 375 px) menguji brief → shot list → mode Di Lokasi → service worker aktif → offline → muat ulang → centang dan catatan → online → tersinkron ke server.
+   - Mode LAN diuji manual dengan Chromium yang mempercayai sertifikat server (SPKI): token menjadi cookie, secure context, service worker aktif dan mengendalikan halaman, API tetap berjalan, halaman terbuka offline.
+   - HP sungguhan belum diuji (lihat catatan 7A no. 13).
+13. **Belum terpenuhi**: kriteria selesai "shot list dipakai di trip nyata, laporan kekurangan muncul malam harinya" butuh trip sungguhan oleh pengguna.
+

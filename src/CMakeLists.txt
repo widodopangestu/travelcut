@@ -5,6 +5,7 @@ add_library(travelcut_core STATIC
   app/SampleProject.cpp
   app/Api.cpp
   app/JobExecutor.cpp
+  app/ShotJobs.cpp
   app/JobManager.cpp
   app/ManualTasks.cpp
   app/Pipeline.cpp
@@ -40,6 +41,10 @@ add_library(travelcut_core STATIC
   core/QualityStandard.cpp
   core/Schema.cpp
   core/Sha256.cpp
+  core/ShotEvaluation.cpp
+  core/ShotListRules.cpp
+  core/ShotSync.cpp
+  core/ShotTemplate.cpp
   core/Speech.cpp
   core/StoryInput.cpp
   core/Subtitles.cpp
@@ -70,6 +75,7 @@ add_library(travelcut_core STATIC
   stages/PlanStage.cpp
   stages/PublishStages.cpp
   stages/QualityStage.cpp
+  stages/ShotStages.cpp
   stages/RenderStage.cpp
   stages/StageRunner.cpp
   stages/TranscribeStage.cpp)

@@ -18,20 +18,22 @@ import { useLiveEvents } from '../hooks/JobEventsContext';
 import { estimateRemainingS, formatDuration } from '../hooks/useEta';
 import { jobStatusLabel, stageLabel, stages, statusLabel } from '../stages';
 
-export function ProjectTabs({ id, current }: { id: string; current: 'pipeline' | 'klip' }) {
+export function ProjectTabs({ id, current }: { id: string; current: 'pipeline' | 'klip' | 'rencana' | 'evaluasi' }) {
   const tab = (to: string, label: string, active: boolean) => (
     <Link
       to={to}
       aria-current={active ? 'page' : undefined}
-      className={`rounded-t-lg border-b-2 px-4 py-2 text-sm font-medium ${active ? 'border-accent text-accent' : 'border-transparent hover:border-line'}`}
+      className={`shrink-0 whitespace-nowrap rounded-t-lg border-b-2 px-3 py-2 text-sm font-medium sm:px-4 ${active ? 'border-accent text-accent' : 'border-transparent hover:border-line'}`}
     >
       {label}
     </Link>
   );
   return (
     <nav aria-label="Bagian proyek" className="mb-5 flex gap-1 overflow-x-auto border-b border-line">
+      {tab(`/proyek/${id}/rencana`, 'Rencana Rekam', current === 'rencana')}
       {tab(`/proyek/${id}`, 'Pipeline', current === 'pipeline')}
       {tab(`/proyek/${id}/klip`, 'Klip & Scene', current === 'klip')}
+      {tab(`/proyek/${id}/evaluasi`, 'Evaluasi', current === 'evaluasi')}
     </nav>
   );
 }
@@ -232,7 +234,7 @@ export function Pipeline() {
       </>
     );
   }
-  const { project, stages: states, active_job: active, renders } = detail.data;
+  const { project, stages: states, active_job: active, renders, shots } = detail.data;
   return (
     <>
       <BackLink to="/">Semua proyek</BackLink>
@@ -242,7 +244,7 @@ export function Pipeline() {
       <ProjectTabs id={id} current="pipeline" />
       {active && <ActiveJob job={active} event={live} />}
       <div className="mb-5">
-        <NextStepBox project={project} stages={states} active={active} />
+        <NextStepBox project={project} stages={states} active={active} shots={shots} />
       </div>
       <section className="card mb-5" aria-label="Tahap pipeline">
         <h2 className="mb-1 font-semibold">Tahap</h2>

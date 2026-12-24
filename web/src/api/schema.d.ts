@@ -912,6 +912,433 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/shot-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Template shot list yang tersedia beserta sub-tipenya (untuk isian brief) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ShotTemplates"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/brief": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Brief trip proyek */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["brief.schema"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /** Simpan brief trip (tujuan, tanggal, anggota, aktivitas, catatan lokasi). trip_type bawaan dari proyek */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["brief.schema"];
+                };
+            };
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["brief.schema"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Invalid"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/shotlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Shot list proyek dan apakah brief sudah berubah sejak dibuat */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ShotListResponse"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        /** Simpan shot list yang diedit. revision harus sama dengan yang tersimpan (409 jika diubah perangkat lain) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["shotlist.schema"];
+                };
+            };
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["shotlist.schema"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Invalid"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/shotlist/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Buat shot list dari template dan brief (disesuaikan AI kecuali no_ai), sebagai job */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @description Hanya aturan dan template, tanpa LLM */
+                        no_ai?: boolean;
+                    };
+                };
+            };
+            responses: {
+                202: components["responses"]["Accepted"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/shotlist/items/{item}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Centang atau beri catatan satu shot. Perubahan yang lebih lama dari perubahan di server ditolak (409) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                    /** @description id item shot, misalnya h1-establishing_pantai */
+                    item: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        checked?: boolean;
+                        note?: string;
+                        /** @description Kapan perubahan dibuat di HP (ISO-8601). Kosong = sekarang. */
+                        changed_at?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["shotlist.schema"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        trace?: never;
+    };
+    "/api/projects/{id}/shotlist/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Kirim perubahan mode Di Lokasi yang dibuat saat offline. Perubahan terbaru menang; yang bentrok dikembalikan di conflicts */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        changes: ({
+                            checked?: boolean;
+                            note?: string;
+                            /** @description Kapan perubahan dibuat di HP (ISO-8601). Kosong = sekarang. */
+                            changed_at?: string;
+                        } & {
+                            item_id: string;
+                        })[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ShotSyncResult"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/shotlist/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Shot list sebagai checklist Markdown (untuk dicetak atau dibagikan) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/markdown": string;
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/gap-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Laporan kekurangan footage terakhir beserta versi Markdown-nya */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Berhasil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GapReportResponse"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /** Evaluasi footage terhadap shot list (setelah analisis), sebagai job */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID proyek */
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @description Hanya aturan dan template, tanpa LLM */
+                        no_ai?: boolean;
+                    };
+                };
+            };
+            responses: {
+                202: components["responses"]["Accepted"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/backup": {
         parameters: {
             query?: never;
@@ -1759,6 +2186,11 @@ export interface components {
             stages?: components["schemas"]["StageState"][];
             active_job?: components["schemas"]["items"];
             renders: components["schemas"]["RenderOutput"][];
+            shots?: {
+                has_brief: boolean;
+                has_shotlist: boolean;
+                gap_report_at?: string;
+            };
         };
         JobList: {
             jobs: components["schemas"]["items"][];
@@ -1827,6 +2259,37 @@ export interface components {
             plan: components["schemas"]["edit_plan.schema"];
             issues?: Record<string, never>[];
         };
+        Brief: components["schemas"]["brief.schema"];
+        ShotList: components["schemas"]["shotlist.schema"];
+        GapReport: components["schemas"]["gap_report.schema"];
+        ShotListResponse: {
+            shotlist: components["schemas"]["shotlist.schema"];
+            /** @description Brief sudah berubah sejak shot list dibuat */
+            brief_changed: boolean;
+        };
+        ShotSyncResult: {
+            shotlist: components["schemas"]["shotlist.schema"];
+            applied: number;
+            conflicts: {
+                item_id: string;
+                reason: string;
+            }[];
+        };
+        GapReportResponse: {
+            report: components["schemas"]["gap_report.schema"];
+            markdown: string;
+        };
+        ShotTemplates: {
+            templates: {
+                id: string;
+                theme: string;
+                name: string;
+                subtypes: {
+                    id: string;
+                    name: string;
+                }[];
+            }[];
+        };
         schema_version: number;
         /** @enum {string} */
         theme: "pantai" | "pegunungan" | "lainnya";
@@ -1872,6 +2335,7 @@ export interface components {
             format?: components["schemas"]["id"];
             target?: string;
             verify?: boolean;
+            no_ai?: boolean;
             error_detail?: string;
         };
         /** work/<proyek>/clips.json */
@@ -2005,6 +2469,86 @@ export interface components {
             music_credits?: string;
             generated_by?: components["schemas"]["generated_by"];
             warnings?: string[];
+        };
+        /** work/<proyek>/brief.json */
+        "brief.schema": {
+            schema_version: components["schemas"]["schema_version"];
+            destination: string;
+            location_id?: string;
+            start_date: components["schemas"]["date"];
+            days: number;
+            members: {
+                name: string;
+                role: string;
+                age?: number;
+            }[];
+            activities?: string[];
+            equipment?: string[];
+            location_notes?: string;
+            trip_type: components["schemas"]["trip_type"];
+            subtypes?: string[];
+            utc_offset_h?: number;
+        };
+        /** work/<proyek>/shotlist.json */
+        "shotlist.schema": {
+            schema_version: components["schemas"]["schema_version"];
+            template_id?: string;
+            subtypes?: string[];
+            revision?: number;
+            updated_at?: components["schemas"]["timestamp"];
+            brief_hash?: string;
+            tech_tips?: string[];
+            safety?: string[];
+            warnings?: string[];
+            items: {
+                id: components["schemas"]["id"];
+                day: number;
+                story_section?: string;
+                category: components["schemas"]["shot_category"];
+                /** @enum {string} */
+                priority: "wajib" | "bagus" | "opsional";
+                min_duration_s?: number;
+                /** @enum {string} */
+                orientation?: "horizontal" | "vertikal" | "bebas";
+                description: string;
+                tips?: string;
+                /** @enum {string} */
+                status: "belum" | "sudah" | "perlu_ulang";
+                matched_clips?: components["schemas"]["id"][];
+                checked?: boolean;
+                checked_at?: components["schemas"]["timestamp"];
+                note?: string;
+                updated_at?: components["schemas"]["timestamp"];
+                template_item?: string;
+                match_reason?: string;
+            }[];
+            generated_by?: components["schemas"]["generated_by"];
+        };
+        /** work/<proyek>/gap_report.json */
+        "gap_report.schema": {
+            schema_version: components["schemas"]["schema_version"];
+            created_at: components["schemas"]["timestamp"];
+            shotlist_revision?: number;
+            days_with_footage?: number[];
+            next_day?: number;
+            summary?: string;
+            fulfilled: components["schemas"]["id"][];
+            retake: {
+                item_id: components["schemas"]["id"];
+                reason: string;
+            }[];
+            missing: components["schemas"]["id"][];
+            upcoming?: components["schemas"]["id"][];
+            checked_not_found?: components["schemas"]["id"][];
+            imbalance?: string[];
+            stats?: {
+                [key: string]: {
+                    count: number;
+                    seconds: number;
+                };
+            };
+            suggestions: string[];
+            generated_by?: components["schemas"]["generated_by"];
         };
         /** music/music_library.json */
         "music_library.schema": {

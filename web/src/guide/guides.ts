@@ -51,6 +51,9 @@ export const pageHelp: Record<string, HelpTopic> = {
   pengaturan: { file: '07b-gui.md', section: 'Pengaturan' },
   glosarium: { file: '07b-glosarium.md' },
   tur: { file: '07b-gui.md', section: 'Tur pertama' },
+  rencana: { file: '08-saran-footage.md', section: 'Membuat shot list' },
+  lokasi: { file: '08-saran-footage.md', section: 'Mode Di Lokasi' },
+  evaluasi: { file: '08-saran-footage.md', section: 'Evaluasi malam hari' },
 };
 
 export interface GlossaryEntry {

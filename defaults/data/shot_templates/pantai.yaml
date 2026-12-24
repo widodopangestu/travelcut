@@ -1,0 +1,242 @@
+# Template shot list untuk trip pantai.
+# ShotPlanner memakai item di bawah lalu menyesuaikannya dengan brief trip. Anda boleh mengubah
+# file ini di folder data; salinan aslinya ada di program.
+#
+# day: pertama | setiap | sekali | terakhir
+#   sekali = satu kali di hari kunjungan utama (hari ke-2 jika trip >= 3 hari, selain itu hari ke-1)
+# shorts: true = ikut di shot list ringkas trip santai (direkam vertikal untuk Shorts)
+schema_version: 1
+id: pantai
+theme: pantai
+name: Pantai
+best_time: "07.00–09.00 dan 15.30 sampai matahari terbenam; siang hari cahaya terlalu keras."
+tech_tips:
+  - "Pasang penutup bulu (deadcat) di mic: angin pantai membuat suara bergemuruh."
+  - "Lindungi kamera dari pasir dan air asin; lap lensa dengan kain kering sebelum merekam."
+  - "Kunci eksposur di langit saat sunset supaya warnanya tidak pucat."
+  - "Tahan setiap shot minimal 5 detik tanpa bergerak, lalu baru geser pelan jika perlu."
+  - "Rekam sebagian besar horizontal untuk video utama; beberapa momen lucu juga vertikal untuk Shorts."
+safety:
+  - "Anak selalu dalam jangkauan tangan orang dewasa di dekat air, walaupun ombak terlihat kecil."
+  - "Perhatikan bendera atau papan larangan berenang dan tanya petugas pantai bila ada."
+  - "Jangan merekam sambil berjalan mundur ke arah air."
+  - "Bawa topi, tabir surya, dan air minum; istirahat di tempat teduh tiap jam."
+  - "Kamera maksimal sekitar 2 jam per hari; anak yang tidak mau direkam tidak dipaksa."
+balance:
+  min_share:
+    reaksi: 0.15
+    detail: 0.15
+    establishing: 0.1
+  per_day: [establishing, reaksi]
+items:
+  - id: perjalanan_berangkat
+    day: pertama
+    story_section: perjalanan
+    category: perjalanan
+    priority: wajib
+    min_duration_s: 5
+    orientation: horizontal
+    description: "Perjalanan menuju pantai: jalan, kendaraan, atau suasana di dalam mobil."
+    tips: "Rekam 5–10 detik dari jendela; tempelkan kamera ke kaca agar tidak goyang."
+  - id: reaksi_melihat_laut
+    day: pertama
+    story_section: hook
+    category: reaksi
+    priority: wajib
+    min_duration_s: 3
+    orientation: horizontal
+    description: "Reaksi anak saat pertama kali melihat laut."
+    tips: "Siapkan kamera sebelum tiba dan rekam wajah anak, bukan lautnya."
+    shorts: true
+  - id: establishing_pantai
+    day: setiap
+    story_section: spot
+    category: establishing
+    priority: wajib
+    min_duration_s: 6
+    orientation: horizontal
+    description: "Pemandangan luas pantai dari tempat tinggi atau ujung pantai."
+    tips: "Rekam 10 detik tanpa bergerak, kamera dipegang dua tangan atau di tripod."
+  - id: lari_ke_ombak
+    day: sekali
+    story_section: spot
+    category: reaksi
+    priority: wajib
+    min_duration_s: 4
+    orientation: horizontal
+    description: "Anak berlari ke ombak lalu lari kembali sambil tertawa."
+    tips: "Rekam dari samping dengan jarak aman; mulai merekam sebelum anak berlari."
+    shorts: true
+  - id: jejak_kaki
+    day: sekali
+    story_section: spot
+    category: detail
+    priority: bagus
+    min_duration_s: 3
+    orientation: horizontal
+    description: "Close-up jejak kaki di pasir yang tersapu ombak."
+    tips: "Kamera rendah dekat pasir; tunggu satu ombak menyapu jejak."
+  - id: detail_pasir_kerang
+    day: sekali
+    story_section: spot
+    category: detail
+    priority: opsional
+    min_duration_s: 3
+    orientation: horizontal
+    description: "Detail kerang, butiran pasir, atau air jernih di tangan anak."
+    tips: "Fokus dekat; matikan zoom digital."
+  - id: istana_pasir
+    day: sekali
+    story_section: spot
+    category: reaksi
+    priority: bagus
+    min_duration_s: 6
+    orientation: horizontal
+    description: "Membuat istana pasir bersama, dari awal sampai jadi."
+    tips: "Rekam beberapa potongan pendek, ditambah satu shot hasil akhir dengan wajah bangga."
+    shorts: true
+  - id: bicara_kesan_spot
+    day: setiap
+    story_section: spot
+    category: bicara_ke_kamera
+    priority: wajib
+    min_duration_s: 8
+    orientation: horizontal
+    description: "Ayah atau ibu bicara ke kamera: kesan tempat dan tips untuk keluarga lain."
+    tips: "Berdiri membelakangi angin, mic dekat mulut, laut di latar belakang."
+  - id: kuliner_pantai
+    day: setiap
+    story_section: kuliner
+    category: kuliner
+    priority: bagus
+    min_duration_s: 5
+    orientation: horizontal
+    description: "Makanan dan suasana makan, lalu reaksi gigitan pertama."
+    tips: "Rekam makanannya dulu sebelum disantap; cahaya dari samping."
+  - id: sunset_siluet
+    day: sekali
+    story_section: penutup
+    category: penutup
+    priority: wajib
+    min_duration_s: 8
+    orientation: horizontal
+    description: "Matahari terbenam dan siluet keluarga di bibir pantai."
+    tips: "Atur eksposur ke langit; siluet muncul saat matahari di belakang orang."
+    shorts: true
+  - id: timelapse_ombak
+    day: sekali
+    story_section: hook
+    category: timelapse
+    priority: opsional
+    min_duration_s: 8
+    orientation: horizontal
+    description: "Timelapse ombak, awan, atau langit sore."
+    tips: "Kamera di tripod jauh dari jangkauan ombak; rekam minimal 10 menit."
+  - id: transisi_langit
+    day: sekali
+    story_section: perjalanan
+    category: transisi
+    priority: opsional
+    min_duration_s: 3
+    orientation: horizontal
+    description: "Shot pendek langit, pohon kelapa, atau papan nama sebagai pengantar bagian."
+    tips: "Gerakan pelan ke satu arah (pan) selama 3–4 detik."
+  - id: kesan_keluarga
+    day: terakhir
+    story_section: penutup
+    category: bicara_ke_kamera
+    priority: wajib
+    min_duration_s: 10
+    orientation: horizontal
+    description: "Kesan keluarga dan nilai dari anak-anak untuk trip ini."
+    tips: "Tanya satu per satu: paling seru apa? nilai 1–5?"
+  - id: perjalanan_pulang
+    day: terakhir
+    story_section: penutup
+    category: perjalanan
+    priority: bagus
+    min_duration_s: 4
+    orientation: horizontal
+    description: "Perjalanan pulang, atau anak tertidur di mobil."
+    tips: "Shot tenang tanpa suara bicara, cocok untuk akhir video."
+subtypes:
+  pasir_putih:
+    name: Pantai pasir putih
+    keywords: [pasir putih, snorkel, snorkeling, air jernih, gili, pulau]
+    tech_tips:
+      - "Pasir putih memantulkan cahaya: turunkan eksposur sedikit agar tidak terlalu terang."
+    safety:
+      - "Snorkeling hanya dengan pelampung untuk anak dan di area yang diizinkan."
+    items:
+      - id: air_jernih
+        day: sekali
+        story_section: spot
+        category: detail
+        priority: bagus
+        min_duration_s: 4
+        orientation: horizontal
+        description: "Air jernih dari atas: kaki atau ikan kecil terlihat di dalam air."
+        tips: "Rekam tegak lurus ke air; polarizer membantu mengurangi pantulan."
+      - id: main_air_dangkal
+        day: sekali
+        story_section: spot
+        category: reaksi
+        priority: wajib
+        min_duration_s: 5
+        orientation: horizontal
+        description: "Anak bermain di air dangkal atau snorkeling dengan pelampung."
+        tips: "Kamera tahan air atau rekam dari tepi; jangan masuk air sambil memegang kamera biasa."
+        shorts: true
+  tebing:
+    name: Pantai tebing
+    keywords: [tebing, karang, cliff, bukit pantai, pantai selatan]
+    tech_tips:
+      - "Rekam dari atas tebing untuk establishing, lalu turun untuk detail ombak di karang."
+    safety:
+      - "Jauhi bibir tebing tanpa pagar; anak digandeng saat di jalur atas."
+      - "Ombak pantai karang bisa tiba-tiba besar: jangan berdiri di karang yang basah."
+    items:
+      - id: dari_atas_tebing
+        day: sekali
+        story_section: spot
+        category: establishing
+        priority: wajib
+        min_duration_s: 8
+        orientation: horizontal
+        description: "Pemandangan pantai dari atas tebing, ombak memecah di karang."
+        tips: "Pegang kamera dengan tali pengaman; rekam 10 detik tanpa bergerak."
+      - id: ombak_karang
+        day: sekali
+        story_section: spot
+        category: detail
+        priority: bagus
+        min_duration_s: 4
+        orientation: horizontal
+        description: "Ombak memecah di karang dengan percikan air."
+        tips: "Rekam dari jarak aman memakai zoom optik."
+  muara:
+    name: Pantai muara
+    keywords: [muara, sungai, mangrove, laguna, perahu]
+    tech_tips:
+      - "Suara air sungai lebih tenang dari ombak; ini tempat bagus untuk bicara ke kamera."
+    safety:
+      - "Arus muara bisa kuat walaupun airnya tampak tenang; anak tidak berenang di muara."
+    items:
+      - id: naik_perahu
+        day: sekali
+        story_section: spot
+        category: perjalanan
+        priority: bagus
+        min_duration_s: 6
+        orientation: horizontal
+        description: "Naik perahu atau menyusuri mangrove, dengan reaksi anak."
+        tips: "Duduk di tengah perahu agar stabil; rekam ke arah depan perahu."
+      - id: pertemuan_sungai_laut
+        day: sekali
+        story_section: spot
+        category: establishing
+        priority: wajib
+        min_duration_s: 6
+        orientation: horizontal
+        description: "Tempat sungai bertemu laut, dari sudut yang memperlihatkan keduanya."
+        tips: "Cari tempat agak tinggi; rekam saat cahaya pagi atau sore."

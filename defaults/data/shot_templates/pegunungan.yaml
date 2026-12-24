@@ -1,0 +1,318 @@
+# Template shot list untuk trip pegunungan.
+# Lihat penjelasan kolom di pantai.yaml. Sub-tipe dipilih dari brief (kolom sub-tipe, atau
+# kata kunci di tujuan, aktivitas, dan catatan lokasi).
+schema_version: 1
+id: pegunungan
+theme: pegunungan
+name: Pegunungan
+best_time: "Pagi hari: kabut dan cahaya lembut sampai sekitar 09.00; sore setelah 15.30."
+tech_tips:
+  - "Lensa berembun saat pindah dari mobil hangat ke udara dingin: tunggu 5–10 menit sebelum merekam."
+  - "Baterai cepat habis di udara dingin; simpan cadangan di saku dalam jaket."
+  - "Kabut membuat gambar pucat: rekam dengan latar gelap (pohon, bukit) agar kabutnya terlihat."
+  - "Jalan berkelok bagus direkam dari tempat tinggi atau dari jendela mobil yang dibuka."
+  - "Tahan setiap shot minimal 5 detik tanpa bergerak, lalu baru geser pelan jika perlu."
+safety:
+  - "Bawa jaket, kaus kaki, dan penutup kepala untuk anak; suhu pagi bisa jauh lebih dingin."
+  - "Jalur tanah dan batu licin setelah hujan: anak digandeng, pakai sepatu bersol kasar."
+  - "Turun sebelum gelap; cek perkiraan cuaca dan batalkan jika ada hujan deras."
+  - "Kamera maksimal sekitar 2 jam per hari; anak yang tidak mau direkam tidak dipaksa."
+balance:
+  min_share:
+    reaksi: 0.15
+    detail: 0.15
+    establishing: 0.1
+  per_day: [establishing, reaksi]
+items:
+  - id: jalan_berkelok
+    day: pertama
+    story_section: perjalanan
+    category: perjalanan
+    priority: wajib
+    min_duration_s: 5
+    orientation: horizontal
+    description: "Perjalanan naik: jalan berkelok, pepohonan, atau pemandangan dari jendela."
+    tips: "Tempelkan kamera ke kaca jendela agar tidak goyang; rekam 10 detik."
+  - id: reaksi_udara_dingin
+    day: pertama
+    story_section: hook
+    category: reaksi
+    priority: wajib
+    min_duration_s: 3
+    orientation: horizontal
+    description: "Reaksi anak merasakan udara dingin, napas beruap, atau pertama melihat pemandangan."
+    tips: "Rekam pagi hari saat napas terlihat; wajah anak dari samping."
+    shorts: true
+  - id: establishing_gunung
+    day: setiap
+    story_section: spot
+    category: establishing
+    priority: wajib
+    min_duration_s: 6
+    orientation: horizontal
+    description: "Pemandangan luas pegunungan, lembah, atau kabut yang tersingkap."
+    tips: "Rekam 10 detik tanpa bergerak dari tempat tinggi."
+  - id: detail_embun
+    day: sekali
+    story_section: spot
+    category: detail
+    priority: bagus
+    min_duration_s: 3
+    orientation: horizontal
+    description: "Close-up embun di daun, rumput, atau bunga."
+    tips: "Pagi sebelum jam 08.00; fokus dekat dengan cahaya dari belakang daun."
+  - id: bicara_kesan_spot
+    day: setiap
+    story_section: spot
+    category: bicara_ke_kamera
+    priority: wajib
+    min_duration_s: 8
+    orientation: horizontal
+    description: "Ayah atau ibu bicara ke kamera: kesan tempat dan tips untuk keluarga lain."
+    tips: "Cari tempat terlindung dari angin dan jauh dari suara air."
+  - id: makanan_hangat
+    day: setiap
+    story_section: kuliner
+    category: kuliner
+    priority: bagus
+    min_duration_s: 5
+    orientation: horizontal
+    description: "Makanan atau minuman hangat dengan uap yang terlihat."
+    tips: "Uap terlihat jelas dengan latar gelap dan cahaya dari samping."
+  - id: transisi_kabut
+    day: sekali
+    story_section: perjalanan
+    category: transisi
+    priority: opsional
+    min_duration_s: 3
+    orientation: horizontal
+    description: "Shot pendek kabut, langit, atau jalan setapak sebagai pengantar bagian."
+    tips: "Gerakan pelan ke satu arah selama 3–4 detik."
+  - id: timelapse_awan
+    day: sekali
+    story_section: hook
+    category: timelapse
+    priority: opsional
+    min_duration_s: 8
+    orientation: horizontal
+    description: "Timelapse awan atau kabut yang bergerak di lembah."
+    tips: "Kamera di tripod; rekam minimal 10 menit."
+  - id: kesan_keluarga
+    day: terakhir
+    story_section: penutup
+    category: bicara_ke_kamera
+    priority: wajib
+    min_duration_s: 10
+    orientation: horizontal
+    description: "Kesan keluarga dan nilai dari anak-anak untuk trip ini."
+    tips: "Tanya satu per satu: paling seru apa? nilai 1–5?"
+  - id: perjalanan_pulang
+    day: terakhir
+    story_section: penutup
+    category: perjalanan
+    priority: bagus
+    min_duration_s: 4
+    orientation: horizontal
+    description: "Perjalanan turun atau pulang, atau anak tertidur di mobil."
+    tips: "Shot tenang tanpa suara bicara, cocok untuk akhir video."
+    shorts: true
+subtypes:
+  kebun_teh:
+    name: Kebun teh
+    keywords: [kebun teh, teh, perkebunan]
+    tech_tips:
+      - "Barisan tanaman teh terlihat paling bagus dari tempat agak tinggi dengan cahaya miring pagi atau sore."
+    safety:
+      - "Tetap di jalan setapak; jangan menginjak tanaman teh."
+    items:
+      - id: barisan_teh
+        day: sekali
+        story_section: spot
+        category: establishing
+        priority: wajib
+        min_duration_s: 6
+        orientation: horizontal
+        description: "Barisan kebun teh yang berbukit, dengan keluarga kecil di dalam gambar."
+        tips: "Orang kecil di gambar memperlihatkan luasnya kebun."
+      - id: jalan_di_kebun
+        day: sekali
+        story_section: spot
+        category: reaksi
+        priority: bagus
+        min_duration_s: 5
+        orientation: horizontal
+        description: "Anak berjalan atau berlari di jalan setapak kebun teh."
+        tips: "Rekam dari belakang lalu dari depan; ikuti dengan langkah pelan."
+        shorts: true
+  curug:
+    name: Curug
+    keywords: [curug, air terjun, coban, grojogan]
+    best_time: "Pagi hari, sebelum ramai dan sebelum hujan siang."
+    tech_tips:
+      - "Suara air terjun sangat keras: bicara ke kamera agak jauh dari curug atau pakai mic dekat mulut."
+      - "Percikan air membasahi lensa; lap sebelum setiap shot."
+    safety:
+      - "Jangan berenang di kolam curug jika di hulu sedang hujan atau airnya keruh."
+      - "Batu di sekitar curug licin; anak digandeng dan tidak memanjat batu."
+    items:
+      - id: curug_penuh
+        day: sekali
+        story_section: spot
+        category: establishing
+        priority: wajib
+        min_duration_s: 8
+        orientation: horizontal
+        description: "Curug terlihat utuh dari atas sampai kolamnya."
+        tips: "Mundur sampai seluruh air terjun masuk gambar; boleh juga direkam vertikal untuk Shorts."
+      - id: jalur_ke_curug
+        day: sekali
+        story_section: spot
+        category: perjalanan
+        priority: wajib
+        min_duration_s: 5
+        orientation: horizontal
+        description: "Jalur menuju curug: tangga, jembatan, atau jalan setapak, dengan anak berjalan."
+        tips: "Penonton ingin tahu jalurnya berat atau tidak: tunjukkan bagian yang menanjak."
+      - id: reaksi_di_curug
+        day: sekali
+        story_section: spot
+        category: reaksi
+        priority: wajib
+        min_duration_s: 4
+        orientation: horizontal
+        description: "Reaksi anak di depan curug atau terkena percikan air."
+        tips: "Lindungi kamera dengan kantong plastik bening saat dekat percikan."
+        shorts: true
+  danau:
+    name: Danau
+    keywords: [danau, telaga, ranu, situ]
+    tech_tips:
+      - "Permukaan danau seperti cermin di pagi hari saat tidak ada angin: rekam pantulannya."
+    safety:
+      - "Anak memakai pelampung saat naik perahu; tidak bermain di tepi danau yang curam."
+    items:
+      - id: pantulan_danau
+        day: sekali
+        story_section: spot
+        category: establishing
+        priority: wajib
+        min_duration_s: 6
+        orientation: horizontal
+        description: "Danau dengan pantulan gunung atau langit di permukaannya."
+        tips: "Pagi tanpa angin; kamera rendah dekat permukaan air."
+      - id: aktivitas_danau
+        day: sekali
+        story_section: spot
+        category: reaksi
+        priority: bagus
+        min_duration_s: 5
+        orientation: horizontal
+        description: "Aktivitas di danau: naik perahu, memberi makan ikan, atau duduk di dermaga."
+        tips: "Rekam wajah anak, lalu apa yang dilihatnya."
+        shorts: true
+  camping:
+    name: Camping
+    keywords: [camping, kemah, tenda, glamping, api unggun]
+    tech_tips:
+      - "Api unggun dan lampu tenda kurang cahaya: rekam saat senja (blue hour) dan pegang kamera diam."
+      - "Timelapse bintang atau kabut pagi butuh tripod dan baterai cadangan."
+    safety:
+      - "Api unggun selalu diawasi orang dewasa dan dipadamkan dengan air sebelum tidur."
+      - "Tenda berdiri di tanah datar, jauh dari tebing dan aliran air."
+    items:
+      - id: dirikan_tenda
+        day: pertama
+        story_section: penginapan
+        category: reaksi
+        priority: wajib
+        min_duration_s: 8
+        orientation: horizontal
+        description: "Mendirikan tenda bersama, dari mulai sampai berdiri."
+        tips: "Beberapa potongan pendek; anak diberi tugas kecil supaya terlibat."
+        shorts: true
+      - id: api_unggun
+        day: pertama
+        story_section: spot
+        category: detail
+        priority: wajib
+        min_duration_s: 5
+        orientation: horizontal
+        description: "Api unggun dan wajah keluarga diterangi api."
+        tips: "Rekam saat langit masih biru gelap agar latar tidak hitam pekat."
+      - id: pagi_di_tenda
+        day: sekali
+        story_section: spot
+        category: establishing
+        priority: bagus
+        min_duration_s: 6
+        orientation: horizontal
+        description: "Pagi di area kemah: kabut, matahari terbit, atau membuka pintu tenda."
+        tips: "Siapkan kamera malam sebelumnya agar tidak ketinggalan momen pagi."
+  bukit_sunrise:
+    name: Bukit sunrise
+    keywords: [sunrise, matahari terbit, bukit, puncak, golden sunrise]
+    best_time: "Tiba di puncak 30 menit sebelum matahari terbit."
+    tech_tips:
+      - "Kunci eksposur di langit; mulai merekam saat langit masih biru (blue hour)."
+      - "Timelapse matahari terbit 15–20 menit di tripod, lalu rekam reaksi keluarga terpisah."
+    safety:
+      - "Berangkat dini hari dengan senter untuk setiap orang; anak memakai jaket tebal."
+      - "Jangan menatap matahari langsung atau mengarahkan lensa terlalu lama ke matahari."
+    items:
+      - id: menunggu_sunrise
+        day: sekali
+        story_section: spot
+        category: reaksi
+        priority: bagus
+        min_duration_s: 5
+        orientation: horizontal
+        description: "Keluarga menunggu di puncak dalam gelap, berselimut atau minum hangat."
+        tips: "Cahaya senter dari samping wajah; jangan pakai flash."
+      - id: sunrise
+        day: sekali
+        story_section: hook
+        category: establishing
+        priority: wajib
+        min_duration_s: 10
+        orientation: horizontal
+        description: "Matahari terbit di atas lautan awan atau pegunungan."
+        tips: "Tripod, eksposur dikunci di langit, rekam terus 2–3 menit."
+        shorts: true
+      - id: reaksi_sunrise
+        day: sekali
+        story_section: spot
+        category: reaksi
+        priority: wajib
+        min_duration_s: 4
+        orientation: horizontal
+        description: "Reaksi anak saat matahari muncul."
+        tips: "Kamera kedua atau HP untuk wajah anak, kamera utama tetap merekam sunrise."
+  kawah:
+    name: Kawah
+    keywords: [kawah, gunung api, belerang, vulkanik]
+    tech_tips:
+      - "Asap belerang menutupi pemandangan sewaktu-waktu: rekam saat angin meniup asap menjauh."
+    safety:
+      - "Patuhi papan larangan dan batas aman; jangan melewati pagar pembatas kawah."
+      - "Segera menjauh jika bau belerang menyengat atau anak batuk; bawa masker."
+      - "Cek status gunung dari sumber resmi sebelum berangkat."
+    items:
+      - id: kawah_luas
+        day: sekali
+        story_section: spot
+        category: establishing
+        priority: wajib
+        min_duration_s: 8
+        orientation: horizontal
+        description: "Kawah terlihat luas dengan asap yang keluar, dari tempat aman."
+        tips: "Rekam dari balik pagar pembatas; zoom optik untuk detail."
+      - id: reaksi_bau_belerang
+        day: sekali
+        story_section: spot
+        category: reaksi
+        priority: bagus
+        min_duration_s: 3
+        orientation: horizontal
+        description: "Reaksi anak mencium bau belerang atau melihat asap kawah."
+        tips: "Momen singkat dan lucu; pastikan masker siap dipakai."
+        shorts: true

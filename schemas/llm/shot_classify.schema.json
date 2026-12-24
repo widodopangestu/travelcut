@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://travelcut.local/schemas/llm/shot_classify.schema.json",
+  "title": "Jawaban LLM untuk prompts/shot_classify.md",
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "properties": {
+          "scene_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "establishing",
+              "detail",
+              "reaksi",
+              "bicara_ke_kamera",
+              "perjalanan",
+              "kuliner",
+              "transisi",
+              "timelapse",
+              "drone",
+              "penutup"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "scene_id",
+          "category"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "items"
+  ]
+}

@@ -42,6 +42,8 @@ Brief sample(Brief* /*tag*/) {
     b.activities = {"main pasir"};
     b.equipment = {"HP", "action cam"};
     b.location_notes = "Tiket Rp10.000 menurut catatan pengguna";
+    b.subtypes = {"pasir_putih"};
+    b.utc_offset_h = 8.0;
     return b;
 }
 ShotList sample(ShotList* /*tag*/) {
@@ -57,7 +59,20 @@ ShotList sample(ShotList* /*tag*/) {
     item.tips = "Rekam dari depan, posisi rendah";
     item.status = ShotStatus::Retake;
     item.matched_clips = {"c1"};
+    item.checked = true;
+    item.checked_at = "2026-12-05T08:00:00Z";
+    item.note = "ombak besar";
+    item.updated_at = "2026-12-05T08:00:00Z";
+    item.template_item = "lari_ke_ombak";
+    item.match_reason = "IMG_0001.MOV 0:10–0:14: goyang berat";
     s.items = {item};
+    s.subtypes = {"pasir_putih"};
+    s.revision = 3;
+    s.updated_at = "2026-12-05T08:00:00Z";
+    s.brief_hash = "abc";
+    s.tech_tips = {"Pasang penutup bulu di mic."};
+    s.safety = {"Anak dalam jangkauan tangan."};
+    s.warnings = {"Trip santai"};
     s.generated_by = gen();
     return s;
 }
@@ -108,6 +123,13 @@ GapReport sample(GapReport* /*tag*/) {
     g.missing = {"s3"};
     g.imbalance = {"terlalu banyak establishing"};
     g.suggestions = {"Rekam reaksi anak saat sarapan"};
+    g.shotlist_revision = 3;
+    g.days_with_footage = {1, 2};
+    g.next_day = 3;
+    g.summary = "Shot wajib terpenuhi 1 dari 2";
+    g.upcoming = {"s4"};
+    g.checked_not_found = {"s3"};
+    g.stats = {{"reaksi", {2, 12.5}}};
     g.generated_by = gen();
     return g;
 }
@@ -251,6 +273,17 @@ EvalHistory sample(EvalHistory* /*tag*/) {
                          {{"json_valid", 100.0}, {"durasi", 75.0}}}}};
 }
 
+ShotHistory sample(ShotHistory* /*tag*/) {
+    return ShotHistory{1,
+                       {{"pantai-juli",
+                         Theme::Beach,
+                         {"pasir_putih"},
+                         "2026-12-05T21:00:00Z",
+                         {{"reaksi", 40.0}, {"establishing", 30.0}},
+                         10,
+                         8}}};
+}
+
 template <class T>
 T sample_of() {
     return sample(static_cast<T*>(nullptr));
@@ -265,7 +298,7 @@ const tc::SchemaRegistry& schemas() {
 TEMPLATE_TEST_CASE("model round-trips through JSON and matches its schema", "[models]", Project, Brief, ShotList,
                    ClipList, Transcript, SceneList, GapReport, EditPlan, MusicPlan, MusicLibrary, MusicHistory,
                    RenderInfo, ThumbnailSet, YoutubeMetadata, QualityReport, BackupStatus, WorkLog, Costs, KidsRating,
-                   JobList, FeedbackList, FewShotSet, EvalHistory) {
+                   JobList, FeedbackList, FewShotSet, EvalHistory, ShotHistory) {
     const TestType original = sample_of<TestType>();
     const json first = original;
     const auto kind = DocumentTraits<TestType>::kind;
@@ -287,7 +320,7 @@ TEMPLATE_TEST_CASE("model round-trips through JSON and matches its schema", "[mo
 TEMPLATE_TEST_CASE("schema rejects documents without schema_version or with unknown keys", "[models]", Project, Brief,
                    ShotList, ClipList, Transcript, SceneList, GapReport, EditPlan, MusicPlan, MusicLibrary,
                    MusicHistory, RenderInfo, ThumbnailSet, YoutubeMetadata, QualityReport, BackupStatus, WorkLog, Costs,
-                   KidsRating, JobList, FeedbackList, FewShotSet, EvalHistory) {
+                   KidsRating, JobList, FeedbackList, FewShotSet, EvalHistory, ShotHistory) {
     const auto kind = DocumentTraits<TestType>::kind;
     json doc = sample_of<TestType>();
 
