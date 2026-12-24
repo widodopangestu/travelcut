@@ -201,10 +201,10 @@ struct ShortsFixture : test::StageFixture {
     Llm llm;
 
     ShortsFixture() {
-        auto project = load_project(paths, this->project);
-        REQUIRE(project.has_value());
-        project->extra_formats = {"shorts"};
-        REQUIRE(save_project(paths, *project).has_value());
+        auto info = load_project(paths, this->project);
+        REQUIRE(info.has_value());
+        info->extra_formats = {"shorts"};
+        REQUIRE(save_project(paths, *info).has_value());
         models::ClipList clips;
         for (int i = 1; i <= 12; ++i) {
             models::Clip c;
